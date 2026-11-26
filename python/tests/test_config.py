@@ -1,8 +1,9 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from science.config import load_config, resolve_config_path
+from science.config import load_config, mount_profiles, require_write_root_pins, resolve_config_path
 from science.refusal import Refused
 
 
@@ -350,7 +351,49 @@ def test_store_root_resolves_like_operations_root(tmp_path, monkeypatch):
 def test_unparseable_contract_document_refuses_at_load(tmp_path):
     doc = tmp_path / "bad.yaml"
     doc.write_text("contract: 3\n")
-    assert_invalid_config(write_config(tmp_path, contracts=f'["{doc}"]'))
+    refusal = assert_invalid_config(write_config(tmp_path, contracts=f'["{doc}"]'))
+    assert "retired v1 grammar" not in refusal.message
+
+
+@pytest.mark.parametrize("field", ["operators", "edges"])
+def test_retired_contract_predecessor_calls_for_a_new_genesis(tmp_path, field):
+    old = tmp_path / "old.yaml"
+    old.write_text(f"contract:\n  {field}: {{}}\n")
+    entry = '{ document = "current.yaml", predecessors = ["old.yaml"] }'
+    refusal = assert_invalid_config(write_config(tmp_path, contracts=f"[{entry}]"))
+    assert str(old) in refusal.message
+    assert "retired v1 grammar" in refusal.message
+    assert "conversion" in refusal.message.lower() and "cross-base succession" in refusal.message
+    assert "new genesis" in refusal.message and "current grammar" in refusal.message
+    assert "recreate" not in refusal.message
+
+
+@pytest.mark.parametrize("role, code", [("write", "kernel-refused"), ("read", "invalid-input")])
+def test_corpus_manifest_with_a_different_base_calls_for_recreating_records(tmp_path, role, code):
+    config = load_config(write_config(tmp_path, coordination="false"))
+    root = config.write_root
+    if role == "read":
+        root = root.with_name("two")
+        config = replace(config, world=replace(config.world, corpus_roots=(config.write_root, root)))
+    root.mkdir(parents=True)
+    old_pin = "science:" + "a" * 64
+    (root / "corpus.yaml").write_text(
+        f"manifest_version: 2\ncorpus_id: {WORLD_ID}\n"
+        f"profile:\n  science_contract: {old_pin}\n  domains: {{}}\n"
+    )
+
+    check = require_write_root_pins if role == "write" else mount_profiles
+    with pytest.raises(Refused) as caught:
+        check(config)
+    refusal = caught.value.refusal
+    assert refusal.code == code
+    if role == "write":
+        assert refusal.data["kind"] == "ContractMismatch"
+    assert str(root) in refusal.message and old_pin in refusal.message
+    assert f"science:{config.profile.base_contract_identity}" in refusal.message
+    assert "compatibility reader" in refusal.message and "migration" in refusal.message
+    assert "recreate the records in a new corpus" in refusal.message
+    assert "new measurement" in refusal.message and "identities change" in refusal.message
 
 
 def test_resolution_order(tmp_path):

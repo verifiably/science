@@ -46,6 +46,8 @@ def test_a_read_mount_pin_no_document_carries_refuses_naming_root_and_pin(two):
     message = _refused(lambda: mount_profiles(bare))
     pin = "archive:" + two_pin_identity(two)
     assert str(two.world.world_root.parent / "archive") in message and pin in message
+    assert "document in contracts or read_contracts" in message
+    assert "recreate" not in message
     assert "archive" in _refused(lambda: ReadContext.open(bare).coordination())
 
 

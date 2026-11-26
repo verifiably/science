@@ -16,7 +16,14 @@ from typing import Literal, NoReturn
 
 from beliefs.contract.domain import DomainContract
 from beliefs.corpus import ReadView
-from beliefs.errors import CorpusRootRefused, ManifestMalformed, ManifestMissing, MountPinUnresolved, ProfileError
+from beliefs.errors import (
+    ContractMismatch,
+    CorpusRootRefused,
+    ManifestMalformed,
+    ManifestMissing,
+    MountPinUnresolved,
+    ProfileError,
+)
 from beliefs.profile import (
     ProfileSpec,
     compile_profile,
@@ -371,22 +378,37 @@ def resolve_config_path(cli_value: str | None, env: Mapping[str, str] | None = N
     raise AssertionError
 
 
+def _base_pin_message(root: Path, pinned: str, shipped: str) -> str:
+    return (
+        f"Corpus manifest {root / 'corpus.yaml'} pins base {pinned}. "
+        f"The corpus cannot be read under the shipped base {shipped}. "
+        "Beliefs provides neither a compatibility reader nor a migration. "
+        "To use the shipped base, recreate the records in a new corpus. "
+        "Where identities change, this is a new measurement."
+    )
+
+
 def require_write_root_pins(config: ScienceConfig) -> None:
     """the writer's stated profile must be exactly what the write
     root's manifest pins, and a configuration that disagrees is refused by name.
     Only the write root is checked: a read mount is mounted under whatever it
-    pins. The kernel would refuse the same state as a bare pin mismatch, which
-    the CLI can only render as an internal error. Two mistakes reach this: a
-    pre-coordination configuration upgraded with `coordination = N`, and a read
+    pins. Report a verified base mismatch before advising on domain pins.
+    Two domain mistakes reach this check: a pre-coordination configuration
+    upgraded with `coordination = N`, and a read
     mount's contract listed under `contracts`, which activates it for the
     writer, instead of `read_contracts`. A root whose manifest is missing or
     malformed is left to the kernel's own named `SessionRefused` for a session,
     and to `corpus_id_at` for a sessionless read."""
     root = config.write_root
     try:
-        pinned = dict(load_manifest(root).profile.domains)
+        pins = load_manifest(root).profile
     except (ManifestMissing, ManifestMalformed):
         return
+    shipped = f"science:{shipped_base_contract().content_identity}"
+    if pins.science_contract != shipped:
+        error = ContractMismatch(_base_pin_message(root, pins.science_contract, shipped))
+        raise Refused(kernel_refusal(error))
+    pinned = pins.domains
     wanted = {namespace: f"{namespace}:{identity}"
               for namespace, identity in config.profile.activated_contracts.items()}
     if config.coordination is not None:
@@ -432,6 +454,9 @@ def mount_profiles(config: ScienceConfig) -> dict[Path, ProfileSpec]:
         try:
             profiles[root] = compile_mount_profile(root, available=config.available_contracts)
         except MountPinUnresolved as caught:
+            if caught.namespace == "science":
+                shipped = f"science:{shipped_base_contract().content_identity}"
+                _refuse(_base_pin_message(root, caught.pin, shipped))
             _refuse(f"the read mount {root} pins {caught.pin}, which no shipped pack and no "
                     "document in contracts or read_contracts carries")
         except (ManifestMissing, ManifestMalformed) as caught:

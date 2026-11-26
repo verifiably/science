@@ -150,11 +150,19 @@ def load_contract_document(
             "it holds only `contract` and `plan`, and composed domains come from "
             "the config's `domains`"
         )
+    raw_contract = document["contract"]
     try:
         contract = parse_domain_contract(
-            document["contract"], source=f"{path}: contract", base=base, predecessor=predecessor
+            raw_contract, source=f"{path}: contract", base=base, predecessor=predecessor
         )
     except (MalformedContract, SuccessionViolation) as caught:
+        if (isinstance(caught, MalformedContract) and isinstance(raw_contract, dict)
+                and any(field in raw_contract for field in ("operators", "edges"))):
+            _refuse(
+                f"contract document {path} uses the retired v1 grammar. "
+                "Rewrite it as a new genesis in the current grammar. "
+                "Conversion and cross-base succession are unavailable."
+            )
         _refuse(f"contract document {path} does not parse: {caught}")
     plan = _plan(document["plan"], contract) if "plan" in document else None
     return contract, plan

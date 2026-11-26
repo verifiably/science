@@ -83,6 +83,19 @@ creation. Read mounts compile the profile their own manifest pins name, using
 shipped and available local contracts. A mount's contract is not silently replaced
 by the writer's. Unresolvable or conflicting pins refuse.
 
+A document with `operators` or `edges` in its `contract` mapping uses the
+retired v1 grammar. Replace it with a new genesis in the current grammar.
+Conversion and cross-base succession are unavailable.
+
+If a readable corpus manifest pins a different base, the corpus cannot be read
+under the shipped base. Beliefs provides neither a compatibility reader nor a
+migration. To use the shipped base, recreate the records in a new corpus.
+Where identities change, this is a new measurement.
+
+A corpus's namespaces are fixed at adoption. A domain pin can move to its
+immediate successor on the same base. A world can hold further corpora with
+different namespaces.
+
 `write_root` is chosen before sharing mounts are appended; sharing cannot change
 which corpus is writable. Duplicate claimed corpus carriers refuse. Equal record
 copies can resolve across session holders; disagreeing content refuses. Scientific
