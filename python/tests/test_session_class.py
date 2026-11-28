@@ -56,7 +56,7 @@ def test_selecting_sets_the_endpoint_selection_and_ledgers_one_line(rig):
     d, session, cfg = rig
     health = mint_project(d, "health")
     out = d.invoke("pick", {"address": str(health)}, invocation_id="S" * 8)
-    pinned = session.invocation_selection("S" * 8).root
+    pinned = session.invocation_selection("S" * 8).project
     assert out.text == f"selected: {pinned}\nname: health\n"
     assert pinned.unpinned() == health and d.selection == health
     assert [line["project"] for line in _lines(cfg, session, "select")] == [str(pinned)]

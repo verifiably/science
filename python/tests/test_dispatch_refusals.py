@@ -322,14 +322,14 @@ def test_minting_under_a_diverged_selected_project_refuses_with_its_tips(certifi
     from helpers.world import QUERY, coordination_rig, mint_project
 
     tips = ("b" * 32, "a" * 32)
-    with coordination_rig(certified_work, ("project", "question")) as (d, _):
+    with coordination_rig(certified_work, ("project", "task")) as (d, _):
         health = mint_project(d, "health")
         d._selection = health
         resolve = CoordinationResolver.resolve
         monkeypatch.setattr(CoordinationResolver, "resolve", lambda self, address: (
             CoordinationRefused("divergent-view", tips) if address == health else resolve(self, address)))
         with pytest.raises(Refused) as caught:
-            d.invoke("question", {"name": "q", "query": QUERY})
+            d.invoke("task", {"name": "q", "body": QUERY})
     assert caught.value.refusal.code == "kernel-refused"
     assert caught.value.refusal.data == {"kind": "ProjectNotResolvable", "tips": sorted(tips)}
 
