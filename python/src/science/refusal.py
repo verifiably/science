@@ -6,8 +6,8 @@ import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from beliefs.errors import (ClaimError, DecodeError, EstimandError, IdentityError,
-                            MalformedRecord, MalformedSpec, MeasurementError,
+from beliefs.errors import (ClaimError, CoordinationHistoryMalformed, DecodeError, EstimandError, IdentityError,
+                            InclusionTargetRefused, MalformedRecord, MalformedSpec, MeasurementError,
                             ProjectNotResolvable, ResolutionError, RuleUnbound,
                             StandingRefused, SubclassRefused, UnfreezableSpec,
                             WithdrawnFromAuthoring, WorldIdMismatch, WorldReadUnavailable,
@@ -29,6 +29,9 @@ CODES = frozenset({
     "chain-absent", "statement-stale", "events-unconsidered",
 })
 WORLD_READ_ERRORS = (WorldReadUnavailable, WorldUninitialized, WorldIdMismatch)
+# A read the kernel cannot answer: the world unavailable, or a coordination history it
+# needs damaged (diagnosed with its holder and record rather than skipped).
+READ_REFUSALS = (*WORLD_READ_ERRORS, CoordinationHistoryMalformed)
 INVOCATION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 # Scientific input validation is distinct from unavailable capture/rule state
@@ -87,8 +90,11 @@ def kernel_refusal(error: Exception, *, root: str | None = None) -> Refusal:
             message = f"{message}: {detail}"
     else:
         data = {"kind": type(error).__name__}
-        if isinstance(error, ProjectNotResolvable) and error.tips:
+        if isinstance(error, (ProjectNotResolvable, InclusionTargetRefused)) and error.tips:
             data["tips"] = list(error.tips)
+        if isinstance(error, CoordinationHistoryMalformed):
+            data["holder"] = str(error.holder)
+            data["record"] = error.record
     if root is not None:
         data["root"] = root
         message = f"{root}: {message}"

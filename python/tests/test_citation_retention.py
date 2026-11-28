@@ -9,7 +9,7 @@ from beliefs.corpus import CoordinationResolver, CorpusWriter, ReadView
 from beliefs.intents.publish import Destination, PublishIntent
 from beliefs.publication import binding_record, marker_record
 from helpers.analysis import analysis_nodes
-from helpers.world import BARE_PROFILE, PROFILE_V3, fixture_proposition_node, fixture_source_node
+from helpers.world import BARE_PROFILE, PROFILE_V3, PROFILE_V4, fixture_proposition_node, fixture_source_node
 from nodes.core.errors import NodesError
 
 from science import retention
@@ -17,12 +17,15 @@ from science.retention import Reason
 from test_retention import graph, held, holder, reasons
 
 
-def revision(kind, number, *, local="b" * 32, predecessors=(), **content):
-    address = CoordinationAddress("a" * 32, None if kind == "project" else local)
+def revision(kind, number, *, local="b" * 32, predecessors=(), shared=False, **content):
+    """A coordination revision as the writer builds it: owner-free at `coord:<root>` when
+    `shared` (a v4 holder's shape), else project-scoped."""
+    address = CoordinationAddress("a" * 32, None if kind == "project" or shared else local)
     return CorpusWriter._coordination_node(
         kind, address, f"{number:032x}",
         {"name": kind, "body": "text", "author": "fixture", "at": "2026-11-20T00:00:00Z", **content},
         predecessors=predecessors,
+        shared_view_kinds=frozenset({kind}) if shared else frozenset(),
     )
 
 
@@ -187,7 +190,7 @@ def test_invalid_local_citations_are_global(certified_work, monkeypatch, problem
         older = revision("note", 4, local="e" * 32)
         listing = revision("note", 5, local="e" * 32, predecessors=(older,))
     elif problem == "bad-address":
-        listing = revision("topic", 1, local=None, query=query())
+        listing = revision("topic", 1, shared=True, query=query())  # a v4 shape held under a v2 pin
     elif problem == "mixed-history":
         listing = revision("topic", 1, query=query())
         more = (revision("question", 2, query=query()),)
@@ -433,3 +436,47 @@ def test_cyclic_local_view_history_blocks_every_predecessor(certified_work, othe
     diagnostic = f"write corpus {write[0]} validate coordination history {cyclic.id} (coordination-supersession-cycle)"
     for predecessor in (pin(carrier), held(2)):
         assert reasons(predecessor, write, live=(carrier,)) == (Reason("dependency", (diagnostic,)),)
+
+
+@pytest.mark.parametrize("kind", ["question", "hypothesis", "topic", "theme"])
+def test_shared_view_tips_protect_explicit_addresses_under_v4(certified_work, kind):
+    explicit = fixture_proposition_node("explicit")
+    neighbor = fixture_proposition_node("neighbor")
+    anchor = stored.run_node("anchor", title="anchor", spec="", reads=(neighbor.id,))
+    view = revision(kind, 1, shared=True, query=query(
+        ({"addresses": [explicit.id]}, {"kinds": ["proposition"]}),
+        ({"closure": {"anchor": anchor.id, "predicates": ["reads"], "direction": "out"}},),
+    ))
+    write = holder(certified_work / "write", view, profile=PROFILE_V4)
+    cited = holder(certified_work / "cited", explicit, anchor)
+    traversed = holder(certified_work / "traversed", neighbor)
+    assert reasons(pin(cited), write, live=(cited, traversed)) == (Reason("dependency", (explicit.id, anchor.id)),)
+    assert reasons(pin(traversed), write, live=(cited, traversed)) == ()
+
+
+def test_an_inclusion_cites_no_world_record_even_when_its_target_dangles(certified_work):
+    from beliefs.coordination import inclusion_address
+
+    x = fixture_proposition_node("x")
+    target = CoordinationAddress("f" * 32)
+    pair = inclusion_address(CoordinationAddress("a" * 32), target)
+    inclusion = CorpusWriter._coordination_node(
+        "inclusion", pair, f"{9:032x}",
+        {"name": "included", "body": "", "author": "fixture", "at": "2026-11-20T00:00:00Z",
+         "target": str(target), "status": "included"},
+        predecessors=(), shared_view_kinds=PROFILE_V4.coordination_shared_view_kinds,
+    )
+    write = holder(certified_work / "write", inclusion, profile=PROFILE_V4)
+    carrier = holder(certified_work / "carrier", x)
+    assert reasons(pin(carrier), write, live=(carrier,)) == ()
+
+
+def test_a_corrupt_shared_identity_fails_retention_conservatively(certified_work):
+    x = fixture_proposition_node("x")
+    view = revision("question", 1, shared=True, query=query(({"addresses": [x.id]},)))
+    view.facets[stored.COORDINATION_FACET]["project"] = "c" * 32
+    write = holder(certified_work / "write", view, profile=PROFILE_V4)
+    carrier = holder(certified_work / "carrier", x)
+    reason, = reasons(pin(carrier), write, live=(carrier,))
+    assert reason.kind == "dependency"
+    assert any(detail.startswith("write corpus ") and "question" in detail for detail in reason.detail)

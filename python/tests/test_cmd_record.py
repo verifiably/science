@@ -86,9 +86,13 @@ def test_a_proposition_prints_its_claim(certified_work):
 
 def test_a_coordination_record_by_coord_address_and_by_stored_id(certified_work):
     with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, ctx):
-        d._selection = mint_project(d)
-        out = d.invoke("question", {"name": "Question", "body": "Full body", "query": QUERY}).text
-        stored_id = re.search(r"question:[a-f0-9.]+", out)[0]
+        from helpers.world import coordination_content
+        project_address = mint_project(d)
+        # a v2 write root: the question is project-scoped, seeded at the kernel writer
+        stored_id = _kernel_writer(ctx.config, ctx).mint_coordination(
+            "question", project=project_address,
+            content=coordination_content("question", name="Question", body="Full body",
+                                         query={"version": "science.view-query.v1", "clauses": []})).id
         _, project, local, uid = re.split(r"[:.]", stored_id)
         address = f"coord:{project}/{local}"
         for ref in (address, f"{address}@{uid}", stored_id):
@@ -643,3 +647,73 @@ def test_an_absent_exposure_or_reservation_address_is_an_ordinary_miss(certified
     with research_rig(build_two_corpus_world(certified_work), RESERVATION_NAMES) as (d, _):
         for kind in ("exposure-event", "reservation-assignment"):
             refused(d, {"address": f"{kind}:" + "0" * 64})
+
+
+# --- shared views and inclusions (coordination v4) --------------------------------------------
+
+
+def _kernel_writer(cfg, ctx):
+    from beliefs.root import open_corpus
+
+    from helpers.world import FIXTURE_AUTHORITY
+    return open_corpus(cfg.write_root, authority=FIXTURE_AUTHORITY, coordination_resolver=ctx.coordination(),
+                       profile=cfg.profile)
+
+
+def test_a_shared_view_reads_by_root_address_pinned_address_and_stored_id(certified_work):
+    cfg = build_two_corpus_world(certified_work, coordination=4)
+    with research_rig(cfg, NAMES) as (d, _):
+        out = d.invoke("question", {"name": "Question", "body": "Full body", "query": QUERY}).text
+        stored_id = re.search(r"question:[a-f0-9.]+", out)[0]
+        _, view, uid = re.split(r"[:.]", stored_id)
+        address = f"coord:{view}"
+        for ref in (address, f"{address}@{uid}", stored_id):
+            text = d.invoke("record", {"address": ref}).text
+            assert f"address: {address}\n" in text and f"pinned: {address}@{uid}" in text
+            assert "Full body" in text and "query:" in text and "view_id" not in text
+
+
+def test_an_inclusion_and_a_theme_read_by_address_and_stored_id(certified_work):
+    from helpers.world import coordination_content as content
+
+    from beliefs.coordination import coordination_revision, inclusion_address
+
+    cfg = build_two_corpus_world(certified_work, coordination=4)
+    shared = cfg.profile.coordination_shared_view_kinds
+    with research_rig(cfg, NAMES) as (d, ctx):
+        project = mint_project(d)
+        writer = _kernel_writer(cfg, ctx)
+        theme = writer.mint_coordination("theme", content=content("theme", query={"version": "science.view-query.v1", "clauses": []}))
+        view = coordination_revision(theme, shared_view_kinds=shared).address
+        inclusion = writer.mint_coordination(
+            "inclusion", project=project, content=content("inclusion", target=str(view), status="included"))
+        pair = inclusion_address(project, view)
+        for ref in (str(pair), inclusion.id):
+            text = d.invoke("record", {"address": ref}).text
+            assert f"address: {pair}\n" in text and f"target: {view}" in text and "status: included" in text
+        for ref in (str(view), theme.id):
+            assert f"address: {view}\n" in d.invoke("record", {"address": ref}).text
+
+
+def test_a_malformed_successor_is_reported_with_its_holder_never_as_the_old_tip(certified_work):
+    from beliefs import stored as kernel_stored
+    from nodes.core.corpus import Corpus
+    from nodes.core.relations import Relation as Edge
+
+    cfg = build_two_corpus_world(certified_work, coordination=4)
+    with research_rig(cfg, NAMES) as (d, ctx):
+        out = d.invoke("question", {"name": "R1 wording", "query": QUERY}).text
+        stored_id = re.search(r"question:[a-f0-9.]+", out)[0]
+        _, view, uid = re.split(r"[:.]", stored_id)
+        r1 = ctx.coordination().revision(uid)
+        r2_uid = "e" * 32
+        r2 = r1.model_copy(deep=True, update={"id": f"question:{view}.{r2_uid}", "uid": r2_uid, "title": "R2"})
+        r2.facets[kernel_stored.COORDINATION_FACET]["project"] = "1" * 32
+        r2.relations = [Edge(source=r2.id, predicate=kernel_stored.SUPERSEDES, target=r1.id)]
+        Corpus(cfg.write_root).add(r2)
+        with pytest.raises(Refused) as caught:
+            d.invoke("record", {"address": f"coord:{view}"})
+    refusal = caught.value.refusal
+    assert refusal.code == "kernel-refused" and refusal.data["kind"] == "CoordinationHistoryMalformed"
+    assert refusal.data["record"] == r2.id and refusal.data["holder"] == str(cfg.write_root.resolve())
+    assert "R1 wording" not in refusal.message

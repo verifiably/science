@@ -803,13 +803,13 @@ def test_cli_mcp_serve_resolves_config_and_starts_server(monkeypatch):
 
 
 def test_a_subordinate_mint_without_a_selection_refuses_over_stdio_and_replays(certified_work, short_tmp):
-    """through `serve`'s stdio loop, `question`
+    """through `serve`'s stdio loop, `task`
     with nothing selected refuses `no-current-project`, and the same
     invocation id replays the refusal."""
-    from helpers.world import QUERY, write_cli_config
+    from helpers.world import write_cli_config
 
-    call = rpc("tools/call", {"name": "question", "arguments": {
-        "name": "Does PHF19 track stage?", "query": QUERY, "invocation_id": "N" * 8}})
+    call = rpc("tools/call", {"name": "task", "arguments": {
+        "name": "hold", "body": "the matrix", "invocation_id": "N" * 8}})
     stdin = io.BytesIO(((json.dumps(call) + "\n") * 2).encode())
     stdout = io.StringIO()
 

@@ -8,8 +8,11 @@ import yaml
 
 from science.refusal import Refusal, Refused
 
-# Stored in the coordination facet beside the content fields; never content.
-_ADDRESS_FIELDS = frozenset({"project", "local"})
+# Stored in the coordination facet beside the content fields; never content: a project's
+# `project`, a scoped record's `project` and `local`, a v4 shared view's `view_id`.
+_ADDRESS_FIELDS = frozenset({"project", "local", "view_id"})
+SHARED_VIEWS_CONTRACT = 4
+"""The coordination contract version that first declares owner-free shared views."""
 
 
 def _refuse(message: str):
@@ -148,6 +151,36 @@ def query_digest(node) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def kind_at(ctx, address) -> str | None:
+    """The kind every standing tip at `address` shares, or None when none stands."""
+    tips = ctx.coordination().tips(address)
+    return None if not tips else tips[0].node.kind
+
+
+def _refuse_not_a_project(ctx, address, text: str) -> None:
+    """A root address names a project only when its tips are a project's: a single or
+    divergent shared view refuses, saying what it is."""
+    tips = ctx.coordination().tips(address)
+    kinds = sorted({tip.node.kind for tip in tips})
+    if kinds and kinds != ["project"]:
+        data = {"kind": ", ".join(kinds)}
+        if len(tips) > 1:
+            data["tips"] = sorted(tip.node.uid for tip in tips)
+        raise Refused(Refusal("unknown-project", f"{text} is a {', '.join(kinds)}, not a project", data))
+
+
+def require_shared_write(ctx, kind: str) -> None:
+    """Refuse before any act when the session's write root does not pin a coordination
+    contract declaring `kind` an owner-free shared view, naming the version needed."""
+    if kind not in ctx.config.profile.coordination_shared_view_kinds:
+        raise Refused(Refusal(
+            "invalid-input",
+            f"an owner-free {kind} needs a write root pinning coordination v{SHARED_VIEWS_CONTRACT} or later; "
+            f"this session's write root pins coordination v{ctx.config.coordination}",
+            {"reason": "coordination-version", "required": SHARED_VIEWS_CONTRACT, "pinned": ctx.config.coordination},
+        ))
+
+
 def resolve_project_ref(ctx, text: str):
     """A project's name or `coord:<project>` address, as its unpinned address.
     A name matches a standing tip's name exactly; names are
@@ -158,6 +191,7 @@ def resolve_project_ref(ctx, text: str):
     resolver = ctx.coordination()
     if text.startswith("coord:"):
         address = parse_address(text, subordinate=False)
+        _refuse_not_a_project(ctx, address, text)
         resolved = resolver.resolve(address)
         if resolved is None or (not isinstance(resolved, CoordinationRefused) and resolved.kind != "project"):
             raise Refused(Refusal("unknown-project", f"{text} names no standing project"))
@@ -189,6 +223,7 @@ def selected_project(ctx):
 
     if ctx.selection is None:
         return None
+    _refuse_not_a_project(ctx, ctx.selection, str(ctx.selection))
     resolved = ctx.coordination().resolve(ctx.selection)
     if isinstance(resolved, CoordinationRefused):
         refuse_coordination(ctx.selection, resolved.reason, resolved.tips,

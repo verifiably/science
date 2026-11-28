@@ -521,8 +521,8 @@ class ReadContext:
         if self.selection is None:
             raise Refused(Refusal(
                 "no-current-project",
-                "no project is selected; select one with `project-select`, or copy a view "
-                "into the current project with `reuse`",
+                "no project is selected; select one with `project-select` (questions, hypotheses "
+                "and topics need none)",
             ))
         return self.selection
 
@@ -630,6 +630,27 @@ class ReadContext:
             corpus_id_at(root)
         require_write_root_pins(self.config)
         return CoordinationResolver(self._profiles)
+
+    def coordination_capture(self, kinds):
+        """One bound read of the session's mounted coordination history and the world's
+        live evidence (beliefs `capture_coordination`), for placement. Every kernel
+        refusal of the read arrives as `kernel-refused`, its class name in `data.kind`."""
+        from beliefs.errors import (AddressMapConflict, BuildContended, CaptureDrift, ContractMismatch,
+                                    CoordinationHistoryMalformed, CorpusStateMalformed, ResolutionRefused,
+                                    SelectionRefused)
+        from beliefs.world.live import capture_coordination
+
+        self.coordination()
+        try:
+            return capture_coordination(self.world, self._profiles, kinds)
+        except SelectionRefused as caught:
+            raise Refused(Refusal(
+                "kernel-refused", str(caught),
+                {"kind": "SelectionRefused", "reason": caught.reason, "refs": list(caught.refs)},
+            )) from None
+        except (AddressMapConflict, BuildContended, CaptureDrift, ContractMismatch, CoordinationHistoryMalformed,
+                CorpusStateMalformed, ResolutionRefused) as caught:
+            raise Refused(kernel_refusal(caught)) from None
 
     def pins(self, root: Path | None = None):
         return load_manifest(self.config.write_root if root is None else root).profile

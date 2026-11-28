@@ -119,7 +119,7 @@ def test_target_keys_are_explicit_and_never_pool_evidence(certified_work):
         "commands": ["next", "run", "assess", "verify", "belief"], "proposition": "proposition:p1",
         "spec": "analysis-spec:fixture", "dataset": "dataset:fixture",
         "workflow": {"cores": 1, "entrypoint": "Snakefile", "targets": ["out"], "tree_digest": "sha256-tree:" + "a"*64}
-    }, WritePermit(frozenset(("act-report", "assessment", "decision", "hypothesis", "note", "project",
+    }, WritePermit(frozenset(("act-report", "assessment", "decision", "hypothesis", "inclusion", "note", "project",
                               "question", "run", "task", "theme", "topic", "verification")),
                    frozenset(("run", "corpus-write"))))
     action.records["assessment"] = second_ref

@@ -19,7 +19,7 @@ def test_rename_carries_every_other_field(certified_work):
     with coordination_rig(certified_work, NAMES) as (d, ctx):
         project = mint_project(d, "health")
         d.invoke("revise", {"address": str(project), "name": "human health"})
-        node = ctx.coordination().resolve(CoordinationAddress(project.project))
+        node = ctx.coordination().resolve(CoordinationAddress(project.root))
     assert node.title == "human health"
     assert node.facets["coordination"]["query"]["clauses"][0]["all"][0]["kinds"] == ["proposition"]
 
@@ -228,3 +228,96 @@ def test_a_pinned_address_refuses(certified_work):
         node = ctx.coordination().resolve(CoordinationAddress.parse(address))
         with pytest.raises(Refused, match="name the address unpinned"):
             d.invoke("revise", {"address": address + "@" + node.uid, "name": "Renamed"})
+
+
+# --- shared views (coordination v4) -----------------------------------------------------------
+
+V4_NAMES = ("project", "project-select", "question", "hypothesis", "topic", "task", "revise", "record")
+
+
+def test_a_shared_view_is_revised_at_its_root_with_nothing_selected(certified_work):
+    from helpers.world import mint_view
+    with coordination_rig(certified_work, V4_NAMES, coordination=4) as (d, ctx):
+        view = mint_view(d, name="old wording")
+        before = ctx.coordination().tips(view)[0].node
+        out = d.invoke("revise", {"address": str(view), "name": "new wording"})
+        assert d.selection is None and out.text.count("[question]") == 1
+        (tip,) = ctx.coordination().tips(view)
+    assert tip.node.title == "new wording" and tip.predecessors == (before.id,)
+    assert tip.node.facets["coordination"]["query"] == before.facets["coordination"]["query"]
+    assert "project" not in tip.node.facets["coordination"] and tip.node.facets["coordination"]["view_id"] == view.root
+
+
+def test_a_theme_minted_at_the_kernel_revises_like_the_other_shared_kinds(certified_work):
+    from beliefs.coordination import coordination_revision
+    from beliefs.root import open_corpus
+
+    from helpers.world import FIXTURE_AUTHORITY, coordination_content
+    with coordination_rig(certified_work, V4_NAMES, coordination=4) as (d, ctx):
+        writer = open_corpus(ctx.config.write_root, authority=FIXTURE_AUTHORITY,
+                             coordination_resolver=ctx.coordination(), profile=ctx.config.profile)
+        theme = writer.mint_coordination("theme", content=coordination_content(
+            "theme", query={"version": "science.view-query.v1", "clauses": []}))
+        address = coordination_revision(theme, shared_view_kinds=ctx.config.profile.coordination_shared_view_kinds).address
+        d.invoke("revise", {"address": str(address), "body": "a framing several projects share"})
+        assert ctx.coordination().resolve(address).body == "a framing several projects share"
+
+
+def test_an_inclusion_is_edited_through_include_not_revise(certified_work):
+    from beliefs.coordination import coordination_revision, inclusion_address
+    from beliefs.root import open_corpus
+
+    from helpers.world import FIXTURE_AUTHORITY, coordination_content, mint_view
+    with coordination_rig(certified_work, V4_NAMES, coordination=4) as (d, ctx):
+        project, view = mint_project(d), mint_view(d)
+        writer = open_corpus(ctx.config.write_root, authority=FIXTURE_AUTHORITY,
+                             coordination_resolver=ctx.coordination(), profile=ctx.config.profile)
+        writer.mint_coordination("inclusion", project=project,
+                                 content=coordination_content("inclusion", target=str(view), status="included"))
+        with pytest.raises(Refused) as caught:
+            d.invoke("revise", {"address": str(inclusion_address(project, view)), "name": "x"})
+    assert caught.value.refusal.code == "invalid-input" and "include" in caught.value.refusal.message
+
+
+def test_a_real_fork_refuses_naming_both_tips_and_a_full_repair_supersedes_both(certified_work):
+    from helpers.world import fork_view, mint_view
+    with coordination_rig(certified_work, V4_NAMES, coordination=4) as (d, ctx):
+        view = mint_view(d)
+        original = ctx.coordination().tips(view)[0].node
+        sibling = fork_view(ctx, view)
+        with pytest.raises(Refused) as caught:
+            d.invoke("revise", {"address": str(view), "name": "x"})
+        assert caught.value.refusal.data == {"kind": "CoordinationRefused", "reason": "divergent-view",
+                                             "tips": sorted([original.uid, sibling.uid])}
+        d.invoke("revise", {"address": str(view), "name": "one", "body": "", "query": QUERY, "repair": True})
+        (tip,) = ctx.coordination().tips(view)
+    assert sorted(tip.predecessors) == sorted([original.id, sibling.id])
+
+
+@pytest.mark.parametrize("version", [2, 3])
+@pytest.mark.parametrize("kind", ["question", "hypothesis"])
+def test_an_ask_refuses_before_any_act_on_a_write_root_without_shared_views(certified_work, version, kind):
+    with coordination_rig(certified_work, V4_NAMES, coordination=version) as (d, ctx):
+        d.invoke("project-select", {"target": str(mint_project(d))})
+        with pytest.raises(Refused) as caught:
+            d.invoke(kind, {"name": "q", "query": QUERY})
+        assert not ctx.coordination().standing(kind)
+    refusal = caught.value.refusal
+    assert refusal.code == "invalid-input" and refusal.data == {"reason": "coordination-version", "required": 4,
+                                                               "pinned": version}
+
+
+def test_an_old_pin_still_revises_its_scoped_views(certified_work):
+    from beliefs.coordination import coordination_revision
+    from beliefs.root import open_corpus
+
+    from helpers.world import FIXTURE_AUTHORITY, coordination_content
+    with coordination_rig(certified_work, V4_NAMES, coordination=3) as (d, ctx):
+        project = mint_project(d)
+        writer = open_corpus(ctx.config.write_root, authority=FIXTURE_AUTHORITY,
+                             coordination_resolver=ctx.coordination(), profile=ctx.config.profile)
+        scoped = writer.mint_coordination("question", project=project, content=coordination_content(
+            "question", query={"version": "science.view-query.v1", "clauses": []}))
+        address = coordination_revision(scoped, shared_view_kinds=()).address
+        d.invoke("revise", {"address": str(address), "name": "revised under v3"})
+        assert ctx.coordination().resolve(address).title == "revised under v3"

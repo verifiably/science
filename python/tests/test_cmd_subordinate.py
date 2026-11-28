@@ -36,7 +36,7 @@ def test_under_a_selection_mints_the_kind_in_that_project(certified_work, comman
         project = mint_project(d)
         d.invoke("project-select", {"target": str(project)})
         out = d.invoke(command, INPUTS[command])
-    assert f"[{KIND[command]}] {KIND[command]}:{project.project}." in out.text
+    assert f"[{KIND[command]}] {KIND[command]}:{project.root}." in out.text
 
 
 def test_task_depends_on_another_task(certified_work):
