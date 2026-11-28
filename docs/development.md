@@ -43,7 +43,7 @@ reproduce this build.
 
 | Sibling | Git revision |
 | --- | --- |
-| beliefs | `6d993df38cbe7e8081575ffba2bee38dc040e1d4` |
+| beliefs | `9d2b74a5f3d245775e6e6aa055d0856cd3db5ee7` |
 | atoms | `a4d414b924c0f939056c4f63b3c902e7e5c4809d` |
 | nodes | `d8c73b2321e30bc563782fbab517630bae1d631a` |
 
@@ -165,7 +165,7 @@ record-order boundaries, separately from byte-for-byte packaging checks.
 
 The endpoint tests import the supervisor's sandbox vocabulary, ledger reader
 and closing check from a test-only checkout of `verifiably/autonomy` at
-`dbc682795c27e058f0720656c09dd78218c3161c`. Place that checkout beside
+`e7941810bf842336c1186099a823fc9d6661c41e`. Place that checkout beside
 science or set `SCIENCE_TEST_AUTONOMY_ROOT` to its root when testing in a
 worktree. Hosted CI checks out the same revision and records it in the
 module inventory. Running the science application requires only its ordinary
