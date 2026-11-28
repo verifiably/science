@@ -131,3 +131,41 @@ def test_acquire_requires_a_subcommand_and_confines_plan_to_start():
         with pytest.raises(SystemExit):
             parser.parse_args(args)
     assert parser.parse_args(["acquire", "seal", "--set", "x"]).command == "acquire-seal"
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_no_command_copies_a_view():
+    """S7: `reuse` is absent from the declarations, the parser, the MCP tools, the endpoint
+    policy and the vocabulary; and only the ask commands mint a view, from their own inputs."""
+    import ast
+    import tomllib
+
+    from science.cli import build_parser
+    from science.loader import production_tree
+    from science.mcp import tool_schema
+    from science.run_endpoint import policy
+
+    declarations = production_tree()
+    names = {declaration.name for declaration in declarations}
+    assert "reuse" not in names and {"views", "include"} <= names
+    parser = build_parser(declarations)
+    with pytest.raises(SystemExit):
+        parser.parse_args(["reuse", "--source", "coord:" + "a" * 32])
+    assert all(tool_schema(declaration)["name"] != "reuse" for declaration in declarations)
+    assert "reuse" not in policy.ORDINARY | policy.CONFINED | policy.REFUSED
+    assert {"views", "include"} <= policy.ORDINARY
+    rows = tomllib.loads((REPO_ROOT / "tools" / "cli.toml").read_text())["cli"]["science"]["commands"]
+    assert ["reuse"] not in [row["path"] for row in rows]
+    commands = REPO_ROOT / "python" / "src" / "science" / "commands"
+    minting = {}
+    for module in sorted(commands.glob("*.py")):
+        for call in ast.walk(ast.parse(module.read_text())):
+            if (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                    and call.func.attr == "mint_coordination" and call.args
+                    and isinstance(call.args[0], ast.Constant)):
+                minting.setdefault(call.args[0].value, set()).add(module.stem)
+    views_minted = {kind: modules for kind, modules in minting.items()
+                    if kind in {"question", "hypothesis", "topic", "theme"}}
+    assert views_minted == {"question": {"question"}, "hypothesis": {"hypothesis"}, "topic": {"topic"}}

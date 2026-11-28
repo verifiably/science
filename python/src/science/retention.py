@@ -137,7 +137,7 @@ def _note_addresses(revision: CoordinationRevision) -> list[str]:
 
 
 def _local_citations(write_root: Holder) -> tuple[set[str], set[str]]:
-    corpus, view, _ = write_root
+    corpus, view, profile = write_root
     citations: set[str] = set()
     unresolved: set[str] = set()
     histories: dict[CoordinationAddress, list[CoordinationRevision]] = defaultdict(list)
@@ -159,10 +159,9 @@ def _local_citations(write_root: Holder) -> tuple[set[str], set[str]]:
                 operation = "validate coordination revision"
                 if node.kind not in COORDINATION_KINDS:
                     raise MalformedRecord("coordination facet on a different kind")
-                revision = coordination_revision(node)
+                # decoded under the write root's own pin: its shape matrix is the kernel's
+                revision = coordination_revision(node, shared_view_kinds=profile.coordination_shared_view_kinds)
                 address = revision.address.unpinned()
-                if (address.local is None) != (node.kind == "project"):
-                    raise MalformedRecord("coordination address has the wrong shape for its kind")
                 history = histories[address]
                 if history and history[0].node.kind != node.kind:
                     raise MalformedRecord("coordination address has inconsistent kinds")

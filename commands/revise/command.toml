@@ -1,13 +1,13 @@
 schema_version = 1
 name = "revise"
-purpose = "Revise a project, question, hypothesis, task, decision or topic."
+purpose = "Revise a project, question, hypothesis, topic, theme, task or decision at its address."
 write_class = "coordination"
 output_budget = 4096
 
 [inputs.address]
 type = "string"
 required = true
-doc = "coord:<project> for a project, coord:<project>/<local> for the rest."
+doc = "coord:<id> for a project or a shared question, hypothesis, topic or theme; coord:<project>/<local> for a task, a decision or a project-scoped view. An inclusion is edited with `include`."
 [inputs.name]
 type = "string"
 required = false
@@ -19,7 +19,7 @@ doc = "A new body."
 [inputs.query]
 type = "string"
 required = false
-doc = "A new view query (projects, questions, hypotheses, topics), YAML or JSON text."
+doc = "A new view query (projects, questions, hypotheses, topics, themes), YAML or JSON text."
 [inputs.status]
 type = "enum"
 required = false

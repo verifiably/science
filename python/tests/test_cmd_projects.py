@@ -80,7 +80,7 @@ def test_a_divergent_project_renders_once_with_every_tip(certified_work, monkeyp
 
 
 def test_project_show_renders_the_selection_in_section_order(certified_work):
-    with coordination_rig(certified_work, NAMES) as (d, ctx):
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, ctx):
         health = mint_project(d, "health")
         d.invoke("project-select", {"target": "health"})
         hold, run = _task(d, "hold"), _task(d, "run")
@@ -99,7 +99,7 @@ def test_project_show_renders_the_selection_in_section_order(certified_work):
     positions = [text.index("\n" + title) for title in titles]
     assert positions == sorted(positions)
     assert text.endswith(f"closed tasks:\n  {run}: done: run\n")  # a `done` revision moved it
-    assert ": Does PHF19 track stage?\n" in text and ": Use the coarse query\n" in text
+    assert ": Does PHF19 track stage? @" in text and ": Use the coarse query\n" in text
 
 
 def test_a_project_with_no_records_says_so(certified_work):
@@ -111,8 +111,9 @@ def test_a_project_with_no_records_says_so(certified_work):
 def test_project_binds_this_show_only(certified_work):
     """P8 at the dispatcher: the field shows another project, each read holds
     only its own project's records, and the endpoint's selection is unchanged
-    afterwards."""
-    with coordination_rig(certified_work, NAMES) as (d, _):
+    afterwards. A shared question is no project's record: both regions overlap
+    its subject, so both reads show it."""
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
         health, cancer = mint_project(d, "health"), mint_project(d, "cancer")
         d.invoke("project-select", {"target": "cancer"})
         cancer_task = _task(d, "stage the cohort")
@@ -125,11 +126,11 @@ def test_project_binds_this_show_only(certified_work):
         health_read = d.invoke("project-show", {}).text
     for text in cancer_reads:
         assert text.startswith("## Project: cancer\n")
-        assert cancer_task in text and ": Does stage predict relapse?\n" in text
+        assert cancer_task in text and ": Does stage predict relapse? @" in text
         assert health_task not in text and "Use the coarse query" not in text
     assert health_read.startswith("## Project: health\n")
     assert health_task in health_read and ": Use the coarse query\n" in health_read
-    assert cancer_task not in health_read and "Does stage predict relapse?" not in health_read
+    assert cancer_task not in health_read and ": Does stage predict relapse? @" in health_read
 
 
 def test_nothing_selected_and_nothing_named_refuses(certified_work):
@@ -210,6 +211,46 @@ def test_topics_and_notes_are_listed(certified_work):
         d.invoke("mint-coordination", {"kind": "topic", "name": "Synthesis", "body": "Topic", "query": QUERY})
         d.invoke("mint-coordination", {"kind": "note", "name": "Reading", "body": "Note"})
         text = d.invoke("project-show", {}).text
-    assert "topics:\n" in text and ": Synthesis\n" in text
+    assert "topics:\n" in text and ": Synthesis @" in text
     assert "notes:\n" in text and ": Reading\n" in text
     assert text.index("topics:\n") < text.index("notes:\n")
+
+
+# --- the view sections over one capture ---------------------------------------------------------
+
+
+def test_a_held_root_marks_only_the_view_sections_unevaluated(certified_work):
+    """A writer holding a corpus must not hide a project's tasks."""
+    from beliefs.corpus import _operation_lock_for
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, ctx):
+        mint_project(d, "health")
+        d.invoke("project-select", {"target": "health"})
+        hold = _task(d, "hold")
+        d.invoke("question", {"name": "Does PHF19 track stage?", "query": QUERY})
+        d.invoke("decide", {"name": "Use the coarse query", "body": "No vocabulary yet."})
+        with _operation_lock_for(ctx.config.write_root):
+            text = d.invoke("project-show", {}).text
+    assert f"  {hold}: open: hold\n" in text and ": Use the coarse query\n" in text
+    assert "views:\n  unevaluated: " in text and "Does PHF19 track stage?" not in text
+
+
+def test_the_header_is_the_captured_revision_and_a_divergent_selection_refuses(certified_work):
+    from helpers.world import fork_view
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, ctx):
+        health = mint_project(d, "health")
+        d.invoke("project-select", {"target": "health"})
+        revision = ctx.coordination().resolve(health).uid
+        assert f"  revision: {revision}\n" in d.invoke("project-show", {}).text
+        fork_view(ctx, health)
+        refusal = _refused(lambda: d.invoke("project-show", {}), "kernel-refused")
+    assert refusal.data["reason"] == "divergent-view"
+
+
+def test_a_question_outside_the_region_is_not_shown(certified_work):
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        mint_project(d, "health")
+        d.invoke("project-select", {"target": "health"})
+        d.invoke("question", {"name": "Elsewhere", "query":
+                              "version: science.view-query.v1\nclauses:\n  - all:\n      - kinds: [dataset]\n"})
+        text = d.invoke("project-show", {}).text
+    assert "Elsewhere" not in text

@@ -1,6 +1,6 @@
 schema_version = 1
 name = "hypothesis"
-purpose = "Ask a hypothesis in the current project: a name and a query over the world."
+purpose = "Ask a hypothesis shared across projects: a name and a query over the world."
 write_class = "coordination"
 output_budget = 4096
 

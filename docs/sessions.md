@@ -60,7 +60,8 @@ A project is a coordination view, not a corpus. The launcher chooses an explicit
 one pinned selection or clears it. Endpoint state holds the current unpinned
 project address; the ledger records the revision resolved at selection time.
 Writes bind to this session selection and reject a per-call `project` override.
-Subordinate coordination mints require a current project.
+Task, decision and note mints require a current project; questions, hypotheses
+and topics are owner-free shared views and need none.
 
 A read command with `selects = true` accepts an invocation-only `project` name or
 address; it does not change the endpoint. Names resolve exactly against standing

@@ -49,7 +49,8 @@ Use `note`, named `Discussion: <focus>`. For double-blind use
 Focus line below. In the draft note, identify whose draft it is after that line, then include the complete
 supplied draft verbatim in a labelled block, with framing outside the block:
 
-- `Focus: coord:<project>/<local>@<revision>` — the pinned address `record` printed.
+- `Focus: coord:<address>@<revision>` — the pinned address `record` printed
+  (`coord:<id>@…` for a shared question, hypothesis or topic).
 - `Focus: <address> uid=<uid>` — a world record has no revision syntax; a source's
   uid persists across identifier corrections.
 - `Focus: <the claim or question as narrowed>`.

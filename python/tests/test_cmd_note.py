@@ -41,7 +41,7 @@ def test_a_note_is_minted_in_the_project(certified_work):
     with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
         project = selected(d)
         assert d.invoke("note", {"name": "Discussion", "body": "Reasoning"}).text.startswith(
-            f"[note] note:{project.project}.")
+            f"[note] note:{project.root}.")
 
 
 @pytest.mark.parametrize("body", ["", "  ", "\n\n"])

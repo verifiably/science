@@ -476,6 +476,8 @@ options = [
   { shared = "status", role = "set", value = "enum", values = ["idea", "todo"], default = "todo", repeatable = false },
   { shared = "project", role = "select", value = "string", repeatable = false },
   { names = ["--body", "-b"], value = "string" },
+  { names = ["--tldr"], value = "string" },
+  { names = ["--long-title"], value = "string" },
   { names = ["--priority", "-p"], value = "enum", values = ["0", "1", "2", "3", "4"] },
   { names = ["--size"], value = "enum", values = ["xs", "s", "m", "l", "xl"] },
   { names = ["--complexity"], value = "enum", values = ["low", "mid", "high"] },
@@ -663,6 +665,9 @@ args = [{ name = "id", value = "ref", required = true }]
 options = [
   { names = ["--editor"], value = "none" },
   { names = ["--title"], value = "string" },
+  { names = ["--tldr"], value = "string" },
+  { names = ["--no-tldr"], value = "none" },
+  { names = ["--long-title"], value = "string" },
   { shared = "status", role = "set", value = "enum", values = ["idea", "todo", "doing", "blocked", "done", "dropped"], repeatable = false },
   { shared = "force", value = "none" },
   { names = ["--reason"], value = "string" },
@@ -935,6 +940,7 @@ options = [
   { shared = "project", role = "select", value = "string", required = true, repeatable = false },
   { names = ["--category"], value = "enum", values = ["friction", "gap", "idea", "positive"], required = true },
   { names = ["--body", "-b"], value = "string" },
+  { names = ["--tldr"], value = "string" },
   { names = ["--recur"], value = "ref" },
   { names = ["--new"], value = "none" },
   { names = ["--origin"], value = "enum", values = ["user", "agent", "mixed"] },
@@ -1198,8 +1204,8 @@ summary = "snapshot static harness context"
 
 [[cli.obs.commands]]
 path = ["report"]
-summary = "query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, recurrences, doc_findings, long_doing, profile or usage-trend"
-args = [{ name = "view", value = "enum", values = ["context", "growth", "cache", "calibration", "skills", "cost", "quiet", "hooks", "tests", "recurrences", "doc_findings", "long_doing", "profile", "usage-trend"], required = true }]
+summary = "query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, recurrences, doc_findings, long_doing, profile, usage-trend or trace"
+args = [{ name = "view", value = "enum", values = ["context", "growth", "cache", "calibration", "skills", "cost", "quiet", "hooks", "tests", "recurrences", "doc_findings", "long_doing", "profile", "usage-trend", "trace"], required = true }]
 options = [
   { shared = "project", role = "select", value = "string", repeatable = false },
   { shared = "harness", role = "filter", value = "enum", values = ["claude-code", "codex", "agy"], repeatable = false },
@@ -1394,6 +1400,56 @@ summary = "Import an accepted replay's episodes into an empty spend state histor
 options = [
   { names = ["--from-replay"], value = "path", required = true },
   { names = ["--sha256"], value = "string", required = true },
+]
+
+[[cli.obs.commands]]
+path = ["env"]
+summary = "sample, stamp and query execution environments"
+
+[[cli.obs.commands]]
+path = ["env", "sample"]
+summary = "append a host sample of the configured tools and skills to the environment ledger"
+options = [
+  { names = ["--state-dir"], value = "path" },
+]
+
+[[cli.obs.commands]]
+path = ["env", "stamp"]
+summary = "append this shell's tool resolution, keyed by its relay session, to the environment ledger"
+options = [
+  { names = ["--state-dir"], value = "path" },
+]
+
+[[cli.obs.commands]]
+path = ["env", "show"]
+verb = "show"
+summary = "print one indexed session's harness, instruction hashes, tools and declared tools"
+args = [{ name = "session", value = "string", required = true }]
+options = [
+  { names = ["--state-dir"], value = "path" },
+]
+
+[[cli.obs.commands]]
+path = ["env", "diff"]
+summary = "group a window's sessions by one environment component, or list those differing from --from"
+args = [{ name = "component", value = "string", required = true }]
+options = [
+  { names = ["--state-dir"], value = "path" },
+  { names = ["--from"], value = "string" },
+  { names = ["--baseline"], value = "none" },
+  { shared = "project", role = "select", value = "string", repeatable = false },
+  { shared = "harness", role = "filter", value = "enum", values = ["claude-code", "codex", "agy", "pi"], repeatable = false },
+  { shared = "since", role = "bound", value = "when", repeatable = false },
+  { shared = "until", role = "bound", value = "when", repeatable = false },
+]
+
+[[cli.obs.commands]]
+path = ["env", "components"]
+summary = "list the environment components present in a window"
+options = [
+  { names = ["--state-dir"], value = "path" },
+  { shared = "since", role = "bound", value = "when", repeatable = false },
+  { shared = "until", role = "bound", value = "when", repeatable = false },
 ]
 
 # ---- lit
@@ -2142,7 +2198,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["question"]
-summary = "Ask a question in the current project: a name and a query over the world"
+summary = "Ask a question shared across projects: a name and a query over the world"
 options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
@@ -2154,7 +2210,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["hypothesis"]
-summary = "Ask a hypothesis in the current project: a name and a query over the world"
+summary = "Ask a hypothesis shared across projects: a name and a query over the world"
 options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
@@ -2204,7 +2260,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["revise"]
-summary = "Revise a project, question, hypothesis, task, decision or topic"
+summary = "Revise a project, question, hypothesis, topic, theme, task or decision at its address"
 options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
@@ -2220,14 +2276,26 @@ options = [
 ]
 
 [[cli.science.commands]]
-path = ["reuse"]
-summary = "Copy a question or hypothesis into the current project with the same query"
+path = ["include"]
+summary = "Include a shared view with nothing in the world yet under the selected project, or withdraw it"
 options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
-  { names = ["--source"], value = "string", required = true },
-  { names = ["--name"], value = "string" },
+  { names = ["--address"], value = "string", required = true },
+  { names = ["--withdraw", "--no-withdraw"], value = "none" },
+]
+
+[[cli.science.commands]]
+path = ["views"]
+summary = "List the shared views the selected project shows and why, every one with none selected, or the projects that show one"
+options = [
+  { shared = "config", value = "path" },
+  { names = ["--invocation-id"], value = "string" },
+  { names = ["--continue"], value = "string" },
+  { names = ["--kind"], value = "enum", values = ["question", "hypothesis", "topic", "theme"] },
+  { names = ["--of"], value = "string" },
+  { shared = "project", role = "select", value = "string", repeatable = false },
 ]
 
 [[cli.science.commands]]
@@ -2252,7 +2320,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["project-show"]
-summary = "Show one project: its query and its questions, hypotheses, tasks, decisions, topics and notes"
+summary = "Show one project: its query, the questions, hypotheses and topics it shows, and its tasks, decisions and notes"
 options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
@@ -2350,7 +2418,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["topic"]
-summary = "Record a topic in the current project: a background synthesis and the world records it draws on"
+summary = "Record a topic shared across projects: a background synthesis and the world records it draws on"
 options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },

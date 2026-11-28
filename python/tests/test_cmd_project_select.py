@@ -8,7 +8,7 @@ import pytest
 from helpers.world import QUERY, build_world_without_coordination, coordination_rig, mint_project
 from science.refusal import Refused
 
-NAMES = ("project", "project-select", "question", "revise")
+NAMES = ("project", "project-select", "question", "task", "revise")
 
 
 def _refused(call, code):
@@ -29,16 +29,28 @@ def test_selecting_by_name_and_by_address(certified_work):
         assert d.selection == cancer
 
 
-def test_a_question_lands_under_the_selected_project_and_clear_unselects(certified_work):
-    """P2 through the real command: selected, a question mints; cleared, it refuses."""
-    question = {"name": "Does PHF19 track stage?", "query": QUERY}
+def test_a_task_lands_under_the_selected_project_and_clear_unselects(certified_work):
+    """P2 through the real command: selected, a task mints under the project; cleared, it refuses."""
+    task = {"name": "hold", "body": "the matrix"}
     with coordination_rig(certified_work, NAMES) as (d, _):
         health = mint_project(d, "health")
         d.invoke("project-select", {"target": "health"})
-        assert f"[question] question:{health.project}." in d.invoke("question", question).text
+        assert f"[task] task:{health.root}." in d.invoke("task", task).text
         assert d.invoke("project-select", {"clear": True}).text == "selected: none\n"
         assert d.selection is None
-        _refused(lambda: d.invoke("question", question), "no-current-project")
+        _refused(lambda: d.invoke("task", task), "no-current-project")
+
+
+@pytest.mark.parametrize("divergent", [False, True])
+def test_a_shared_view_is_never_selected_as_a_project(certified_work, divergent):
+    from helpers.world import fork_view, mint_view
+
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, ctx):
+        view = mint_view(d)
+        if divergent:
+            fork_view(ctx, view)
+        refusal = _refused(lambda: d.invoke("project-select", {"target": str(view)}), "unknown-project")
+        assert refusal.data["kind"] == "question" and d.selection is None
 
 
 def test_a_shared_name_is_ambiguous_and_the_address_still_selects(certified_work):
@@ -66,7 +78,7 @@ def test_a_rename_leaves_the_selection_standing(certified_work):
         d.invoke("project-select", {"target": "health"})
         d.invoke("revise", {"address": str(health), "name": "human health"})
         assert d.selection == health
-        assert f"question:{health.project}." in d.invoke("question", {"name": "q", "query": QUERY}).text
+        assert f"task:{health.root}." in d.invoke("task", {"name": "q", "body": "still selected"}).text
 
 
 @pytest.mark.parametrize("inputs", [{}, {"clear": False}, {"target": "health", "clear": True},

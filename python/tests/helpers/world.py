@@ -58,6 +58,21 @@ PINS_V3 = CorpusPins(
         for namespace, identity in PROFILE_V3.activated_contracts.items()
     },
 )
+# Coordination v4, whose questions, hypotheses, topics and themes are owner-free shared
+# views and which adds the inclusion kind: the fixture the shared-view commands use.
+COORDINATION_V4 = 4
+PROFILE_V4 = compile_profile(
+    shipped_base_contract(),
+    [shipped_domain_contract(namespace) for namespace in DOMAINS],
+    coordination=shipped_coordination(COORDINATION_V4),
+)
+PINS_V4 = CorpusPins(
+    science_contract="science:" + PROFILE_V4.base_contract_identity,
+    domains={
+        namespace: f"{namespace}:{identity}"
+        for namespace, identity in PROFILE_V4.activated_contracts.items()
+    },
+)
 BARE_PROFILE = compile_profile(
     shipped_base_contract(), [shipped_domain_contract(namespace) for namespace in DOMAINS]
 )
@@ -83,7 +98,7 @@ def short_socket(work: Path) -> Path:
 
 
 def build_fixture_world(work: Path, *, coordination=COORDINATION) -> ScienceConfig:
-    profile, pins = {2: (PROFILE, PINS), 3: (PROFILE_V3, PINS_V3)}[coordination]
+    profile, pins = {2: (PROFILE, PINS), 3: (PROFILE_V3, PINS_V3), 4: (PROFILE_V4, PINS_V4)}[coordination]
     corpus_root = work / "corpus"
     config = WorldConfig(work / "world", secrets.token_hex(16), (corpus_root,))
     init_world_root(config, authority=FIXTURE_AUTHORITY)
@@ -134,12 +149,13 @@ def _install_holdings_reducer(world) -> None:
 
 
 def write_cli_config(
-    work: Path, operations_root: Path | None = None, service_socket: Path | None = None
+    work: Path, operations_root: Path | None = None, service_socket: Path | None = None, *,
+    coordination: int = COORDINATION,
 ) -> Path:
     """`operations_root` overrides where the session ledger lives and, absent
     `service_socket`, the socket beside it; with neither, the socket is the
-    world's `short_socket`."""
-    cfg = build_fixture_world(work)
+    world's `short_socket`. `coordination` picks the write root's contract version."""
+    cfg = build_fixture_world(work, coordination=coordination)
     ops = cfg.operations_root if operations_root is None else operations_root
     if service_socket is None and operations_root is None:
         service_socket = cfg.service_socket
@@ -154,7 +170,7 @@ domains = {list(DOMAINS)!r}
 contracts = []
 store_root = "{cfg.store_root}"
 read_store_roots = {[str(root) for root in cfg.read_store_roots]!r}
-coordination = {COORDINATION}
+coordination = {coordination}
 {socket_line}''')
     return path
 
@@ -345,7 +361,7 @@ def build_contract_world(work: Path, document: Path, *, domains: tuple[str, ...]
                          available_contracts=(contract, *extra_contracts))
 
 
-def build_two_corpus_world(work: Path) -> ScienceConfig:
+def build_two_corpus_world(work: Path, *, coordination: int = COORDINATION) -> ScienceConfig:
     """the write root `corpus` (base, general, the
     `testing` contract and coordination) and the read mount `archive` (base,
     general and the corpus-local `archive` contract, no coordination — the mm30
@@ -359,7 +375,7 @@ def build_two_corpus_world(work: Path) -> ScienceConfig:
     testing, testing_plan = load_contract_document(fixture_contract_document(work), base)
     archive, archive_plan = load_contract_document(archive_contract_document(work), base)
     domain_packs = [shipped_domain_contract(ns) for ns in DOMAINS]
-    writer_profile = compile_profile(base, domain_packs + [testing], coordination=shipped_coordination(COORDINATION))
+    writer_profile = compile_profile(base, domain_packs + [testing], coordination=shipped_coordination(coordination))
     archive_profile = compile_profile(base, domain_packs + [archive])
     archive_root, corpus_root = work / "archive", work / "corpus"
     config = WorldConfig(work / "world", secrets.token_hex(16), (archive_root, corpus_root))
@@ -376,7 +392,7 @@ def build_two_corpus_world(work: Path) -> ScienceConfig:
     _install_holdings_reducer(world)
     cfg = ScienceConfig(world=config, operations_root=work / "ops", profile=writer_profile,
                         service_socket=short_socket(work), store_root=work / "store",
-                        coordination=COORDINATION, write_root=corpus_root, plans=(testing_plan,),
+                        coordination=coordination, write_root=corpus_root, plans=(testing_plan,),
                         available_contracts=(testing, archive))
     archived = archive_config(cfg)
     hold_fixture_dataset(archived, "concepts.txt", CONCEPTS, "concept vocabulary")
@@ -473,7 +489,7 @@ def open_rig(cfg: ScienceConfig, names: tuple[str, ...]):
 
 
 @contextmanager
-def coordination_rig(work: Path, names: tuple[str, ...], *, selection=None, extra=()):
+def coordination_rig(work: Path, names: tuple[str, ...], *, selection=None, extra=(), coordination=COORDINATION):
     """A dispatcher over the named production commands (plus `extra`,
     `(declaration, handler)` pairs of synthetic ones — a Declaration holds a
     dict and is not hashable) on a coordination fixture world, with an
@@ -482,7 +498,7 @@ def coordination_rig(work: Path, names: tuple[str, ...], *, selection=None, extr
     from science.dispatch import Dispatcher
     from science.loader import production_tree, resolve_handlers
     from science.session import open_session
-    cfg = build_fixture_world(work)
+    cfg = build_fixture_world(work, coordination=coordination)
     decls = tuple(d for d in production_tree() if d.name in names)
     handlers = resolve_handlers(decls)
     for decl, handler in extra:
@@ -497,6 +513,41 @@ def coordination_rig(work: Path, names: tuple[str, ...], *, selection=None, extr
 
 
 QUERY = "version: science.view-query.v1\nclauses:\n  - all:\n      - kinds: [proposition]\n"
+
+
+def mint_view(dispatcher, kind: str = "question", name: str = "Does PHF19 track stage?", query: str | None = None):
+    """Ask a shared view through its production command: its owner-free address."""
+    import re
+
+    from beliefs.coordination import CoordinationAddress
+    out = dispatcher.invoke(kind, {"name": name, "query": QUERY if query is None else query})
+    return CoordinationAddress(re.search(rf"{kind}:([0-9a-f]{{32}})\.[0-9a-f]{{32}}", out.text).group(1))
+
+
+def coordination_content(kind: str, *, name: str | None = None, **fields) -> dict:
+    """Content for a kernel-writer coordination mint in a fixture: the common envelope
+    plus the kind's own fields."""
+    return {"name": name or kind, "body": "", "author": "fixture", "at": "2026-11-28T12:00:00Z", **fields}
+
+
+def fork_view(ctx, address, *, name: str = "a sibling tip", root=None):
+    """A second standing tip at `address`, written beside the current one around the doors:
+    the fork two writers with different visible histories would leave. Its predecessors are
+    the current tip's own, so both tips stand."""
+    import secrets as _secrets
+
+    from beliefs import stored as _stored
+    from nodes.core.corpus import Corpus
+    from nodes.core.relations import Relation
+
+    (tip,) = ctx.coordination().tips(address)
+    uid = _secrets.token_hex(16)
+    node_id = tip.node.id.rsplit(".", 1)[0] + "." + uid
+    sibling = tip.node.model_copy(deep=True, update={"id": node_id, "uid": uid, "title": name})
+    sibling.relations = [Relation(source=node_id, predicate=_stored.SUPERSEDES, target=target)
+                         for target in tip.predecessors]
+    Corpus(ctx.config.write_root if root is None else root).add(sibling)
+    return sibling
 
 
 def mint_project(dispatcher, name: str = "health"):
@@ -882,3 +933,46 @@ def record_url_observation(write_root: Path, store_root: Path, profile, content:
                                scratch=scratch)
     assert type(looked) is boundary.PublishedLook
     looked.retrieved.path.unlink()
+
+
+def build_shared_view_world(work: Path, *, records: dict | None = None, legacy: bool = False):
+    """Two admitted coordination-v4 corpora, A and B, in one world and one store.
+
+    Returns (ab, b_only): `ab` mounts both and writes to A; `b_only` mounts and writes B
+    alone, so its captures miss admitted A and are incomplete. `records` maps "a"/"b" to
+    world records each corpus holds (default: one proposition each). `legacy` adds a third
+    admitted corpus C pinned to coordination v3, mounted by `ab`, for project-scoped views."""
+    from dataclasses import replace as _replace
+
+    records = {"a": (fixture_proposition_node("p-a"),), "b": (fixture_proposition_node("p-b"),)} \
+        if records is None else records
+    roots = {side: work / f"corpus-{side}" for side in (("a", "b", "c") if legacy else ("a", "b"))}
+    config = WorldConfig(work / "world", secrets.token_hex(16), tuple(roots.values()))
+    init_world_root(config, authority=FIXTURE_AUTHORITY)
+    world = open_world(config, authority=FIXTURE_AUTHORITY)
+    for side, root in roots.items():
+        init_corpus_root(root, authority=FIXTURE_AUTHORITY)
+        profile, pins = (PROFILE_V3, PINS_V3) if side == "c" else (PROFILE_V4, PINS_V4)
+        writer = open_corpus(root, authority=FIXTURE_AUTHORITY, profile=profile)
+        writer.adopt_manifest(profile=pins)
+        for node in records.get(side, ()):
+            writer.add(node)
+        world.admit(root, provenance=Fresh())
+    store_root = work / "store"
+    STORE_IDS[work] = init_store_root(store_root, authority=FIXTURE_AUTHORITY)
+    _install_holdings_reducer(world)
+    ab = ScienceConfig(world=config, operations_root=work / "ops-ab", profile=PROFILE_V4,
+                       service_socket=short_socket(work / "ab"), store_root=store_root,
+                       coordination=COORDINATION_V4, write_root=roots["a"])
+    b_only = _replace(ab, world=_replace(config, corpus_roots=(roots["b"],)), operations_root=work / "ops-b",
+                      service_socket=short_socket(work / "b"), write_root=roots["b"])
+    return ab, b_only
+
+
+def kernel_writer(cfg: ScienceConfig):
+    """A fixture writer on `cfg`'s write root with a resolver over its mounts: the
+    kernel writer the walk seeds forks and incomplete-session inclusions with."""
+    from beliefs.corpus import CoordinationResolver
+    from science.config import mount_profiles
+    return open_corpus(cfg.write_root, authority=FIXTURE_AUTHORITY,
+                       coordination_resolver=CoordinationResolver(mount_profiles(cfg)), profile=cfg.profile)

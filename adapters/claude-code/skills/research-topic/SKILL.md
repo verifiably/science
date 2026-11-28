@@ -140,7 +140,8 @@ for that paper and say so. An accessible abstract is not permission to read it.
    conclusion. Hedge to match evidence; store no strength or confidence grade.
 
    When supplementing the topic chosen in step 1, use `revise` with its unpinned
-   `coord:<project>/<local>` address and a complete resulting synthesis/query.
+   address (`coord:<id>` for a shared topic; an older project-scoped topic keeps
+   `coord:<project>/<local>`) and a complete resulting synthesis/query.
    Read pinned identity from `record`, but omit `@<revision>` for `revise`.
    A new query must name at least one resolving address, with all addresses and
    closure anchors resolving. A carried query is not rechecked on renaming.

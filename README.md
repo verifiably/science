@@ -59,7 +59,8 @@ The command surface is recorded in `tools/cli.toml`:
 
 - Analysis: `dataset`, `claim`, `spec`, `run`, `run-output`, `assess`, `verify`, `belief`, `next`, `recheck`.
 - Coordination: `project`, `question`, `hypothesis`, `task`, `decide`, `note`, `topic`, `revise`,
-  `reuse`, `project-select`, `projects`, `project-show` (including topics and notes).
+  `project-select`, `projects`, `project-show`; shared questions, hypotheses and topics are placed
+  by their queries (`views`, `views --of`), and `include` places one with nothing in the world yet.
 - Published works: `source`, deduplicated across live corpora by shared identifier;
   `source-correct` adds or replaces identifiers on sources held only in the write root;
   `source-assertion` records that a source asserts, denies or hypothesizes a proposition at a quoted span.

@@ -520,9 +520,13 @@ candidate).
 ## Coordination command contracts
 
 `project` mints a project with a YAML/JSON query, without needing an existing
-selection. `question` and `hypothesis` mint views under the current project; `task`
-mints an open task with optional dependencies; `decide` records a decision and
-its reasoning. Subordinate addresses are scoped by project identity. A query is
+selection. `question`, `hypothesis` and `topic` mint shared views: one owner-free
+record at `coord:<id>` with one revision history, needing no selection, under a
+write root pinning coordination v4 or later (an older pin refuses `invalid-input`
+with `data.reason = "coordination-version"` before any act). Asking while a
+project is selected writes no inclusion. `task` mints an open task with optional
+dependencies and `decide` records a decision and its reasoning; both are scoped
+by project identity (`coord:<project>/<local>`) and need a selection. A query is
 parsed and validated before effects; it selects world records, not coordination
 records. Publication closure and query graph traversal are separate operations:
 a query must explicitly include every required closure record.
@@ -537,7 +541,7 @@ Citing is not believing: acceptance and retraction do not filter citations. Note
 cannot be revised; a correction is a new note naming the old one's pinned address
 in its text. A citation may stop resolving if its only holder later leaves the world.
 
-`topic` records a complete background synthesis in the selected project: a name,
+`topic` records a complete background synthesis as a shared view: a name,
 non-empty body and YAML/JSON query. The query must have an `addresses` predicate
 (`invalid-input`, `data.reason = "no-addresses"` otherwise). Every addresses value
 and closure anchor must resolve in live session corpora; all misses appear in
@@ -550,14 +554,64 @@ resulting body must remain non-empty; query references are checked only when a
 new query is supplied. A rename carries the query without rechecking references
 that may have stopped resolving.
 
-`reuse` copies a question/hypothesis query into the selected project as one new
-mint, preserving a pinned source pointer in prose; it does not bridge address
-spaces. `revise` writes a whole new revision naming its predecessors, carries over
-unchanged fields from one tip, and rejects fields not owned by that kind. Divergent
-tips require explicit `repair`, which supplies every field even if only one tip
-currently stands. `clear_depends` conflicts with explicit `depends`. Project
+`revise` takes any project, shared view, task or decision by unpinned address and
+needs no selection for a shared view. It writes a whole new revision naming every
+standing tip as a predecessor, carries over unchanged fields from one tip, and
+rejects fields not owned by that kind; an inclusion is edited with `include`. The
+write root's pin decides the address family: under v4 a shared view is revised at
+`coord:<id>` and a project-scoped view (from an older corpus) refuses; under an
+older pin the reverse. Divergent tips require explicit `repair`, which supplies
+every field even if only one tip currently stands. `clear_depends` conflicts with explicit `depends`. Project
 selection reports its resolved pinned revision; later reads resolve the current
-tip rather than silently reselecting an obsolete revision.
+tip rather than silently reselecting an obsolete revision. A project input
+(`project-select`, `--project`, `default_project`, `publish`) resolves kind: an
+address at which a shared view stands, single or divergent, refuses
+`unknown-project` with `data.kind`.
+
+### Shared views
+
+A project shows a shared view when the world records its own query selects and the
+records the project's query selects share at least one record, read at one bound
+capture of the session's mounted coordination history and the world's present
+admitted live corpora (beliefs `capture_coordination`). There is no copy command:
+a deliberately independent question is asked with `question` and cites the other.
+
+`views` under a selection (or `--project` for the call) lists, under `shown`, each
+view the project shows with the count of shared records and the first three in
+sorted order, or `included`; under `unevaluated`, every view with a refused tip
+and the kernel's reason (also under a project whose region is empty), noting an
+inclusion it has or that has lapsed; `effect undetermined`, an inclusion of an
+empty view read over an incomplete capture; `lapsed inclusions`, an included view
+whose subject now lies outside the region; and `unresolved inclusions`. Rows carry
+the revision they were read at (`name @uid`, every tip of a divergent view), and the
+`selection` block stamps the capture: `complete`, the absent live corpora, and the
+mounted and live corpus states. A capture refusal, a divergent selected project or
+a refused project query refuses `views`. With nothing selected it lists every
+standing view of either address shape from coordination state alone, without
+reasons. `views --of <address>` reads every standing project against one view,
+whatever is selected: `shows`, `included`, `effect undetermined`, `lapsed
+inclusions` and `undetermined` (a project with a refused query, beside any
+effective inclusion it holds). The `view` block states how many projects it
+examined and whether the capture was complete. It refuses a pinned or project
+address, a record that is not a view, an address no view stands at, a refused
+capture, and a view none of whose tips evaluates.
+
+`include --address <coord:id>` writes the selected project's one inclusion of a
+shared view whose query selects nothing yet. Its checks run in order: a selection
+(`no-current-project`); the target (a pinned, project, project-scoped or unresolved
+address refuses `invalid-input`, a divergent view `divergent-view` with its tips);
+nothing to change (a sole inclusion tip already `included` refuses with
+`data.existing`); then the subject, from the same bound read: an incomplete
+capture, a refused capture or a refused view query refuse `data.reason =
+"subject-unknown"` (incomplete coverage takes this branch even with a witness),
+and a complete nonempty selection `subject-not-empty` with the count and sample.
+`include --address <coord:id> --withdraw` reads coordination state only, so the
+view need not still resolve; with no inclusion, or a sole tip already withdrawn,
+it refuses `invalid-input`. Each writes one revision at the pair's derived address
+superseding every standing inclusion tip, which is the repair of a forked one. An
+inclusion has effect only while a complete capture finds the view's subject empty;
+it lapses once the view's query selects a record anywhere, and applies again if
+the subject becomes empty.
 
 ## Run handles and chain evidence
 

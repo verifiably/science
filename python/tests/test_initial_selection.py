@@ -14,7 +14,9 @@ from helpers.world import (
 )
 from science.refusal import Refused
 
-QUESTION = {"command": "question", "inputs": {"name": "q", "query": QUERY}}
+# A task needs a selection, so it shows which project a session opened under; a question
+# is owner-free and would show nothing.
+TASK = {"command": "task", "inputs": {"name": "q", "body": "probe"}}
 
 
 def _ask(sock, payload):
@@ -52,8 +54,8 @@ def test_serve_opens_under_the_default_project_and_ledgers_it(certified_work, sh
     (health,) = mint_projects(cfg, "health")
     sock = short_tmp / "service.sock"
     with _serving(replace(cfg, default_project=health), sock):
-        reply = _ask(sock, QUESTION)
-    assert reply["ok"] and f"question:{health.project}." in reply["text"]
+        reply = _ask(sock, TASK)
+    assert reply["ok"] and f"task:{health.root}." in reply["text"]
     revision = ReadContext.open(cfg).coordination().resolve(health).uid
     # The minting session opened with nothing selected; the launcher's is pinned.
     assert sorted(_recorded_selections(cfg), key=str) == sorted([None, f"{health}@{revision}"], key=str)
@@ -66,8 +68,8 @@ def test_the_launchers_project_wins_over_the_default(certified_work, short_tmp, 
     sock = short_tmp / "service.sock"
     project = "cancer" if named == "name" else str(cancer)
     with _serving(replace(cfg, default_project=health), sock, project=project):
-        reply = _ask(sock, QUESTION)
-    assert reply["ok"] and f"question:{cancer.project}." in reply["text"]
+        reply = _ask(sock, TASK)
+    assert reply["ok"] and f"task:{cancer.root}." in reply["text"]
 
 
 def test_with_neither_the_session_opens_unselected(certified_work, short_tmp):
@@ -75,7 +77,7 @@ def test_with_neither_the_session_opens_unselected(certified_work, short_tmp):
     mint_projects(cfg, "health")
     sock = short_tmp / "service.sock"
     with _serving(cfg, sock):
-        reply = _ask(sock, QUESTION)
+        reply = _ask(sock, TASK)
     assert reply["refusal"]["code"] == "no-current-project"
 
 
@@ -127,11 +129,11 @@ def test_mcp_serve_opens_under_the_default_project(certified_work, short_tmp):
     config_path = write_cli_config(certified_work, service_socket=short_tmp / "service.sock")
     (health,) = mint_projects(load_config(config_path), "health")
     _with_default(config_path, health)
-    call = rpc("tools/call", {"name": "question", "arguments": QUESTION["inputs"]})
+    call = rpc("tools/call", {"name": "task", "arguments": TASK["inputs"]})
     stdout = io.StringIO()
     serve(config_path, stdin=io.BytesIO((json.dumps(call) + "\n").encode()), stdout=stdout, stderr=io.StringIO())
     (line,) = stdout.getvalue().splitlines()
-    assert f"question:{health.project}." in json.loads(line)["result"]["content"][0]["text"]
+    assert f"task:{health.root}." in json.loads(line)["result"]["content"][0]["text"]
 
 
 def test_mcp_serve_refuses_a_default_that_names_no_project(certified_work, short_tmp):
@@ -159,3 +161,21 @@ def test_both_launcher_verbs_take_project(monkeypatch):
     monkeypatch.setattr(mcp, "serve", lambda path, project=None: captured.append((path, project)))
     assert main(["mcp", "serve", "--config", "science.toml", "--project", "health"]) == 0
     assert captured == [(Path("science.toml"), "health")]
+
+
+@pytest.mark.parametrize("source", ["default", "launcher"])
+def test_a_shared_view_as_the_initial_project_refuses_naming_its_kind(certified_work, short_tmp, source):
+    from helpers.world import mint_view, open_rig
+    from science.serve import serve
+
+    cfg = build_fixture_world(certified_work, coordination=4)
+    with open_rig(cfg, ("question",)) as (dispatcher, _):
+        view = mint_view(dispatcher)
+    sock = short_tmp / "service.sock"
+    with pytest.raises(Refused) as caught:
+        if source == "default":
+            serve(replace(cfg, default_project=view), sock)
+        else:
+            serve(cfg, sock, project=str(view))
+    assert caught.value.refusal.code == "unknown-project" and "question" in caught.value.refusal.message
+    assert not sock.exists()

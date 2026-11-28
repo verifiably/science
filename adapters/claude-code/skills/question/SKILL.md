@@ -1,23 +1,25 @@
 ---
 name: "question"
-description: "Ask a question in the current project: a name and a query over the world."
+description: "Ask a question shared across projects: a name and a query over the world."
 ---
 
 You are working over one world of governed records through the `science`
 commands. The current project is chosen with `project-select`. A command
 that enumerates the world reads through the selected project's query, and
 sees the whole world when none is selected; a command given an identity
-answers for that identity whatever is selected. A question or any
-coordination record needs a selected project, except a project itself; a
-fact does not. Corpus writes are kernel acts that return their own records;
-session writes return the selection they recorded. Report refusals verbatim,
+answers for that identity whatever is selected. Questions, hypotheses and
+topics are shared across projects: asking one needs no selection, and a
+project shows it when their queries select a record in common (`views`).
+A task, decision or note needs a selected project; a fact does not. Corpus
+writes are kernel acts that return their own records; session writes return
+the selection they recorded. Report refusals verbatim,
 and never retry with altered inputs, repair, or write around one. Results are
 budgeted: a truncated result ends with a cursor, and continuing with that
 cursor is the only way to see the rest. A command's declared inputs are its
 whole interface; there is nothing to reach around.
 
-Run `question` to ask a question in the current project. It needs a
-selected project: with none it refuses `no-current-project`, and the
-answer to "which project does this belong to" is the one you are in —
-another project that wants it copies it with `reuse`. The query names
-the world facts that bear on the question. Report the minted record.
+Run `question` to ask a question. It needs no selected project and belongs
+to none: the question is one record with one history, and every project whose
+query selects a record its query selects shows it (`views --of` lists them).
+The query names the world facts that bear on the question. Asking while a
+project is selected does not include it there. Report the minted record.

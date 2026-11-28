@@ -13,10 +13,13 @@ from beliefs.tree import TreeMember, make_tree, tree_digest
 
 from science.refusal import Refusal, Refused
 
+from beliefs.coordination import ORDINARY_COORDINATION_KINDS
+
 __all__ = ["ResearchAction", "workflow_digest"]
 
 COMMANDS = ["next", "run", "assess", "verify", "belief"]
-_COORDINATION = {"decision", "hypothesis", "note", "project", "question", "task", "theme", "topic"}
+# The kernel's ordinary coordination capability, which the run handle's writer ceiling carries.
+_COORDINATION = set(ORDINARY_COORDINATION_KINDS)
 
 
 def require(condition, message):

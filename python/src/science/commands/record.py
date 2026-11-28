@@ -5,7 +5,7 @@ from itertools import combinations
 
 import yaml
 from beliefs import stored
-from beliefs.coordination import CoordinationAddress
+from beliefs.coordination import ORDINARY_COORDINATION_KINDS, CoordinationAddress, stored_id_address
 from beliefs.errors import ScienceError
 from beliefs.reservation import assignment_changes_of
 from nodes.core.errors import NodesError
@@ -30,8 +30,10 @@ def _relation_dicts(relations):
 
 
 def _coord_address(node):
-    facet = node.facets[stored.COORDINATION_FACET]
-    return CoordinationAddress(facet["project"], facet.get("local"))
+    """The kernel's address projection of a resolved revision's stored id."""
+    address = stored_id_address(node.id)
+    assert address is not None, node.id  # the resolver decoded it under its holder's pin
+    return address
 
 
 def _coord_blocks(node):
@@ -206,10 +208,10 @@ def _read(ctx, *, address, doi, pmid, isbn, accession) -> Report:
                 return _source_blocks(ctx, (found,))
             return tuple(_world_blocks(ctx, found))
         # Stored coordination ids name an exact revision, including superseded ones.
-        parts = address.split(":", 1)
-        if len(parts) == 2 and parts[0] in ("project", "question", "hypothesis", "task", "decision", "topic", "note"):
+        kind = address.split(":", 1)[0]
+        if kind in ORDINARY_COORDINATION_KINDS and stored_id_address(address) is not None:
             resolver = ctx.coordination()
-            node = resolver.revision(parts[1].rsplit(".", 1)[-1])
+            node = resolver.revision(address.rsplit(".", 1)[-1])
             if node is not None and node.id == address:
                 return tuple(_coord_blocks(node))
     raise Refused(Refusal("invalid-input", f"{address} names no record in the configured corpora"))

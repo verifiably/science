@@ -195,7 +195,8 @@ def test_preamble_states_the_selected_project_rule(tmp_path):
     assert ("A command that enumerates the world reads through the selected project's query, "
             "and sees the whole world when none is selected") in prose
     assert "a command given an identity answers for that identity whatever is selected" in prose
-    assert ("A question or any coordination record needs a selected project, "
-            "except a project itself; a fact does not.") in prose
+    assert ("Questions, hypotheses and topics are shared across projects: asking one needs no "
+            "selection") in prose
+    assert "A task, decision or note needs a selected project; a fact does not." in prose
     assert "Corpus writes are kernel acts that return their own records" in prose
     assert "session writes return the selection they recorded." in prose

@@ -1,12 +1,13 @@
-"""question: a view minted under the current project."""
+"""question: a shared view, owner-free, whatever is selected."""
 from __future__ import annotations
 
-from science.coordination import now, parse_query_text
+from science.coordination import now, parse_query_text, require_shared_write
 from science.report import Report, record_block
 
 
 def handle(ctx, writer, *, name, query, body=None) -> Report:
-    project = ctx.current_project()
+    ctx.coordination()
+    require_shared_write(ctx, "question")
     content = {"name": name, "body": body or "", "author": writer.actor, "at": now(),
                "query": parse_query_text(query)}
-    return (record_block(writer.mint_coordination("question", project=project, content=content)),)
+    return (record_block(writer.mint_coordination("question", content=content)),)

@@ -5,13 +5,12 @@ from helpers.world import QUERY, coordination_rig, mint_project
 from science.refusal import Refused
 
 NAMES = ("project", "project-select", "question", "hypothesis", "task", "decide")
+# The project-scoped kinds; questions and hypotheses are shared views (test_cmd_revise.py, test_cmd_views.py).
 INPUTS = {
-    "question": {"name": "Does PHF19 track stage?", "query": QUERY},
-    "hypothesis": {"name": "PHF19 rises with stage", "query": QUERY},
     "task": {"name": "Hold GSE179929"},
     "decide": {"name": "Use the coarse query", "body": "No disease vocabulary is bound yet."},
 }
-KIND = {"question": "question", "hypothesis": "hypothesis", "task": "task", "decide": "decision"}
+KIND = {"task": "task", "decide": "decision"}
 
 
 @pytest.mark.parametrize("command", sorted(INPUTS))
@@ -36,7 +35,7 @@ def test_under_a_selection_mints_the_kind_in_that_project(certified_work, comman
         project = mint_project(d)
         d.invoke("project-select", {"target": str(project)})
         out = d.invoke(command, INPUTS[command])
-    assert f"[{KIND[command]}] {KIND[command]}:{project.project}." in out.text
+    assert f"[{KIND[command]}] {KIND[command]}:{project.root}." in out.text
 
 
 def test_task_depends_on_another_task(certified_work):

@@ -2,16 +2,17 @@
 from __future__ import annotations
 
 from science.coordination import (content_of, now, parse_query_text, parse_unpinned, refuse_coordination,
-                                 require_body, require_topic_query,
+                                 require_body, require_shared_write, require_topic_query,
                                  standing_tips)
 from science.refusal import Refusal, Refused
 from science.report import Report, record_block
 
-# The content fields each kind carries beyond name and body (coordination v2 contract).
+# The content fields each kind carries beyond name and body (coordination contract).
 _FIELDS = {
-    "project": {"query"}, "question": {"query"}, "hypothesis": {"query"},
-    "task": {"status", "depends"}, "decision": set(), "topic": {"query"},
+    "project": {"query"}, "question": {"query"}, "hypothesis": {"query"}, "topic": {"query"},
+    "theme": {"query"}, "task": {"status", "depends"}, "decision": set(),
 }
+_SHARED = frozenset({"question", "hypothesis", "topic", "theme"})
 
 
 def _refuse(message: str):
@@ -34,8 +35,11 @@ def handle(ctx, writer, *, address, name=None, body=None, query=None, status=Non
         _refuse("revise names no field to change")
     tips = standing_tips(ctx, parsed)
     kind = tips[0].node.kind
+    if kind == "inclusion":
+        _refuse(f"{address} is an inclusion; include or withdraw it with `include`")
     if kind not in _FIELDS:
         _refuse(f"{address} is a {kind}, which `revise` does not edit")
+    _require_write_shape(ctx, kind, parsed)
     lacking = sorted(set(given) - {"name", "body"} - _FIELDS[kind])
     if lacking:
         _refuse(f"a {kind} has no {', '.join(lacking)} field")
@@ -60,3 +64,16 @@ def handle(ctx, writer, *, address, name=None, body=None, query=None, status=Non
     node = writer.revise_coordination(kind, parsed, predecessors=[tip.node.uid for tip in tips],
                                       content=content)
     return (record_block(node),)
+
+
+def _require_write_shape(ctx, kind, address) -> None:
+    """The write root's pin decides the address family a revision lands in: an owner-free
+    view needs a pin that shares its kind, and a project-scoped view one that does not."""
+    if kind not in _SHARED:
+        return
+    if address.local is None:
+        require_shared_write(ctx, kind)
+    elif kind in ctx.config.profile.coordination_shared_view_kinds:
+        _refuse(f"{address} is a project-scoped {kind}; this session's write root pins coordination "
+                f"v{ctx.config.coordination}, which revises a {kind} only at its owner-free address; revise "
+                "it through a write root on its original contract")
