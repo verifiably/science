@@ -259,3 +259,24 @@ def test_legacy_copies_stay_distinct_rows(world):
     shown = section(views.handle(read(world["ab"], selection=world["p"])), "shown")
     assert {str(world["q1"]), str(copy)} <= set(shown)
     assert CoordinationAddress(world["q1"].root) != copy
+
+
+def test_a_tip_without_a_query_is_unevaluated_and_hides_no_project_records(world):
+    """Final review I2 at the surface: a damaged tip is that view's refusal, never the read's."""
+    from beliefs import stored as kernel_stored
+    from nodes.core.corpus import Corpus
+
+    from science.commands import project_show
+
+    ctx = read(world["ab"])
+    (tip,) = ctx.coordination().tips(world["q1"])
+    uid = "d" * 32
+    queryless = tip.node.model_copy(deep=True, update={"id": f"question:{world['q1'].root}.{uid}", "uid": uid})
+    del queryless.facets[kernel_stored.COORDINATION_FACET]["query"]
+    Corpus(world["ab"].write_root).add(queryless)
+    world["writer"].mint_coordination("task", project=world["p"], content=coordination_content(
+        "task", name="still listed", status="open", depends=[]))
+    report = views.handle(read(world["ab"], selection=world["p"]))
+    assert "query-malformed" in section(report, "unevaluated")[str(world["q1"])]
+    shown = text(project_show.handle(read(world["ab"], selection=world["p"])))
+    assert "still listed" in shown and "Q3 empty included" in shown
