@@ -1,5 +1,6 @@
-Run `revise` to change a project, question, hypothesis, task, decision or topic
-by unpinned address. A topic must retain a non-empty body; a new query must
+Run `revise` to change a project, question, hypothesis, topic, theme, task or
+decision by unpinned address; a shared view needs no selected project. An
+inclusion is changed with `include`, not here. A topic must retain a non-empty body; a new query must
 name at least one resolving address and have every closure anchor resolve.
 Carried queries are not rechecked when renaming or editing prose. Fields not given carry over from the current revision; a
 field the record's kind lacks refuses. Closing a task is `status` `done`

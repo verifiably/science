@@ -1,6 +1,6 @@
 schema_version = 1
 name = "topic"
-purpose = "Record a topic in the current project: a background synthesis and the world records it draws on."
+purpose = "Record a topic shared across projects: a background synthesis and the world records it draws on."
 write_class = "coordination"
 output_budget = 4096
 

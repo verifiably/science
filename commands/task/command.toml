@@ -15,7 +15,7 @@ doc = "Detail."
 [inputs.depends]
 type = "list-of-string"
 required = false
-doc = "Tasks this one waits on, as coord:<project>/<local> addresses."
+doc = "Records this one waits on, as coordination addresses: coord:<project>/<local> for a task, coord:<id> for a shared question or hypothesis."
 
 [reads]
 families = ["coordination"]

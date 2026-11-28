@@ -1,5 +1,5 @@
-Run `question` to ask a question in the current project. It needs a
-selected project: with none it refuses `no-current-project`, and the
-answer to "which project does this belong to" is the one you are in —
-another project that wants it copies it with `reuse`. The query names
-the world facts that bear on the question. Report the minted record.
+Run `question` to ask a question. It needs no selected project and belongs
+to none: the question is one record with one history, and every project whose
+query selects a record its query selects shows it (`views --of` lists them).
+The query names the world facts that bear on the question. Asking while a
+project is selected does not include it there. Report the minted record.

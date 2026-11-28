@@ -1,0 +1,19 @@
+schema_version = 1
+name = "views"
+purpose = "List the shared views the selected project shows and why, every one with none selected, or the projects that show one."
+write_class = "read-only"
+selects = true
+output_budget = 16384
+
+[inputs.kind]
+type = "enum"
+required = false
+choices = ["question", "hypothesis", "topic", "theme"]
+doc = "List only views of this kind."
+[inputs.of]
+type = "string"
+required = false
+doc = "A shared view's unpinned address, coord:<id> (or a project-scoped view's coord:<project>/<local>): list the projects that show it instead."
+
+[reads]
+families = ["coordination", "corpus-stored", "registry"]

@@ -1,0 +1,18 @@
+schema_version = 1
+name = "include"
+purpose = "Include a shared view with nothing in the world yet under the selected project, or withdraw it."
+write_class = "coordination"
+output_budget = 4096
+
+[inputs.address]
+type = "string"
+required = true
+doc = "The shared view's unpinned address, coord:<id>."
+[inputs.withdraw]
+type = "bool"
+required = false
+default = false
+doc = "Withdraw the project's inclusion of the view instead; the view need not still resolve."
+
+[reads]
+families = ["coordination", "corpus-stored", "registry"]
