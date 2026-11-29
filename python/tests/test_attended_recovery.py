@@ -113,3 +113,125 @@ def test_writer_evidence_preserves_pending_world_bytes(recovery_world, capsys, m
     assert _evidence(path, session.actor, "--invocation-id", "unknown", "--before-heads-sha256", before) == 3
     assert json.loads(capsys.readouterr().err)["refusal"]["code"] == "outcome-unknown"
     assert {entry.name: entry.read_bytes() for entry in chain.iterdir()} == pending
+
+
+@pytest.mark.parametrize("boundary,verdict", [
+    ("before-claim", "absent"),
+    ("after-claim", "absent"),
+    ("intent", "outcome-unknown"),
+    ("registration", "outcome-unknown"),
+    ("committed", "outcome-unknown"),
+    ("act", "committed"),
+])
+def test_writer_evidence_after_service_loss(recovery_world, certified_work, short_tmp, capsys, boundary, verdict):
+    import os
+    from pathlib import Path
+    import select
+    import signal
+    import socket
+    import subprocess
+    import sys
+    import time
+
+    from beliefs.root import log_seam
+
+    path, cfg = recovery_world
+    address = cfg.service_socket
+    before = _heads_hash(path, capsys)
+    home = short_tmp / "home"
+    home.mkdir()
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "PYTHONDONTWRITEBYTECODE": "1"}
+    launcher = Path(__file__).parent / "helpers" / "attended_crash.py"
+    log_path = short_tmp / "child.log"
+
+    def await_socket(child):
+        deadline = time.monotonic() + 15
+        while not address.is_socket() and child.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert address.is_socket() and child.poll() is None, log_path.read_text()
+        return address.stat()
+
+    def actor():
+        assert cli.main(["writer", "status", "--config", str(path)]) == 0
+        return json.loads(capsys.readouterr().out)["actor"]
+
+    def stop(child):
+        if child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+        child.wait(timeout=5)
+
+    read_fd, write_fd = os.pipe()
+    with log_path.open("w") as log:
+        try:
+            old = subprocess.Popen(
+                [sys.executable, str(launcher), "--config", str(path),
+                 "--write-root", str(cfg.write_root), "--disposable", str(certified_work),
+                 "--command", "source", "--boundary", boundary, "--control-fd", str(write_fd)],
+                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                env=env, pass_fds=(write_fd,),
+            )
+        finally:
+            os.close(write_fd)
+        try:
+            bound = await_socket(old)
+            original_actor = actor()
+            with socket.socket(socket.AF_UNIX) as client:
+                client.settimeout(10)
+                client.connect(str(address))
+                client.sendall(json.dumps({
+                    "command": "source", "invocation_id": "interrupted-source",
+                    "inputs": {"title": "Crash fixture", "doi": "10.1000/crash-fixture"},
+                    "expected_writer": original_actor,
+                }).encode() + b"\n")
+                assert select.select([read_fd], [], [], 15)[0], log_path.read_text()
+                assert os.read(read_fd, 128).strip().decode() == boundary, log_path.read_text()
+                old.kill()
+                assert old.wait(timeout=10) == -signal.SIGKILL
+                assert client.recv(1) == b""
+            assert address.is_socket() and os.path.samestat(address.stat(), bound)
+            address.unlink()
+        finally:
+            os.close(read_fd)
+            stop(old)
+
+        ledger = open_ledger_reader(cfg.operations_root, original_actor.removeprefix("session:"))
+        invocation = ledger.invocation("interrupted-source")
+        assert not ledger.closed
+        assert (invocation is None) == (boundary == "before-claim")
+        assert bool(ledger.acts()) == (boundary == "act")
+        before_start = log_seam().inspect_detached(cfg.write_root)
+        if boundary == "registration":
+            assert before_start.pending
+        replacement = subprocess.Popen(
+            [sys.executable, "-m", "science.cli", "serve", "--config", str(path)],
+            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=env,
+        )
+        try:
+            await_socket(replacement)
+            new_actor = actor()
+            assert new_actor != original_actor
+            new_ledger = open_ledger_reader(cfg.operations_root, new_actor.removeprefix("session:"))
+            after_start = log_seam().inspect_detached(cfg.write_root)
+            code = _evidence(path, original_actor, "--invocation-id", "interrupted-source",
+                             "--before-heads-sha256", before)
+            captured = capsys.readouterr()
+            if verdict == "outcome-unknown":
+                assert code == 3
+                assert json.loads(captured.err)["refusal"]["code"] == verdict
+            else:
+                assert code == 0
+                outcome = json.loads(captured.out)
+                assert outcome["verdict"] == verdict and outcome["actor"] == original_actor
+            assert log_seam().inspect_detached(cfg.write_root) == after_start
+            assert not new_ledger.acts()
+            if verdict == "absent":
+                assert cli.main(["source", "--config", str(path), "--title", "Crash fixture",
+                                 "--doi", "10.1000/crash-fixture", "--expect-writer", new_actor]) == 0
+                refreshed = open_ledger_reader(cfg.operations_root, new_actor.removeprefix("session:"))
+                assert len(refreshed.acts()) == 1
+        finally:
+            stop(replacement)
