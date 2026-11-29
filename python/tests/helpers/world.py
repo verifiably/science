@@ -727,7 +727,7 @@ domains = {list(DOMAINS)!r}
 contracts = ["testing.yaml"]
 read_contracts = ["archive.yaml"]
 store_root = "store"
-coordination = {COORDINATION}
+coordination = {cfg.coordination if cfg.coordination is not None else "false"}
 service_socket = "{cfg.service_socket}"
 ''')
     return path
@@ -799,7 +799,7 @@ operations_root = "ops"
 domains = {list(DOMAINS)!r}
 contracts = ["testing.yaml"]
 store_root = "store"
-coordination = {COORDINATION}
+coordination = {cfg.coordination if cfg.coordination is not None else "false"}
 service_socket = "{cfg.service_socket}"
 ''')
     return path

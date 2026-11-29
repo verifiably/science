@@ -13,7 +13,7 @@ from helpers.world import (
     open_rig, write_two_corpus_config,
 )
 from science.commands.next import handle
-from science.config import ReadContext, corpus_id_at
+from science.config import ReadContext, corpus_id_at, load_config
 from science.refusal import Refused
 from science.session import open_session
 
@@ -43,6 +43,14 @@ def two_corpora(certified_worker_work):
     snap = snapshot(certified_worker_work, "two-corpus", build_two_corpus_world)
     snap.restore()
     return snap.value
+
+
+def test_launcher_config_round_trips_v4_coordination(certified_work):
+    config = build_two_corpus_world(certified_work, coordination=4)
+
+    loaded = load_config(write_two_corpus_config(config))
+
+    assert loaded.coordination == 4
 
 
 def test_next_under_a_project_selecting_both_classifies_each_from_its_own_corpus(world):
