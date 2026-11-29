@@ -1810,9 +1810,32 @@ summary = "Regenerate the skills' resource notes from the catalog"
 # ---- science
 
 [[cli.science.commands]]
+path = ["writer"]
+summary = "Inspect an attended writer and its durable write evidence"
+
+[[cli.science.commands]]
+path = ["writer", "status"]
+summary = "Identify the writer serving the configured socket"
+options = [
+  { shared = "config", value = "path", required = true },
+]
+
+[[cli.science.commands]]
+path = ["writer", "evidence"]
+summary = "Verify the prior writer's evidence for an invocation or record"
+options = [
+  { shared = "config", value = "path", required = true },
+  { names = ["--actor"], value = "string", required = true },
+  { names = ["--invocation-id"], value = "string" },
+  { names = ["--record"], value = "string" },
+  { names = ["--before-heads-sha256"], value = "string" },
+]
+
+[[cli.science.commands]]
 path = ["status"]
 summary = "Show the world: corpora and their lifecycle status, the current epoch, record counts by kind"
 options = [
+  { names = ["--detached"], value = "none" },
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
@@ -1945,6 +1968,7 @@ options = [
 path = ["source"]
 summary = "Record a published work as a source, addressed by its identifier"
 options = [
+  { names = ["--expect-writer"], value = "string" },
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
@@ -2008,6 +2032,7 @@ options = [
 path = ["exposure-event"]
 summary = "Record one look at data, or one piece of prior knowledge, as an exposure event"
 options = [
+  { names = ["--expect-writer"], value = "string" },
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
@@ -2018,6 +2043,7 @@ options = [
 path = ["reservation-assignment"]
 summary = "Freeze a reservation assignment as a chain root or as its head's successor"
 options = [
+  { names = ["--expect-writer"], value = "string" },
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
@@ -2188,6 +2214,7 @@ options = [
 path = ["project"]
 summary = "Start a project: a name and a query over the world"
 options = [
+  { names = ["--expect-writer"], value = "string" },
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
@@ -2247,6 +2274,7 @@ options = [
 path = ["record"]
 summary = "Show one record in full: by address, or a source by identifier"
 options = [
+  { names = ["--detached"], value = "none" },
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
@@ -2322,6 +2350,7 @@ options = [
 path = ["project-show"]
 summary = "Show one project: its query, the questions, hypotheses, topics and themes it shows, and its tasks, decisions and notes"
 options = [
+  { names = ["--detached"], value = "none" },
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },

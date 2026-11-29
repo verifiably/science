@@ -13,10 +13,13 @@ from pathlib import Path
 from science.config import ReadContext, load_config, resolve_config_path
 from science.dispatch import Dispatcher
 from science.loader import production_tree, resolve_handlers
-from science.refusal import INVOCATION_ID_RE, WORLD_READ_ERRORS, Refusal, Refused, envelope, kernel_refusal, mint_token
+from science.refusal import (
+    INVOCATION_ID_RE, SESSION_ACTOR_RE, WORLD_READ_ERRORS, Refusal, Refused, envelope, kernel_refusal, mint_token,
+)
 from science.report import serialize_block
 from science.run_endpoint.handle import Handle
 from science.schema import Declaration
+from science.serve import FENCED_WRITES
 from science.stop import stop_signals_exit, stop_signals_held
 
 EXIT_OK, EXIT_INTERNAL, EXIT_USAGE, EXIT_REFUSED = 0, 1, 2, 3
@@ -41,6 +44,7 @@ _CALLER_PATHS = {
 # A read whose directory input the attended CLI may write instead: exactly one of the two is given. The option is
 # no declared input, so MCP, run handles and cursors never carry it.
 _WRITABLE_INPUTS = {"reservation-statement": "check"}
+_DETACHED_READS = frozenset({"record", "project-show", "status"})
 
 
 def _add_command(
@@ -87,6 +91,10 @@ def _add_command(
             "--project", dest="project",
             help="Read through this project, by name or coord: address, for this invocation only.",
         )
+    if decl.name in FENCED_WRITES:
+        parser.add_argument("--expect-writer", help="Refuse unless this attended actor is serving.")
+    if decl.name in _DETACHED_READS:
+        parser.add_argument("--detached", action="store_true", help="Read without settling pending transactions.")
 
 
 def _command_options() -> argparse.ArgumentParser:
@@ -118,6 +126,19 @@ def build_parser(decls) -> argparse.ArgumentParser:
     serve_parser.add_argument("--run", type=Path)
     serve_parser.add_argument("--config", type=Path)
     serve_parser.add_argument("--project", help=_LAUNCHER_PROJECT_HELP)
+    writer = subparsers.add_parser("writer", help="Inspect an attended writer and its durable write evidence")
+    writer_commands = writer.add_subparsers(dest="writer_command", required=True)
+    writer_status = writer_commands.add_parser("status", help="Identify the writer serving the configured socket")
+    writer_status.add_argument("--config", type=Path, required=True)
+    writer_evidence = writer_commands.add_parser(
+        "evidence", help="Verify the prior writer's evidence for an invocation or record",
+    )
+    writer_evidence.add_argument("--config", type=Path, required=True)
+    writer_evidence.add_argument("--actor", required=True)
+    lookup = writer_evidence.add_mutually_exclusive_group(required=True)
+    lookup.add_argument("--invocation-id")
+    lookup.add_argument("--record")
+    writer_evidence.add_argument("--before-heads-sha256")
     mcp = subparsers.add_parser("mcp", help="Serve commands over MCP on stdio or bridge to a run endpoint")
     mcp.add_argument("mode", choices=["serve", "bridge"])
     mcp.add_argument("--config", type=Path)
@@ -226,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
             with stop_signals_exit():
                 bridge(handle)
             return EXIT_OK
-        if namespace.command in {"mcp", "adapters", "build", "serve", "epoch"}:
+        if namespace.command in {"mcp", "adapters", "build", "serve", "epoch", "writer"}:
             if handle is not None:
                 raise Refused(Refusal("handle-mode", f"{namespace.command} is unavailable in handle mode"))
             return _framework_verb(namespace)
@@ -272,7 +293,10 @@ def main(argv: list[str] | None = None) -> int:
         if getattr(namespace, "write_directory", None) is not None:
             return _write_files(namespace, inputs, handle, invocation_id)
         project = getattr(namespace, "project", None)
+        detached = getattr(namespace, "detached", False)
         if handle is not None:
+            if detached or getattr(namespace, "expect_writer", None) is not None:
+                raise Refused(Refusal("handle-mode", "attended recovery options are unavailable in handle mode"))
             dispatcher = handle
         elif declaration.write_class.kind != "read-only":
             return _via_service(
@@ -284,11 +308,18 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             inputs = _from_caller(declaration, inputs)
+            if detached and (namespace.config is None or namespace.command == "project-show" and project is None):
+                raise Refused(Refusal(
+                    "invalid-input", "detached reads require --config and detached project-show requires --project",
+                ))
             config = load_config(resolve_config_path(namespace.config))
             if namespace.command in {"heads", "log"}:
                 # These handlers inspect the configured chains themselves. Opening
                 # an attended world here would settle the pending evidence first.
                 ctx = ReadContext(world=None, config=config)
+                selection = None
+            elif detached:
+                ctx = ReadContext.open_detached(config)
                 selection = None
             else:
                 ctx = ReadContext.open(config)
@@ -328,6 +359,19 @@ def main(argv: list[str] | None = None) -> int:
 
 def _framework_verb(namespace) -> int:
     declarations = production_tree()
+    if namespace.command == "writer":
+        config = load_config(namespace.config)
+        if namespace.writer_command == "status":
+            result = _query_writer(config)
+        else:
+            from science.attended_recovery import read_attended_evidence
+
+            result = read_attended_evidence(
+                config, actor=namespace.actor, invocation_id=namespace.invocation_id,
+                record_id=namespace.record, before_heads_sha256=namespace.before_heads_sha256,
+            )
+        sys.stdout.write(json.dumps(result, sort_keys=True, separators=(",", ":")) + "\n")
+        return EXIT_OK
     if namespace.command == "mcp":
         from science.mcp import serve
 
@@ -432,14 +476,18 @@ def _via_service(
 
     try:
         resolved_config = config if config is not None else load_config(resolve_config_path(namespace.config))
+        request = {
+            "command": declaration.name,
+            "inputs": inputs,
+            "invocation_id": invocation_id,
+            "cursor": namespace.cursor,
+        }
+        expected = getattr(namespace, "expect_writer", None)
+        if expected is not None:
+            request["expected_writer"] = expected
         with socket.socket(socket.AF_UNIX) as connection:
             connection.connect(str(resolved_config.service_socket))
-            connection.sendall(json.dumps({
-                "command": declaration.name,
-                "inputs": inputs,
-                "invocation_id": invocation_id,
-                "cursor": namespace.cursor,
-            }).encode() + b"\n")
+            connection.sendall(json.dumps(request).encode() + b"\n")
             reply = json.loads(connection.makefile().readline())
     except (FileNotFoundError, ConnectionRefusedError):
         refusal = Refusal("permit-exceeded",
@@ -457,6 +505,27 @@ def _via_service(
     _json_line(_meta({"invocation_id": reply.get("invocation_id", invocation_id),
                       "refusal": reply["refusal"]}))
     return EXIT_REFUSED
+
+
+def _query_writer(config) -> dict:
+    try:
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(_SELECTION_TIMEOUT_SECONDS)
+            connection.connect(str(config.service_socket))
+            connection.sendall(b'{"query":"writer"}\n')
+            with connection.makefile("rb") as stream:
+                reply = json.loads(stream.readline(65536))
+    except (OSError, ValueError) as error:
+        raise Refused(Refusal("read-unavailable", f"cannot read the serving writer: {error}")) from error
+    required = {"version", "actor", "world_id", "write_corpus_id", "write_root",
+                "operations_root", "store_id", "profile_pins"}
+    if (type(reply) is not dict or set(reply) != required or reply["version"] != 1
+            or type(reply["actor"]) is not str or not SESSION_ACTOR_RE.fullmatch(reply["actor"])
+            or any(type(reply[key]) is not str for key in ("world_id", "write_corpus_id", "write_root", "operations_root"))
+            or (reply["store_id"] is not None and type(reply["store_id"]) is not str)
+            or type(reply["profile_pins"]) is not dict):
+        raise Refused(Refusal("read-unavailable", "the socket did not return a valid attended writer"))
+    return reply
 
 
 if __name__ == "__main__":

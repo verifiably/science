@@ -11,9 +11,10 @@ from pathlib import Path
 from science.config import ReadContext, ScienceConfig
 from science.dispatch import Dispatcher
 from science.findings import report_findings
-from science.refusal import Refusal, Refused, envelope
+from science.refusal import SESSION_ACTOR_RE, Refusal, Refused, envelope
 
-_REQUEST_KEYS = frozenset({"command", "inputs", "invocation_id", "cursor", "project"})
+FENCED_WRITES = frozenset({"source", "exposure-event", "reservation-assignment", "project"})
+_REQUEST_KEYS = frozenset({"command", "inputs", "invocation_id", "cursor", "project", "expected_writer"})
 # Linux `sockaddr_un.sun_path` is 108 bytes including the terminating NUL, so
 # 107 are usable. `bind` past that raises a bare `OSError: AF_UNIX path too
 # long`, which says nothing about which path or what the limit is.
@@ -61,22 +62,36 @@ def check_socket_path(socket_path: Path) -> None:
         ))
 
 
-def _answer_query(dispatcher, query) -> dict:
-    """The selection query: answered from the
-    endpoint's state — no invocation, no ledger line, no dispatcher lock."""
+def _answer_query(dispatcher, query, writer) -> dict:
+    """Answer from the endpoint's state without opening an invocation."""
+    if query == "writer" and writer is not None:
+        return writer
     if query != "selection":
-        raise Refused(Refusal("invalid-input", f"unknown query {query!r}; the service answers `selection`"))
+        raise Refused(Refusal("invalid-input", f"unknown query {query!r} for this service"))
     selection = dispatcher.selection
     return {"project": None if selection is None else str(selection)}
 
 
-def answer_request(dispatcher, request, *, admit=None):
+def answer_request(dispatcher, request, *, admit=None, writer=None):
     """Answer the same service request on either authenticated or attended transport."""
     try:
         if isinstance(request, dict) and set(request) == {"query"}:
-            return _answer_query(dispatcher, request["query"])
+            return _answer_query(dispatcher, request["query"], writer)
         else:
             command, inputs, invocation_id, cursor, project = _validated(request)
+            if "expected_writer" in request:
+                expected = request["expected_writer"]
+                if type(expected) is not str or SESSION_ACTOR_RE.fullmatch(expected) is None:
+                    raise Refused(Refusal("invalid-input", "invalid expected_writer"), invocation_id)
+                if writer is None or command not in FENCED_WRITES or cursor is not None:
+                    raise Refused(Refusal(
+                        "permit-exceeded", "the writer precondition requires a new migration write on science serve"
+                    ), invocation_id)
+                if expected != writer["actor"]:
+                    raise Refused(Refusal(
+                        "writer-mismatch", "the serving writer has changed",
+                        {"expected": expected, "observed": writer["actor"]},
+                    ), invocation_id)
             if admit is not None:
                 admit(command, inputs, invocation_id, cursor)
             out = dispatcher.invoke(command, inputs, invocation_id=invocation_id,
@@ -94,7 +109,7 @@ def refused_reply(error):
     return reply
 
 
-def service_server(dispatcher, socket_path: Path, on_close):
+def service_server(dispatcher, socket_path: Path, on_close, *, writer=None):
     """The service protocol for `dispatcher` at `socket_path`. Closing removes the
     socket this server bound — only while the path is still that inode, so a file
     someone else put there survives — then calls `on_close`."""
@@ -115,7 +130,7 @@ def service_server(dispatcher, socket_path: Path, on_close):
         def _answer(self, line: bytes) -> None:
             try:
                 request = json.loads(line)
-                reply = answer_request(dispatcher, request)
+                reply = answer_request(dispatcher, request, writer=writer)
             except json.JSONDecodeError as caught:
                 reply = {"ok": False, "refusal": envelope(
                     Refusal("invalid-input", f"request is not JSON: {caught}"))}
@@ -226,7 +241,20 @@ def serve(config: ScienceConfig, socket_path: Path, declarations=None, handlers=
                         stream=sys.stderr if stderr is None else stderr)
         dispatcher = Dispatcher(declarations, handlers, read_context,
                                 session=session, selection=selection)
-        return service_server(dispatcher, socket_path, on_close=session.close)
+        writer = {
+            "version": 1,
+            "actor": session.actor,
+            "world_id": session.world_id,
+            "write_corpus_id": session.corpus_id,
+            "write_root": str(session.corpus_root),
+            "operations_root": str(session.operations_root),
+            "store_id": session.store_id,
+            "profile_pins": {
+                "science_contract": "science:" + config.profile.base_contract_identity,
+                "domains": {ns: f"{ns}:{identity}" for ns, identity in config.profile.activated_contracts.items()},
+            },
+        }
+        return service_server(dispatcher, socket_path, on_close=session.close, writer=writer)
     except BaseException:
         session.close()
         raise

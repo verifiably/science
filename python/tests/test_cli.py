@@ -104,6 +104,93 @@ def test_status_end_to_end(certified_work, capsys):
     assert captured.err == json.dumps(metadata, sort_keys=True, separators=(",", ":")) + "\n"
 
 
+def test_detached_cli_reads_use_explicit_world_and_project(certified_work, capsys, monkeypatch):
+    from helpers.world import mint_projects
+    from science import cli
+    from science.config import load_config
+
+    path = write_cli_config(certified_work)
+    cfg = load_config(path)
+    mint_projects(cfg, "migration")
+    monkeypatch.setattr(cli.ReadContext, "open", lambda *_: pytest.fail("opened a resolving world"))
+    monkeypatch.setattr(cli, "_ambient_selection", lambda *_: pytest.fail("used ambient selection"))
+    for args, expected in (
+        (["status"], "World status"),
+        (["record", "--address", "proposition:p1"], "proposition:p1"),
+        (["project-show", "--project", "migration"], "Project: migration"),
+    ):
+        assert cli.main([*args, "--detached", "--config", str(path)]) == 0
+        assert expected in capsys.readouterr().out
+    assert cli.main(["project-show", "--detached", "--config", str(path)]) == 3
+    assert json.loads(capsys.readouterr().err)["refusal"]["code"] == "invalid-input"
+
+
+def test_detached_cli_refuses_pending_world_after_writer_open(certified_work, capsys, monkeypatch):
+    from atoms.coordinator import commit
+    from beliefs.root import log_seam, open_world
+    from helpers.world import FIXTURE_AUTHORITY
+    from science.cli import main
+    from science.config import load_config
+    from science.serve import serve
+
+    path = write_cli_config(certified_work)
+    cfg = load_config(path)
+    world = open_world(cfg.world, authority=FIXTURE_AUTHORITY)
+    corpus = world.registry().admissions[0].corpus_id
+    server = serve(cfg, cfg.service_socket)
+
+    def interrupt_settlement(*args, **kwargs):
+        raise OSError("test stopped before settlement")
+
+    try:
+        with monkeypatch.context() as fault:
+            fault.setattr(commit, "append_entry", interrupt_settlement)
+            with pytest.raises(Exception, match="test stopped before settlement"):
+                world.retire(corpus)
+        chain = cfg.world.world_root / ".#~chain"
+        before = {entry.name: entry.read_bytes() for entry in chain.iterdir()}
+        assert log_seam().inspect_detached(cfg.world.world_root).pending
+        for args in (["status"], ["record", "--address", "proposition:p1"],
+                     ["project-show", "--project", "migration"]):
+            assert main([*args, "--detached", "--config", str(path)]) == 3
+            refusal = json.loads(capsys.readouterr().err)["refusal"]
+            assert refusal["data"] == {"kind": "WorldReadUnavailable"}
+            assert {entry.name: entry.read_bytes() for entry in chain.iterdir()} == before
+    finally:
+        server.server_close()
+
+
+def test_detached_record_cannot_settle_pending_write_corpus(certified_work, capsys, monkeypatch):
+    from atoms.coordinator import execute
+    from atoms.core.recovery import CommitDecision, TransactionState
+    from beliefs.root import log_seam, open_corpus
+    from helpers.world import FIXTURE_AUTHORITY, fixture_proposition_node
+    from nodes.core.errors import ExecutionError
+    from science.cli import main
+    from science.config import load_config
+
+    path = write_cli_config(certified_work)
+    cfg = load_config(path)
+    writer = open_corpus(cfg.write_root, authority=FIXTURE_AUTHORITY, profile=cfg.profile)
+
+    def interrupt_after_commit(lease, approved, table, chain_fd):
+        with lease._store.transaction() as txn:
+            txn.set_commit_decision(approved.txid, CommitDecision.COMMITTED)
+            txn.set_transaction_state(approved.txid, TransactionState.COMMITTED)
+        raise RuntimeError("test stopped before settlement")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(execute, "finalize_commit", interrupt_after_commit)
+        with pytest.raises(ExecutionError, match="test stopped before settlement"):
+            writer.add(fixture_proposition_node("interrupted"))
+    chain = cfg.write_root / ".#~chain"
+    before = {entry.name: entry.read_bytes() for entry in chain.iterdir()}
+    assert log_seam().inspect_detached(cfg.write_root).pending
+    assert main(["record", "--detached", "--config", str(path), "--address", "proposition:p1"]) == 0
+    assert "proposition:p1" in capsys.readouterr().out
+    assert {entry.name: entry.read_bytes() for entry in chain.iterdir()} == before
+
+
 def test_refusal_exits_3(certified_work, capsys):
     from science.cli import main
 

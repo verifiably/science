@@ -21,7 +21,7 @@ CODES = frozenset({
     "path-confinement-unavailable", "path-outside-run", "capture-exists",
     "bad-peer", "bad-token", "handle-incomplete", "handle-mode", "confinement-unavailable", "run-sealed",
     "corpus-claimed", "tip-unknown", "read-unavailable", "chain-unknown",
-    "unknown-command", "invalid-input", "permit-exceeded", "outcome-unknown",
+    "unknown-command", "invalid-input", "permit-exceeded", "outcome-unknown", "writer-mismatch",
     "unknown-cursor", "stale-cursor", "input-mismatch", "kernel-refused",
     "no-current-project", "unknown-project", "ambiguous-project",
     "no-epoch", "epoch-stale", "multiple-assessed-propositions",
@@ -33,6 +33,7 @@ WORLD_READ_ERRORS = (WorldReadUnavailable, WorldUninitialized, WorldIdMismatch)
 # needs damaged (diagnosed with its holder and record rather than skipped).
 READ_REFUSALS = (*WORLD_READ_ERRORS, CoordinationHistoryMalformed)
 INVOCATION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+SESSION_ACTOR_RE = re.compile(r"session:[0-9a-f]{32}")
 
 # Scientific input validation is distinct from unavailable capture/rule state
 # and authority failures. Unlisted kernel errors retain kernel_refusal's code

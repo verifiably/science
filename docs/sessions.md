@@ -81,10 +81,12 @@ remove a stale socket only after establishing its owner is gone. Paths over 107
 UTF-8 bytes refuse explicitly. Closing removes only the socket inode the service
 created, preserving a file someone else put there.
 
-Requests/replies are newline-delimited JSON. Invocation request keys are exactly
-`command`, `inputs`, `invocation_id`, `cursor`, `project`. Command is a string;
-inputs is an object or null/omitted (empty mapping); the remaining fields are
-strings or null/omitted. Unknown keys and malformed shapes refuse. Success is
+Requests and replies are newline-delimited JSON. Invocation request keys are
+`command`, `inputs`, `invocation_id`, `cursor`, `project` and
+`expected_writer`. Command is a string. Inputs is an object or null/omitted
+(empty mapping). Invocation ID, cursor and project are strings or null/omitted.
+When present, `expected_writer` is a `session:<32 lowercase hex>` string.
+Unknown keys and malformed shapes refuse. Success is
 `{ok:true, text, invocation_id}`; failure is `{ok:false, refusal}` with an
 invocation id when available. `{query:"selection"}` returns `{project:address-or-null}`.
 This socket is a local attended authority boundary, not a network authentication
@@ -100,6 +102,34 @@ the single stderr JSON metadata line also includes `workflow_environment` with t
 captured so stderr remains one JSON line, and the key is omitted if preparation
 fails. Exit 0 means success; refusal uses exit 3. `build` validates declarations without
 opening a world; `adapters build` generates harness artifacts without one.
+
+### Attended writer recovery
+
+`science writer status --config PATH` asks the configured `science serve`
+socket with `{"query":"writer"}`. The reply identifies the active actor,
+world, write corpus and root, operations root, store and profile pins.
+Each replacement opens a new actor. For `source`, `exposure-event`,
+`reservation-assignment` and `project`, use `--expect-writer ACTOR` to
+require that actor before invocation admission. A different actor returns
+`writer-mismatch`. Supervised handles and the MCP launcher refuse the
+precondition. The operator reserves a dedicated writer socket during a
+migration.
+
+`science writer evidence --config PATH --actor ACTOR` accepts either
+`--invocation-id ID` or `--record ADDRESS`. It verifies the actor's ledger,
+registered intent and committed settlement against detached chain reads.
+An invocation lookup with `--before-heads-sha256 DIGEST` can prove absence
+when the intact ledger has no act and the full pending-free
+`science heads --no-resolve` object still matches that digest. Compute it
+from compact JSON with sorted keys, unescaped Unicode and UTF-8. Unknown
+outcomes stop the caller. An exact address with no act in a verified
+ledger returns `outcome-unknown` with reason `record-act-absent`.
+
+Use `--detached` with explicit `--config` on `record`, `status` and
+`project-show` for recovery readbacks. Detached `project-show` also requires
+an explicit `--project`. A pending or busy world can refuse these reads
+without settling transactions. Treat a busy-world refusal as a temporary
+read failure. It carries no evidence about the write's outcome.
 
 ## MCP stdio
 

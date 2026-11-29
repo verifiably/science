@@ -70,6 +70,93 @@ def _ask(sock_path, payload):
         return json.loads(s.makefile().readline())
 
 
+def test_attended_writer_status_matches_serving_session(certified_work, short_tmp, capsys):
+    from beliefs.root import store_identity
+    from helpers.world import write_cli_config
+    from science.cli import main
+    from science.config import corpus_id_at, load_config
+
+    path = write_cli_config(certified_work, service_socket=short_tmp / "service.sock")
+    cfg = load_config(path)
+    server = _running(cfg, cfg.service_socket)
+    try:
+        (ledger,) = (cfg.operations_root / "sessions").glob("*/ledger.v1")
+        opening = json.loads(ledger.read_text().splitlines()[0])
+        assert _ask(cfg.service_socket, {"query": "writer"}) == {
+            "actor": opening["actor"],
+            "operations_root": str(cfg.operations_root),
+            "profile_pins": {
+                "science_contract": "science:" + cfg.profile.base_contract_identity,
+                "domains": {ns: f"{ns}:{identity}" for ns, identity in cfg.profile.activated_contracts.items()},
+            },
+            "store_id": store_identity(cfg.store_root),
+            "version": 1,
+            "world_id": cfg.world.world_id,
+            "write_corpus_id": corpus_id_at(cfg.write_root),
+            "write_root": str(cfg.write_root),
+        }
+        assert main(["writer", "status", "--config", str(path)]) == 0
+        assert json.loads(capsys.readouterr().out)["actor"] == opening["actor"]
+        assert len(ledger.read_text().splitlines()) == 1
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_attended_writer_fence_refuses_before_invocation_claim(certified_work, short_tmp):
+    from beliefs.session.ledger import open_ledger_reader
+
+    cfg = build_fixture_world(certified_work)
+    path = short_tmp / "service.sock"
+    old = _running(cfg, path)
+    try:
+        old_actor = _ask(path, {"query": "writer"})["actor"]
+    finally:
+        old.shutdown()
+        old.server_close()
+    new = _running(cfg, path)
+    try:
+        actor = _ask(path, {"query": "writer"})["actor"]
+        assert actor != old_actor
+        session_id = actor.removeprefix("session:")
+        request = {
+            "command": "source",
+            "inputs": {"title": "Writer fencing", "doi": "10.1000/writer-fencing"},
+            "invocation_id": "writer-fence",
+        }
+        for expected, refusal in ((old_actor, "writer-mismatch"), ("malformed", "invalid-input"),
+                                  (None, "invalid-input")):
+            reply = _ask(path, {**request, "expected_writer": expected})
+            assert not reply["ok"]
+            assert reply["refusal"]["code"] == refusal
+            assert open_ledger_reader(cfg.operations_root, session_id).invocation("writer-fence") is None
+        assert _ask(path, {**request, "expected_writer": actor})["ok"]
+        assert len(open_ledger_reader(cfg.operations_root, session_id).invocation("writer-fence").acts) == 1
+    finally:
+        new.shutdown()
+        new.server_close()
+
+
+def test_cli_forwards_expected_writer_only_on_migration_writes(certified_work, short_tmp, capsys):
+    from helpers.world import write_cli_config
+    from science.cli import main
+    from science.config import load_config
+
+    path = write_cli_config(certified_work, service_socket=short_tmp / "service.sock")
+    cfg = load_config(path)
+    server = _running(cfg, cfg.service_socket)
+    try:
+        args = ["--config", str(path), "--expect-writer", "session:" + "f" * 32]
+        assert main(["source", "--title", "Fenced", "--doi", "10.1000/fenced", *args]) == 3
+        assert json.loads(capsys.readouterr().err)["refusal"]["code"] == "writer-mismatch"
+        with pytest.raises(SystemExit) as usage:
+            main(["status", *args])
+        assert usage.value.code == 2
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_service_round_trip_and_cli_routing(certified_work, short_tmp):
     from helpers.synthetic import synthetic_decls_and_handlers
     cfg = build_fixture_world(certified_work)
