@@ -2320,7 +2320,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["project-show"]
-summary = "Show one project: its query, the questions, hypotheses and topics it shows, and its tasks, decisions and notes"
+summary = "Show one project: its query, the questions, hypotheses, topics and themes it shows, and its tasks, decisions and notes"
 options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },

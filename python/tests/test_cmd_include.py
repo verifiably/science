@@ -4,10 +4,11 @@ from dataclasses import replace
 
 import pytest
 from beliefs.coordination import coordination_revision, inclusion_address
-from beliefs.corpus import ReadView
+from beliefs.corpus import CoordinationResolver, ReadView
 
 from helpers.world import build_shared_view_world, coordination_content, fork_view, kernel_writer, open_rig
 from science.refusal import Refused
+from test_shared_views_walk import act_count
 
 NAMES = ("project-select", "include", "views", "revise", "question", "task")
 SHARED = frozenset({"question", "hypothesis", "topic", "theme"})
@@ -38,9 +39,12 @@ def world(certified_work):
 
 
 def refused(d, inputs, code="invalid-input", **kwargs):
+    cfg = d._ctx.config
+    before = stored(cfg), act_count(d, cfg)
     with pytest.raises(Refused) as caught:
         d.invoke("include", inputs, **kwargs)
     assert caught.value.refusal.code == code, caught.value.refusal
+    assert (stored(cfg), act_count(d, cfg)) == before
     return caught.value.refusal
 
 
@@ -66,33 +70,34 @@ def test_an_empty_view_is_included_once_at_its_pair_address(world):
 
 def test_the_checks_run_in_order_and_each_refusal_writes_nothing(world):
     with open_rig(world["ab"], NAMES) as (d, ctx):
-        before = stored(world["ab"])
         # 1. a selection, before anything about the address is examined
         assert refused(d, {"address": "not-an-address"}, "no-current-project")
         d.invoke("project-select", {"target": str(world["p"])})
         # 2. the target
         pinned = f"{world['e']}@{ctx.coordination().resolve(world['e']).uid}"
-        for address in (pinned, str(world["p"]), str(world["t"]), "coord:" + "9" * 32):
+        for address in (pinned, str(world["p"]), "coord:" + "9" * 32):
             refused(d, {"address": address})
+        scoped = refused(d, {"address": str(world["t"])})
+        assert scoped.data["reason"] == "target-scoped" and "is a project-scoped task." in scoped.message
+        unresolved = refused(d, {"address": f"{world['p']}/{'9' * 32}"})
+        assert unresolved.data["reason"] == "target-scoped" and "is a project-scoped address." in unresolved.message
         fork_view(ctx, world["s"])
         divergent = refused(d, {"address": str(world["s"])}, "kernel-refused")
         assert divergent.data["reason"] == "divergent-view" and len(divergent.data["tips"]) == 2
-        before = stored(world["ab"])
         # 4. the subject: refused query, then a complete nonempty selection
         unknown = refused(d, {"address": str(world["r"])})
         assert unknown.data["reason"] == "subject-unknown"
         subject = mint(world["writer"], "question", "nonempty", query("proposition:p-a", "proposition:p-b"))
-        before = stored(world["ab"])
         nonempty = refused(d, {"address": str(subject)})
         assert nonempty.data["reason"] == "subject-not-empty" and nonempty.data["count"] == 2
         assert nonempty.data["sample"] == ["proposition:p-a", "proposition:p-b"]
-        assert stored(world["ab"]) == before
         # 3. nothing to change outranks the subject
         d.invoke("include", {"address": str(world["e"])})
-        before = stored(world["ab"])
         existing = refused(d, {"address": str(world["e"])})
         assert existing.data["reason"] == "unchanged" and existing.data["existing"]["status"] == "included"
-        assert stored(world["ab"]) == before
+        fork_view(ctx, world["e"])
+        divergent = refused(d, {"address": str(world["e"])}, "kernel-refused")
+        assert divergent.data["reason"] == "divergent-view" and len(divergent.data["tips"]) == 2
 
 
 def test_an_incomplete_capture_never_permits_an_inclusion_even_with_a_witness(world):
@@ -107,18 +112,28 @@ def test_an_incomplete_capture_never_permits_an_inclusion_even_with_a_witness(wo
             assert refusal.data["reason"] == "subject-unknown" and refusal.data["absent"]
 
 
+def test_withdrawing_a_scoped_target_refuses_without_resolving_it(world, monkeypatch):
+    with open_rig(world["ab"], NAMES) as (d, _):
+        d.invoke("project-select", {"target": str(world["p"])})
+
+        def unexpected_lookup(resolver, address):
+            pytest.fail(f"withdrawal tried to resolve {address}")
+
+        monkeypatch.setattr(CoordinationResolver, "tips", unexpected_lookup)
+        refusal = refused(d, {"address": str(world["t"]), "withdraw": True})
+        assert refusal.data["reason"] == "target-scoped" and "is a project-scoped address." in refusal.message
+
+
 def test_a_refused_capture_still_answers_the_earlier_refusals(world):
     from beliefs.corpus import _operation_lock_for
     with open_rig(world["ab"], NAMES) as (d, ctx):
         d.invoke("project-select", {"target": str(world["p"])})
         d.invoke("include", {"address": str(world["e"])})
-        before = stored(world["ab"])
         with _operation_lock_for(world["ab"].world.corpus_roots[1]):
             assert refused(d, {"address": str(world["e"])}).data["reason"] == "unchanged"
             assert refused(d, {"address": str(world["p"])}).data["reason"] == "target-project"
             unknown = refused(d, {"address": str(world["s"])})
         assert unknown.data["reason"] == "subject-unknown" and "bound read was refused" in unknown.message
-        assert stored(world["ab"]) == before
 
 
 def test_replay_returns_the_one_record_and_a_new_invocation_refuses(world):
@@ -174,6 +189,8 @@ def test_an_inclusion_lapses_when_the_view_gains_a_subject_and_applies_again_whe
                                                              '[{"all": [{"addresses": ["proposition:p-b"]}]}]}'})
         lapsed = d.invoke("views", {}).text
         assert "lapsed inclusions:" in lapsed and str(world["e"]) in lapsed.split("lapsed inclusions:")[1]
+        existing = refused(d, {"address": str(world["e"])})
+        assert existing.data["reason"] == "unchanged" and existing.data["existing"]["status"] == "included"
         d.invoke("revise", {"address": str(world["e"]), "query": "version: science.view-query.v1\nclauses: []\n"})
         again = d.invoke("views", {}).text
         assert "lapsed inclusions:" not in again and f"{world['e']}: question empty @" in again

@@ -1,6 +1,6 @@
 schema_version = 1
 name = "project-show"
-purpose = "Show one project: its query, the questions, hypotheses and topics it shows, and its tasks, decisions and notes."
+purpose = "Show one project: its query, the questions, hypotheses, topics and themes it shows, and its tasks, decisions and notes."
 write_class = "read-only"
 selects = true
 output_budget = 16384

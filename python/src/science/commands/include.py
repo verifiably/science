@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from beliefs import stored
 from beliefs.coordination import inclusion_address
+from beliefs.errors import CoordinationHistoryMalformed
 
 from science.coordination import now, parse_unpinned, refuse_coordination
 from science.placement import CAPTURE_KINDS, SAMPLE_SIZE, SHARED_KINDS
@@ -24,10 +25,18 @@ def _require_inclusion_write(ctx) -> None:
                 reason="coordination-version", required=4, pinned=ctx.config.coordination)
 
 
-def _target(address) -> None:
-    if address.local is not None:
-        _refuse(f"{address} is a project-scoped view; only an owner-free shared view can be included",
-                reason="target-scoped")
+def _require_unscoped_target(address, *, resolver) -> None:
+    if address.local is None:
+        return
+    kinds = set()
+    if resolver is not None:
+        try:
+            kinds = {tip.node.kind for tip in resolver.tips(address)}
+        except CoordinationHistoryMalformed:
+            pass  # The scoped address is invalid even when its history cannot name its kind.
+    kind = next(iter(kinds)) if len(kinds) == 1 else "address"
+    _refuse(f"{address} is a project-scoped {kind}. Include takes an owner-free shared view.",
+            reason="target-scoped")
 
 
 def _require_shared_target(address, tips) -> None:
@@ -76,7 +85,6 @@ def _require_empty_subject(capture, target_tip) -> None:
 
 
 def _include(ctx, writer, project, address) -> Report:
-    _target(address)
     pair = inclusion_address(project, address)
     try:
         capture = ctx.coordination_capture(CAPTURE_KINDS)
@@ -104,7 +112,6 @@ def _include(ctx, writer, project, address) -> Report:
 
 def _withdraw(ctx, writer, project, address) -> Report:
     """Coordination state only: the target need not resolve, nor the world be captured."""
-    _target(address)
     pair = inclusion_address(project, address)
     tips = ctx.coordination().tips(pair)
     if not tips:
@@ -118,8 +125,9 @@ def _withdraw(ctx, writer, project, address) -> Report:
 
 
 def handle(ctx, writer, *, address, withdraw=None) -> Report:
-    ctx.coordination()
+    resolver = ctx.coordination()
     _require_inclusion_write(ctx)
     project = ctx.current_project()  # 1. a selection
     target = parse_unpinned(address)
+    _require_unscoped_target(target, resolver=None if withdraw else resolver)
     return _withdraw(ctx, writer, project, target) if withdraw else _include(ctx, writer, project, target)

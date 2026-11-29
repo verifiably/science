@@ -4,6 +4,7 @@ import itertools
 import pytest
 
 from science.placement import SAMPLE_SIZE, Refusal, Side, decide, inclusion_of
+from test_shared_views_walk import placement_oracle
 
 # The accepted table, copied from rule-cases.txt as the independent expectation:
 # (overlap, effect, shows) for every combination the three rules allow.
@@ -54,19 +55,26 @@ def cases():
 def outcome(p, v, complete, included, witness):
     project = side(p, "a", selects={INSIDE})
     view = side(v, "b", selects={INSIDE if witness else OUTSIDE})
-    pair = decide(project, view, inclusion="included" if included else None, complete=complete)
-    return pair, (pair.overlap, EFFECT[pair.effect], pair.shows)
+    inclusion = "included" if included else None
+    pair = decide(project, view, inclusion=inclusion, complete=complete)
+    expected = placement_oracle(project.tips, project.selected, project.refusals,
+                                view.tips, view.selected, view.refusals, inclusion, complete)
+    return pair, expected
 
 
 def test_every_combination_is_an_accepted_row_and_every_accepted_row_is_reached():
-    reached = {outcome(*case)[1] for case in cases()}
+    reached = set()
+    for case in cases():
+        pair, _ = outcome(*case)
+        reached.add((pair.overlap, EFFECT[pair.effect], pair.shows))
     assert reached == ACCEPTED
     assert len(reached) == 11
 
 
 @pytest.mark.parametrize("case", list(cases()), ids=lambda case: "/".join(map(str, case)))
-def test_overlap_and_inclusion_never_both_hold(case):
-    pair, _ = outcome(*case)
+def test_each_state_matches_the_accepted_rule(case):
+    pair, expected = outcome(*case)
+    assert (pair.overlap, pair.effect, pair.shows) == expected
     assert not (pair.overlap == "yes" and pair.effect == "in-effect")  # F4
 
 

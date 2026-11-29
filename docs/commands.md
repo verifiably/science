@@ -149,8 +149,9 @@ Exact current inputs, defaults and prompts are the public files under
   its decoded record; an assignment, current or historical, also prints its group
   changes from its predecessor. A malformed record, or a predecessor that is missing
   or held in differing copies, refuses.
-- `project-show` shows the selected or explicitly named project's query, open
-  tasks, questions, hypotheses, decisions, topics, notes and closed tasks.
+- `project-show` shows the selected or explicitly named project's query, its
+  open and closed tasks, decisions and notes, and the questions, hypotheses,
+  topics and themes it shows.
 - `source` mints a world source without a project selection, with a publisher
   title and at least one DOI, PMID, ISBN or accession. Identifiers are normalised
   before lookup across all configured live corpora. Any shared identifier refuses

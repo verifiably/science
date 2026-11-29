@@ -62,7 +62,7 @@ def forward_sections(listing: Forward) -> list[KeyVals]:
             unevaluated.append((str(row.address), f"{entry} — {_refusals(row.side)}{note}"))
         elif pair.effect == "undetermined-incomplete":
             undetermined.append((str(row.address), f"{entry} — included; effect undetermined, the capture is incomplete"))
-        elif pair.effect == "lapsed" and pair.overlap != "yes":
+        if pair.effect == "lapsed" and pair.overlap == "no":
             lapsed.append((str(row.address), f"{entry} — its subject now lies outside the project's region"))
     sections = [KeyVals(title, tuple(rows)) for title, rows in
                 (("shown", shown), ("unevaluated", unevaluated), ("effect undetermined", undetermined),

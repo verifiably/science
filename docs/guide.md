@@ -362,9 +362,10 @@ into `source-assertion` records offline without re-reading the paper or revising
 the note. Source assertions are attributed readings and are inert in `belief`.
 `/science:research-topic` records a background synthesis as a topic whose query
 names its sources. `/science:discuss` records a critical discussion as a project
-note. Select a project with `project-select` before writing notes or topics, or
-before discovering earlier reading notes through a project; direct promotion of a
-named reading note (`coord:` address or stored `note:` id) writes only world
+note. Select a project with `project-select` before writing notes or discovering
+earlier reading notes through a project. Topics can be written without selecting
+a project. Direct promotion of a named reading note (`coord:` address or stored
+`note:` id) writes only world
 `source-assertion` records and needs no selected project.
 
 Each article should have one source across projects. Look it up with every

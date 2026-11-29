@@ -1,6 +1,6 @@
 ---
 name: "project-show"
-description: "Show one project: its query, the questions, hypotheses and topics it shows, and its tasks, decisions and notes."
+description: "Show one project: its query, the questions, hypotheses, topics and themes it shows, and its tasks, decisions and notes."
 ---
 
 You are working over one world of governed records through the `science`
@@ -21,7 +21,8 @@ whole interface; there is nothing to reach around.
 Run `project-show` to see one project: the selected one, or the one named
 with `project` for this call only, which leaves the session's selection
 where it was. It shows the project's address, standing revision, name and
-canonical query, then its records — open tasks first, then questions,
-hypotheses, decisions, topics, notes, and closed tasks — each with its address. With
+canonical query, then its records — open tasks first, then the questions,
+hypotheses, topics and themes it shows, plus decisions, notes and closed tasks —
+each with its address. With
 nothing selected and no project named it refuses; select one with
 `project-select` or name one.

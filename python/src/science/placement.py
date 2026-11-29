@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 __all__ = [
+    "CAPTURE_KINDS",
     "SAMPLE_SIZE",
     "SHARED_KINDS",
     "Forward",
@@ -25,8 +26,10 @@ __all__ = [
     "Inclusion",
     "Overlap",
     "Pair",
+    "Refusal",
     "Shows",
     "Side",
+    "UnresolvedInclusion",
     "decide",
     "inclusion_of",
     "side_of",

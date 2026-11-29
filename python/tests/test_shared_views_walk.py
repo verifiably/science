@@ -12,8 +12,9 @@ from dataclasses import replace
 
 import pytest
 from beliefs import stored
-from beliefs.coordination import CoordinationAddress, inclusion_address
+from beliefs.coordination import CoordinationAddress, coordination_revision, inclusion_address
 from beliefs.corpus import ReadView
+from beliefs.session.ledger import open_ledger_reader
 from nodes.core.corpus import Corpus
 
 from helpers.world import (build_shared_view_world, coordination_content, fixture_proposition_node,
@@ -66,6 +67,10 @@ def refusal(call):
 
 def stored_ids(cfg):
     return sorted(node.id for root in cfg.world.corpus_roots for node in ReadView.opened_at(root).iter_stored())
+
+
+def act_count(dispatcher, cfg):
+    return len(open_ledger_reader(cfg.operations_root, dispatcher._session.session_id).acts())
 
 
 class Acting:
@@ -157,9 +162,10 @@ def test_s1_to_s10_and_s12(configs):
         assert d.views()["shown"][str(empty)].endswith("— included")
 
         # S5 (complete half): a complete read finding a record refuses subject-not-empty
-        before = stored_ids(ab)
+        before = stored_ids(ab), act_count(raw, ab)
         refused = refusal(lambda: raw.invoke("include", {"address": str(late)}))
-        assert refused.data["reason"] == "subject-not-empty" and stored_ids(ab) == before
+        assert refused.data["reason"] == "subject-not-empty"
+        assert (stored_ids(ab), act_count(raw, ab)) == before
 
         # S6a: an inclusion lapses when its view gains a subject, and the row reasons by overlap
         d.select(myeloma)
@@ -188,8 +194,19 @@ def test_s1_to_s10_and_s12(configs):
         assert refusal(lambda: raw.invoke("views", {"of": str(broken)})).code == "kernel-refused"
 
         # S12: every pair each read reports is §6.3's row for its overlap and effect
+        b_writer = kernel_writer(b_only)
+        original = b_writer.mint_coordination("question", content=coordination_content(
+            "question", name="divergent", query={"version": "science.view-query.v1", "clauses": []}))
+        divergent = coordination_revision(original, shared_view_kinds=("question",)).address
+        d.select(void)
+        d("include", {"address": str(divergent)})
+        d("revise", {"address": str(divergent), "query": q("proposition:pa1")})
+        b_writer.revise_coordination("question", divergent, predecessors=(original.uid,), content=coordination_content(
+            "question", name="divergent", query=json.loads(q("proposition:never-held"))))
+        assert len(ctx.coordination().tips(divergent)) == 2
+        assert "address-unknown" in d.views()["unevaluated"][str(divergent)]
         check_s12(raw, ctx, projects=(health, cancer, myeloma, void),
-                  views=(question, late, empty, lapsing, broken))
+                  views=(question, late, empty, lapsing, broken, divergent))
 
         # S9: the project's own sections are unchanged, and print while the capture refuses
         from beliefs.corpus import _operation_lock_for
@@ -252,10 +269,10 @@ def test_s1_to_s10_and_s12(configs):
         nothing, _ = minted(b("question", {"name": "nothing yet", "query": EMPTY}))
         witnessed, _ = minted(b("question", {"name": "selects pb1", "query": q("proposition:pb1")}))
         sourced, _ = minted(b("question", {"name": "about sources", "query": q(kinds=["source"])}))
-        before = stored_ids(b_only)
         for view in (nothing, witnessed):
+            before = stored_ids(b_only), act_count(braw, b_only)
             assert refusal(lambda: braw.invoke("include", {"address": str(view)})).data["reason"] == "subject-unknown"
-        assert stored_ids(b_only) == before
+            assert (stored_ids(b_only), act_count(braw, b_only)) == before
     kernel_writer(b_only).mint_coordination(  # S6c's inclusion, placed in B at the kernel writer
         "inclusion", project=in_b, content=coordination_content("inclusion", target=str(sourced), status="included"))
     Corpus(ab.write_root).add(fixture_source_node("arrives-in-a"))  # a record its query selects, outside in B's region
@@ -303,7 +320,7 @@ def test_s1_to_s10_and_s12(configs):
 # --- S12's independent oracle ----------------------------------------------------------------
 
 
-def _oracle(p_tips, p_sel, p_refused, v_tips, v_sel, v_refused, inclusion, complete):
+def placement_oracle(p_tips, p_sel, p_refused, v_tips, v_sel, v_refused, inclusion, complete):
     """§6.3, restated from rule-cases.py: (overlap, effect, shows)."""
     pe, pn = bool(p_tips) and not p_refused, bool(p_sel)
     ve, vn = bool(v_tips) and not v_refused, bool(v_sel)
@@ -350,7 +367,7 @@ def check_s12(raw, ctx, *, projects, views):
             statuses = [tip.node.facets["coordination"]["status"]
                         for tip in capture.tips(inclusion_address(project, view))]
             inclusion = None if not statuses else ("included" if "included" in statuses else "withdrawn")
-            overlap, effect, shows = _oracle(*p, *v, inclusion, capture.complete)
+            overlap, effect, shows = placement_oracle(*p, *v, inclusion, capture.complete)
             row = listing.get("shown", {}).get(str(view))
             if shows == "yes":
                 assert row is not None, (project, view)
@@ -361,8 +378,7 @@ def check_s12(raw, ctx, *, projects, views):
                     assert row.endswith("— included")
             else:
                 assert row is None, (project, view, overlap, effect)
-            if effect == "lapsed" and overlap != "yes" and not v[2]:
-                assert str(view) in listing["lapsed inclusions"]
+            assert (str(view) in listing.get("lapsed inclusions", {})) == (effect == "lapsed" and overlap == "no")
             if v[2]:
                 assert str(view) in listing["unevaluated"]
         for view in views:
@@ -373,7 +389,7 @@ def check_s12(raw, ctx, *, projects, views):
             statuses = [tip.node.facets["coordination"]["status"]
                         for tip in capture.tips(inclusion_address(project, view))]
             inclusion = None if not statuses else ("included" if "included" in statuses else "withdrawn")
-            overlap, effect, _ = _oracle(*p, *v, inclusion, capture.complete)
+            overlap, effect, _ = placement_oracle(*p, *v, inclusion, capture.complete)
             assert (str(project) in reverse.get("shows", {})) == (overlap == "yes")
             assert (str(project) in reverse.get("included", {})) == (effect == "in-effect" and overlap != "yes")
 
@@ -530,6 +546,6 @@ def test_the_oracle_matches_the_accepted_table():
             continue
         p_sel = frozenset({"r"} if p_non else ())
         v_sel = frozenset(({"r"} if witness else {"s"}) if v_non else ())
-        o, e, s = _oracle(["p"], p_sel, p_ref, ["v"] if v_tips else [], v_sel, v_ref, inc, complete)
+        o, e, s = placement_oracle(["p"], p_sel, p_ref, ["v"] if v_tips else [], v_sel, v_ref, inc, complete)
         rows.add((o, EFFECT[e], s))
     assert rows == ACCEPTED
