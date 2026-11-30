@@ -162,7 +162,9 @@ Exact current inputs, defaults and prompts are the public files under
   as `hek:FL` or `arxiv:2401.12345v2`. Beliefs checks the registry prefix and that
   registry's local syntax (the registries are listed in its record reference);
   whether a well-formed name denotes the product actually read is the caller's
-  review, made with lookup before mint. Identifiers are normalised
+  review, made with lookup before mint. `--provider`, and exposure events dated to a
+  UTC day, need the beliefs reader released with them; see
+  [development](development.md#provider-identifiers-and-utc-day-events). Identifiers are normalised
   before lookup across all configured live corpora. Any shared identifier refuses
   before an act, with `data.existing` naming the matching records and their holders;
   an exclusive write-root record can gain an identifier through `source-correct`.
