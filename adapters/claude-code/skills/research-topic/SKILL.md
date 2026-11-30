@@ -53,7 +53,8 @@ for that paper and say so. An accessible abstract is not permission to read it.
    case, whitespace, markup and closing punctuation. A new source takes the title
    of the route that confirmed identity, without PubMed's closing full stop.
 4. **Find or record each source.** Call `record` with every confirmed identifier
-   together; inspect its identifiers, corpora and `correctable here` result.
+   together (`doi` takes several); inspect its identifiers, corpora and
+   `correctable here` result.
    - Absent: call `source` with the confirmed title and all confirmed identifiers.
      If lookup used only one identifier, tell the person and state in the synthesis
      that an existing record under a different identifier could not be ruled out.

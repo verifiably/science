@@ -131,7 +131,9 @@ Exact current inputs, defaults and prompts are the public files under
 
 - `record` reads a world address, a coordination address (optionally pinned), or
   the stored coordination id printed by a write reply. Alternatively, give one
-  or more source identifiers. No match is a finding, and every direct match
+  or more source identifiers. `--doi` repeats, so a journal DOI and an arXiv DOI
+  can be looked up together. A source matching on any supplied identifier is
+  printed once. No match is a finding, and every direct match
   prints its own fields, body, holders and whether correction is possible here.
   Source reads show incident coreference pairs from configured live corpora.
   Each row retains the stored pair, signed balance, count of distinct

@@ -1,7 +1,7 @@
 """Identifier lookup across configured corpora and session citation resolution."""
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from functools import cache
 
@@ -165,14 +165,14 @@ def source_assertions(ctx) -> tuple[tuple[Located, SourceAssertion], ...]:
     return tuple(by_address[address] for address in sorted(by_address))
 
 
-def sources_carrying(ctx, given: Mapping[str, str]) -> tuple[Located, ...]:
+def sources_carrying(ctx, wanted: Collection[tuple[str, str]]) -> tuple[Located, ...]:
+    """Every live source carrying any of the wanted (scheme, value) pairs, once per address."""
     mounts = _live(ctx, ctx.mounts())
     addresses = set()
     for mount in mounts:
         for node in mount.view.iter_stored():
             if node.kind == "source" and any(
-                given.get(scheme) == value
-                for scheme, value in node.facets[SOURCE_FACET]["identifiers"].items()
+                pair in wanted for pair in node.facets[SOURCE_FACET]["identifiers"].items()
             ):
                 addresses.add(node.id)
     return tuple(_located(ctx, [mount for mount in mounts if mount.view.holds(ref)], ref)

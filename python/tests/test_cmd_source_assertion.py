@@ -518,7 +518,7 @@ def test_identifier_correction_redirect_sequence(certified_work):
         for record_args in (
             {"address": addr_a},
             {"address": addr_b},
-            {"doi": "10.1234/redirected"},
+            {"doi": ["10.1234/redirected"]},
             {"pmid": "789"},
             {"address": "proposition:archived"},
         ):

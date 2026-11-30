@@ -49,7 +49,7 @@ def test_a_later_identifier_keeps_earlier_notes(certified_work, initial, doi):
         d.invoke("note", {"name": "Earlier reading", "body": "Earlier note body", "about": [old.id]})
         d.invoke("source-correct", {"address": old.id, "doi": doi, "grounds": "index"})
         new = source_address({**initial, "doi": doi})
-        for args in ({"address": old.id}, {"address": new}, {"doi": doi}, {"pmid": "123"}):
+        for args in ({"address": old.id}, {"address": new}, {"doi": [doi]}, {"pmid": "123"}):
             text = d.invoke("record", args).text
             assert text.count("source:\n") == 1 and text.count("Earlier reading") == 1
         if "doi" in initial:

@@ -155,7 +155,8 @@ choice before promoting.
    paper. The reading note records which route confirmed the identity.
    - **Pre-step-2 promotion check:** once step 1 confirms that all supplied
      identifiers and title agree, call `record` across all confirmed identifiers
-     together *before* calling `source` or `source-correct` in step 2. If any
+     together (`doi` takes several, such as a journal and an arXiv DOI) *before*
+     calling `source` or `source-correct` in step 2. If any
      matched local source carries an earlier reading note in the selected project
      not already offered in step 0, offer **promote statements from an earlier
      reading (leaving the `source` record untouched, without `source-correct` or
