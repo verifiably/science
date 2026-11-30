@@ -56,6 +56,11 @@ def test_terminal_status_keeps_a_finding_with_the_corpus_it_qualifies():
     assert report_digest(report) == report_digest(canonical)
     text = render_terminal(report)
     assert text.index("a:") < text.index("missing root") < text.index("b:")
+    narrow = render_terminal(report, width=28)
+    assert narrow.index("a:") < narrow.index("missing root") < narrow.index("b:")
+    assert "    known=True live=True" in narrow
+    assert "    present=False" in narrow
+    assert all(len(line) <= 28 for line in narrow.splitlines())
 
 
 def test_status_renders_corpus_findings(certified_work, tmp_path):

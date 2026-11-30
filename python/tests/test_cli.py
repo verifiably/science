@@ -231,7 +231,8 @@ def test_usage_error_exits_2():
     assert caught.value.code == 2
 
 
-def test_read_dispatch_is_sessionless_and_writes_exact_text(certified_work, capsys, monkeypatch):
+@pytest.mark.parametrize("width", [None, 28])
+def test_read_dispatch_is_sessionless_and_writes_exact_text(certified_work, capsys, monkeypatch, width):
     import science.cli as cli
     from science.dispatch import Outcome
 
@@ -241,16 +242,20 @@ def test_read_dispatch_is_sessionless_and_writes_exact_text(certified_work, caps
         def __init__(self, declarations, handlers, context, session=None, selection=None):
             assert session is None and selection is None
 
-        def invoke(self, command, inputs, *, invocation_id=None, cursor=None, project=None):
+        def invoke(self, command, inputs, *, invocation_id=None, cursor=None, project=None, terminal_width=None):
             assert command == "status"
             assert inputs == {}
             assert re.fullmatch(r"[0-9a-f]{32}", invocation_id) and cursor is None and project is None
-            return Outcome("dispatcher output", invocation_id)
+            assert terminal_width == width
+            return Outcome("dispatcher output", invocation_id, terminal_text="terminal output" if width else None)
 
     monkeypatch.setattr(cli, "Dispatcher", SessionlessDispatcher)
+    if width is not None:
+        monkeypatch.setattr(cli.sys.stdout, "isatty", lambda: True)
+        monkeypatch.setenv("COLUMNS", str(width))
     assert cli.main(["status", "--config", str(cfg_path)]) == 0
     captured = capsys.readouterr()
-    assert captured.out == "dispatcher output"
+    assert captured.out == ("terminal output" if width else "dispatcher output")
     assert re.fullmatch(r'\{"invocation_id":"[0-9a-f]{32}"\}\n', captured.err)
 
 

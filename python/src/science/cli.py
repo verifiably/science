@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import socket
 import sys
 import time
@@ -325,15 +326,18 @@ def main(argv: list[str] | None = None) -> int:
                 ctx = ReadContext.open(config)
                 selection = None if project is not None else _ambient_selection(config)
             dispatcher = Dispatcher(declarations, resolve_handlers(declarations), ctx, selection=selection)
+        presentation = {}
+        if handle is None and sys.stdout.isatty():
+            presentation["terminal_width"] = shutil.get_terminal_size((100, 0)).columns
         output = dispatcher.invoke(
             namespace.command,
             inputs,
             invocation_id=invocation_id,
             cursor=namespace.cursor,
             project=project,
+            **presentation,
         )
-        text = output.terminal_text if handle is None and sys.stdout.isatty() else None
-        sys.stdout.write(output.text if text is None else text)
+        sys.stdout.write(output.text if output.terminal_text is None else output.terminal_text)
         meta: dict[str, object] = {"invocation_id": output.invocation_id}
         if prepared_environment is not None:
             meta["workflow_environment"] = prepared_environment
