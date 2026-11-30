@@ -1977,6 +1977,7 @@ options = [
   { names = ["--pmid"], value = "string" },
   { names = ["--isbn"], value = "string" },
   { names = ["--accession"], value = "string" },
+  { names = ["--provider"], value = "string" },
 ]
 
 [[cli.science.commands]]
@@ -1992,6 +1993,7 @@ options = [
   { names = ["--pmid"], value = "string" },
   { names = ["--isbn"], value = "string" },
   { names = ["--accession"], value = "string" },
+  { names = ["--provider"], value = "string" },
 ]
 
 [[cli.science.commands]]
@@ -2283,6 +2285,7 @@ options = [
   { names = ["--pmid"], value = "string" },
   { names = ["--isbn"], value = "string" },
   { names = ["--accession"], value = "string" },
+  { names = ["--provider"], value = "string" },
   { shared = "project", role = "select", value = "string", repeatable = false },
 ]
 
