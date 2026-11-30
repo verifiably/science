@@ -187,7 +187,7 @@ choice before promoting.
      and all pairs in that set are directly positive, disclose the link and
      name the other addresses in the reading note. If several addresses fit
      the material equally well, rank confirmed identifiers (DOI, PMID, ISBN,
-     accession), then use lexical address for equivalent ties. For an
+     accession, provider), then use lexical address for equivalent ties. For an
      unassessed pair, disclose the possible duplicate and use the confirmed
      identifier rank once independent identity checks succeed. For contrary
      evidence or different versions, keep them separate and use the source

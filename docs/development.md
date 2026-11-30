@@ -82,8 +82,12 @@ disposable fixture (a provider-only source, a DOI-basis source with a secondary 
 key, a correction history, and a second- and a day-precision event) and compares
 identifiers, lookups, addresses and time spellings with its expectations. Record the
 host, the science and beliefs revisions and the verdict. A failure keeps that host on
-the old pair. Real writes still need their own authorization and a backup with
-recovery shown on a disposable copy.
+the old pair. The upgraded reader also refuses, on every read, a stored source whose
+identifier map holds an unknown scheme or a non-canonical value, which the older reader
+ignored. Before real use, run a read-only `corpus_check` of each real world with the
+upgraded pair and resolve any `facet-payload-malformed` finding on a `source` facet.
+Real writes still need their own authorization and a backup with recovery shown on a
+disposable copy.
 
 ## Tests and mandatory checks
 
