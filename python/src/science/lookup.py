@@ -167,6 +167,9 @@ def source_assertions(ctx) -> tuple[tuple[Located, SourceAssertion], ...]:
 
 def sources_carrying(ctx, wanted: Collection[tuple[str, str]]) -> tuple[Located, ...]:
     """Every live source carrying any of the wanted (scheme, value) pairs, once per address."""
+    wanted = frozenset(wanted)
+    if not all(type(pair) is tuple and len(pair) == 2 for pair in wanted):
+        raise TypeError("sources_carrying takes (scheme, value) pairs, not a mapping")
     mounts = _live(ctx, ctx.mounts())
     addresses = set()
     for mount in mounts:
