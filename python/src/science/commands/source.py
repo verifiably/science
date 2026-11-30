@@ -13,7 +13,7 @@ def handle(ctx, writer, *, title, doi=None, pmid=None, isbn=None, accession=None
     require_identifiers(given)
     if not title.strip():
         raise Refused(Refusal("invalid-input", "the title must not be empty", {"field": "title"}))
-    found = sources_carrying(ctx, given)
+    found = sources_carrying(ctx, given.items())
     if found:
         messages = []
         for located in found:

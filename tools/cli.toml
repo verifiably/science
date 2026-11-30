@@ -2279,7 +2279,7 @@ options = [
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
   { names = ["--address"], value = "string" },
-  { names = ["--doi"], value = "string" },
+  { names = ["--doi"], value = "string", repeatable = true },
   { names = ["--pmid"], value = "string" },
   { names = ["--isbn"], value = "string" },
   { names = ["--accession"], value = "string" },

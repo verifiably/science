@@ -27,7 +27,7 @@ def handle(ctx, writer, *, address, grounds, doi=None, pmid=None, isbn=None, acc
         raise Refused(Refusal("invalid-input", "a shared source cannot be changed here; use it as it stands",
                               {"corpora": list(shared)}))
     introduced = {scheme: value for scheme, value in given.items() if held.get(scheme) != value}
-    found = [located.entry() for located in sources_carrying(ctx, introduced)
+    found = [located.entry() for located in sources_carrying(ctx, introduced.items())
              if located.node.uid != node.uid]
     new_address = source_address(result)
     holder = world_record(ctx, new_address)

@@ -177,14 +177,17 @@ def _source_blocks(ctx, hits):
 
 
 def _read(ctx, *, address, doi, pmid, isbn, accession) -> Report:
-    by_identifier = any(value is not None for value in (doi, pmid, isbn, accession))
+    dois = () if doi is None else doi
+    by_identifier = bool(dois) or any(value is not None for value in (pmid, isbn, accession))
     if address is None and not by_identifier:
         raise Refused(Refusal("invalid-input", "give an address or one or more identifiers",
                               {"kind": "BasisMissing"}))
     if address is not None and by_identifier:
         raise Refused(Refusal("invalid-input", "give an address or one or more identifiers, exclusively"))
     if address is None:
-        found = sources_carrying(ctx, identifiers(doi=doi, pmid=pmid, isbn=isbn, accession=accession))
+        wanted = {*identifiers(pmid=pmid, isbn=isbn, accession=accession).items(),
+                  *(("doi", identifiers(doi=value)["doi"]) for value in dois)}
+        found = sources_carrying(ctx, wanted)
         if not found:
             return (Finding("No source carries these identifiers."),)
         return _source_blocks(ctx, found)

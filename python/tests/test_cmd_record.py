@@ -38,9 +38,9 @@ def test_a_source_by_each_identifier_and_by_address(certified_work):
     cfg = build_two_corpus_world(certified_work)
     node = add_source(cfg, "corpus", "Paper", doi="10.1234/abc", pmid="123", isbn="9780306406157", accession="DATA_1")
     with research_rig(cfg, NAMES) as (d, _):
-        for args in ({"doi": "https://doi.org/10.1234/ABC"}, {"pmid": "123"},
+        for args in ({"doi": ["https://doi.org/10.1234/ABC"]}, {"pmid": "123"},
                      {"isbn": "9780306406157"}, {"accession": "DATA_1"},
-                     {"doi": "10.1234/abc", "pmid": "123"}, {"address": node.id}):
+                     {"doi": ["10.1234/abc"], "pmid": "123"}, {"address": node.id}):
             text = d.invoke("record", args).text
             assert "source:\n" in text and f"address: {node.id}" in text
             assert "doi: 10.1234/abc" in text and "pmid: 123" in text
@@ -58,9 +58,29 @@ def test_two_sources_print_both_with_a_finding(certified_work):
     first = add_source(cfg, "corpus", "First", doi="10.1234/abc")
     second = add_source(cfg, "archive", "Second", pmid="123")
     with research_rig(cfg, NAMES) as (d, _):
-        text = d.invoke("record", {"doi": "10.1234/abc", "pmid": "123"}).text
+        text = d.invoke("record", {"doi": ["10.1234/abc"], "pmid": "123"}).text
     assert first.id in text and second.id in text and "may be one work" in text
     assert text.count("\nsource:\n") + text.startswith("source:\n") == 2
+
+
+def test_several_dois_find_each_source_once(certified_work):
+    cfg = build_two_corpus_world(certified_work)
+    journal = add_source(cfg, "corpus", "Journal", doi="10.1234/journal", pmid="123")
+    preprint = add_source(cfg, "archive", "Preprint", doi="10.48550/arxiv.2301.00001")
+    with research_rig(cfg, NAMES) as (d, _):
+        text = d.invoke("record", {"doi": ["10.1234/journal", "10.48550/arXiv.2301.00001"],
+                                   "pmid": "123"}).text
+        assert text.count(f"address: {journal.id}") == 1 and text.count(f"address: {preprint.id}") == 1
+        assert "may be one work" in text
+        for doi, held in (("10.1234/journal", journal), ("10.48550/arxiv.2301.00001", preprint)):
+            text = d.invoke("record", {"doi": ["10.1234/missing", doi]}).text
+            assert text.count("source:\n") == 1 and f"address: {held.id}" in text
+
+
+def test_an_empty_doi_list_names_nothing(certified_work):
+    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+        assert refused(d, {"doi": []}).data == {"kind": "BasisMissing"}
+        assert refused(d, {"doi": ["10.1234/abc", "broken"]}).data["kind"] == "IdentifierMalformed"
 
 
 def test_equal_copies_print_once(certified_work):
@@ -211,7 +231,7 @@ def test_source_lists_assertions_across_mounts_and_redirects(certified_work):
 
     with research_rig(cfg, NAMES) as (d, _):
         d._selection = mint_project(d)
-        for args in ({"address": old.id}, {"address": new.id}, {"doi": "10.1234/abc"}, {"pmid": "123"}):
+        for args in ({"address": old.id}, {"address": new.id}, {"doi": ["10.1234/abc"]}, {"pmid": "123"}):
             text = d.invoke("record", args).text
             assert "source assertions:\n" in text
             assert text.count(expected) == 1
@@ -219,7 +239,7 @@ def test_source_lists_assertions_across_mounts_and_redirects(certified_work):
         assert "source assertions:" not in d.invoke("record", {"address": other.id}).text
 
     with research_rig(replace(cfg, coordination=None), NAMES) as (d, _):
-        for args in ({"address": old.id}, {"address": new.id}, {"doi": "10.1234/abc"}, {"pmid": "123"}):
+        for args in ({"address": old.id}, {"address": new.id}, {"doi": ["10.1234/abc"]}, {"pmid": "123"}):
             text = d.invoke("record", args).text
             assert "source assertions:\n" in text
             assert text.count(expected) == 1
@@ -320,7 +340,7 @@ def test_coreference_is_direct_and_counts_each_distinct_unit(coreference_world, 
     next_pair = _attestation(cfg, b, c, "second-pair")
 
     with research_rig(cfg, NAMES) as (dispatch, _):
-        for args in ({"address": a}, {"doi": "10.1234/article"}):
+        for args in ({"address": a}, {"doi": ["10.1234/article"]}):
             text = dispatch.invoke("record", args).text
             assert "source coreference" in text
             assert "state: positive" in text
@@ -339,7 +359,7 @@ def test_coreference_is_direct_and_counts_each_distinct_unit(coreference_world, 
             return original(ctx)
 
         monkeypatch.setattr(record, "source_coreference", scan)
-        text = dispatch.invoke("record", {"doi": "10.1234/article", "accession": "ARTICLE_1"}).text
+        text = dispatch.invoke("record", {"doi": ["10.1234/article"], "accession": "ARTICLE_1"}).text
         assert len(scans) == 1
         assert text.count("source:\n") == 2
         assert text.count("state: positive") == 2
@@ -366,7 +386,7 @@ def test_historical_redirect_leaves_exact_pair_unassessed_and_marks_missing_peer
     event = _attestation(cfg, a, b, "before-correction")
     corrected = correct_source(cfg, a, doi="10.1234/corrected")
     with research_rig(cfg, NAMES) as (dispatch, _):
-        text = dispatch.invoke("record", {"doi": "10.1234/corrected", "pmid": "123"}).text
+        text = dispatch.invoke("record", {"doi": ["10.1234/corrected"], "pmid": "123"}).text
         assert "state: historical-redirect" in text and "state: unassessed" in text
         assert "state: positive" not in text
         assert f"{a} (redirected to {corrected.id})" in text and event.id in text
@@ -431,7 +451,7 @@ def test_coreference_corruption_refuses_both_read_paths(coreference_world, probl
         stored.stamp_semantic_identity(event)
     raw_write_node(cfg.write_root, event)
     with research_rig(cfg, NAMES) as (dispatch, _):
-        paths = ({"address": event.id}, {"address": a}, {"doi": "10.1234/article"})
+        paths = ({"address": event.id}, {"address": a}, {"doi": ["10.1234/article"]})
         for args in paths:
             with pytest.raises(Refused) as caught:
                 dispatch.invoke("record", args)
@@ -473,7 +493,7 @@ def test_coreference_pages_reassemble_the_full_ordered_report(coreference_world)
     for count in range(17):
         _attestation(cfg, a, b, f"one-{count}")
         _attestation(cfg, a, c, f"two-{count}")
-    args = {"doi": "10.1234/article", "pmid": "123"}
+    args = {"doi": ["10.1234/article"], "pmid": "123"}
     with research_rig(cfg, NAMES) as (dispatch, _):
         full = dispatch.invoke("record", args).text
         assert full.count("state: positive") == 3
@@ -502,7 +522,7 @@ def test_coreference_endpoint_read_fault_is_a_refusal_on_both_paths(coreference_
 
     monkeypatch.setattr(lookup, "world_record", read)
     with research_rig(cfg, NAMES) as (dispatch, _):
-        for args in ({"address": event.id}, {"address": a}, {"doi": "10.1234/article"}):
+        for args in ({"address": event.id}, {"address": a}, {"doi": ["10.1234/article"]}):
             with pytest.raises(Refused) as caught:
                 dispatch.invoke("record", args)
             assert caught.value.refusal.code == "kernel-refused"
@@ -531,7 +551,7 @@ def test_coreference_keeps_each_projects_notes_and_each_sources_assertions(coref
                 assert "state: positive" in text
                 assert assertion.id in text and other.id not in text
                 assert (f"Reading for {name}" in text) == (address == chosen)
-        text = dispatch.invoke("record", {"doi": "10.1234/article", "pmid": "123"}).text
+        text = dispatch.invoke("record", {"doi": ["10.1234/article"], "pmid": "123"}).text
         assert text.count("source:\n") == 2
         assert text.count("state: positive") == 2
         assert "state: unassessed" not in text

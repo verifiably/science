@@ -1,4 +1,4 @@
-Show a record with exactly one way of naming it: an address, or one or more source identifiers. No match by identifier is an answer. For a source, read `correctable here` before considering `source-correct`. On a `source` or `proposition`, `source assertions` lists stored attributed readings across configured live corpora (inert in `belief`). Use the unpinned coordination address with `revise`.
+Show a record with exactly one way of naming it: an address, or one or more source identifiers. `doi` takes several DOIs, such as a journal DOI and an arXiv DOI; any match is reported, each source once. No match by identifier is an answer. For a source, read `correctable here` before considering `source-correct`. On a `source` or `proposition`, `source assertions` lists stored attributed readings across configured live corpora (inert in `belief`). Use the unpinned coordination address with `revise`.
 
 On a source, `source coreference (live evidence)` shows direct held pairs, with
 stored addresses, endpoint availability, balance, distinct evidence count and

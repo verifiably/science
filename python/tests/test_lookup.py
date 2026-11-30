@@ -34,15 +34,20 @@ def test_identifiers_normalise_and_refuse():
 def test_carrying_finds_a_non_basis_identifier_in_a_read_mount(certified_work, coordination):
     cfg = replace(build_two_corpus_world(certified_work), coordination=coordination)
     node = add_source(cfg, "archive", "Paper", doi="10.1234/abc", pmid="123")
-    found, = sources_carrying(ReadContext.open(cfg), {"pmid": "123"})
+    found, = sources_carrying(ReadContext.open(cfg), {("pmid", "123")})
     assert found.node == node
     assert found.corpora == (corpus_id_at(certified_work / "archive"),)
+
+
+def test_carrying_refuses_a_mapping(certified_work):
+    with pytest.raises(TypeError, match="pairs"):
+        sources_carrying(ReadContext.open(build_two_corpus_world(certified_work)), {"pmid": "123"})
 
 
 def test_equal_copies_are_one_match(certified_work):
     cfg = build_two_corpus_world(certified_work)
     node = add_shared_source(cfg, "Paper", pmid="123")
-    found, = sources_carrying(ReadContext.open(cfg), {"pmid": "123"})
+    found, = sources_carrying(ReadContext.open(cfg), {("pmid", "123")})
     assert found.node == node
     assert found.corpora == tuple(sorted(corpus_id_at(root) for root in cfg.world.corpus_roots))
 
@@ -51,7 +56,7 @@ def test_differing_copies_refuse(certified_work):
     cfg = build_two_corpus_world(certified_work)
     node = add_source(cfg, "corpus", "Paper", pmid="123")
     Corpus(certified_work / "archive").add(node.model_copy(update={"title": "Different"}))
-    for read in (lambda: sources_carrying(ReadContext.open(cfg), {"pmid": "123"}),
+    for read in (lambda: sources_carrying(ReadContext.open(cfg), {("pmid", "123")}),
                  lambda: world_record(ReadContext.open(cfg), node.id),
                  lambda: unresolved_citations(ReadContext.open(cfg), [node.id])):
         with pytest.raises(Refused, match="copies differ") as caught:
@@ -106,7 +111,7 @@ def test_retired_differing_holder_is_ignored(certified_work):
     open_world(cfg.world, authority=FIXTURE_AUTHORITY).retire(corpus_id_at(archive))
     ctx = ReadContext.open(cfg)
     assert world_record(ctx, own.id).node == own
-    assert sources_carrying(ctx, {"pmid": "123"}) == (world_record(ctx, own.id),)
+    assert sources_carrying(ctx, {("pmid", "123")}) == (world_record(ctx, own.id),)
     assert shared_with(ctx, own) == ()
     assert unresolved_citations(ctx, [own.id]) == []
 

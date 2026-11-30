@@ -87,10 +87,11 @@ def test_disjoint_identifiers_mint_a_second_record_KNOWN_LIMIT(certified_work):
         first = mint_project(d, name="A")
         d.invoke("project-select", {"target": str(first)})
         given = {"doi": "10.1234/abc", "pmid": "123"}
-        assert old.id in d.invoke("record", given).text
+        lookup = {**given, "doi": [given["doi"]]}
+        assert old.id in d.invoke("record", lookup).text
         second = mint_project(d, name="B")
         d.invoke("project-select", {"target": str(second)})
-        assert old.id in d.invoke("record", given).text
+        assert old.id in d.invoke("record", lookup).text
         assert refused(d, given).data["existing"][0]["address"] == old.id
         text = d.invoke("source", {"title": "Paper", "doi": "10.1234/abc"}).text
         assert text.startswith("[source] source:") and old.id not in text
