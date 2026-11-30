@@ -25,6 +25,10 @@ doc = "Find the source carrying this ISBN."
 type = "string"
 required = false
 doc = "Find the source carrying this accession."
+[inputs.provider]
+type = "string"
+required = false
+doc = "Find the source carrying this provider identifier, <registry>:<local>."
 
 [reads]
 families = ["coordination", "corpus-stored"]

@@ -24,6 +24,10 @@ doc = "Its ISBN."
 type = "string"
 required = false
 doc = "An accession, when the work has no DOI, PMID or ISBN."
+[inputs.provider]
+type = "string"
+required = false
+doc = "A provider identifier, <registry>:<local> (such as hek:FL or arxiv:2401.12345v2), when the product has no higher-ranked identifier or beside one that names the same product."
 
 [reads]
 families = ["corpus-stored"]

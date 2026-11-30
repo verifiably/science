@@ -54,9 +54,15 @@ Quarry has no DOI lookup. Search each index for the DOI in its own syntax
 cross-references and use every available confirmed identifier together in world
 lookups. Compare titles after normalising case, whitespace, markup and closing
 punctuation. A new source takes the title from the identity-confirmation route,
-without PubMed's closing full stop. Only DOI, PMID, ISBN and accession are accepted;
-arXiv, PMCID and URL are not schemes. Use an arXiv paper's `10.48550/arxiv.<id>` DOI.
-A paper without an accepted identifier cannot be recorded as a source.
+without PubMed's closing full stop. The accepted schemes are DOI, PMID, ISBN,
+accession and provider; URL is not a scheme. A PMCID is an accession
+(`PMC1193645`, or `PMC1193645.2` when that version is cited); keep its suffix. An
+explicitly versioned arXiv preprint is the provider identifier
+`arxiv:<id>v<version>` (`arxiv:2401.12345v2`, or `arxiv:math/0309136v1` for an old
+ID, never with a subject class such as `math.GT`); never strip the version. An
+unversioned arXiv ID uses the paper's `10.48550/arxiv.<id>` DOI. A journal DOI alone
+does not identify a particular preprint revision. A paper without an accepted
+identifier cannot be recorded as a source.
 
 Every statement in the note says which it is: what a named source states (with
 source address and reading depth), an existing world result (with address), or the
@@ -115,7 +121,7 @@ choice before promoting.
 
 0. **Check local records first when given a `source:` address or identifier.**
    Whenever the caller supplies a `source:` address or one or more accepted
-   identifiers (`doi`, `pmid`, `isbn`, `accession`), call `record` locally
+   identifiers (`doi`, `pmid`, `isbn`, `accession`, `provider`), call `record` locally
    first — before any `quarry` lookup, `doi.org` metadata fetch, `source`, or
    `source-correct` call (`record` resolves redirects, matches on *any* shared
    identifier, and lists the selected project's notes about each matching source

@@ -31,11 +31,11 @@ def test_a_correction_is_recorded_and_audited(certified_work):
         assert d.invoke("source-correct", args, invocation_id="CORRECT01").text == reply.text
 
 
-def refused(d, address, **given):
+def refused(d, address, iid="REFUSE01", **given):
     with pytest.raises(Refused) as caught:
-        d.invoke("source-correct", {"address": address, "grounds": "index", **given}, invocation_id="REFUSE01")
+        d.invoke("source-correct", {"address": address, "grounds": "index", **given}, invocation_id=iid)
     assert caught.value.refusal.code == "invalid-input"
-    assert not d._session.invocation_acts("REFUSE01")
+    assert not d._session.invocation_acts(iid)
     return caught.value.refusal
 
 
@@ -129,3 +129,43 @@ def test_an_older_duplicate_does_not_block_an_unrelated_correction(certified_wor
     with research_rig(cfg, NAMES) as (d, _):
         assert "[source]" in d.invoke("source-correct", {
             "address": node.id, "accession": "NEW_1", "grounds": "index"}).text
+
+
+def test_a_doi_added_to_a_provider_only_source_keeps_its_uid_and_old_address(certified_work):
+    cfg = build_two_corpus_world(certified_work)
+    held = add_source(cfg, "corpus", "Preprint", provider="arxiv:2401.12345v2")
+    with research_rig(cfg, NAMES) as (d, ctx):
+        found = d.invoke("record", {"provider": "arxiv:2401.12345v2", "doi": ["10.1234/abc"]}).text
+        assert f"address: {held.id}" in found and "correctable here: yes" in found
+        reply = d.invoke("source-correct", {"address": held.id, "doi": "10.1234/abc",
+                                            "grounds": "the DOI names this exact revision"}).text
+        new = source_address({"doi": "10.1234/abc"})
+        assert reply.startswith(f"[source] {new} uid={held.uid}\n")
+        assert ctx.write_view().get(new).facets["source"]["identifiers"] == {
+            "doi": "10.1234/abc", "provider": "arxiv:2401.12345v2"}
+        for args in ({"doi": ["10.1234/abc"]}, {"provider": "arxiv:2401.12345v2"}, {"address": held.id},
+                     {"address": new}):
+            text = d.invoke("record", args).text
+            assert text.count("source:\n") == 1 and f"address: {new}" in text and "provider: arxiv:2401.12345v2" in text
+
+
+def test_a_provider_correction_that_collides_with_another_source_refuses_unchanged(certified_work):
+    cfg = build_two_corpus_world(certified_work)
+    preprint = add_source(cfg, "corpus", "Preprint", provider="arxiv:2401.12345v2")
+    journal = add_source(cfg, "corpus", "Journal", doi="10.1234/abc")
+    with research_rig(cfg, NAMES) as (d, ctx):
+        text = d.invoke("record", {"provider": "arxiv:2401.12345v2", "doi": ["10.1234/abc"]}).text
+        assert f"address: {preprint.id}" in text and f"address: {journal.id}" in text
+        data = refused(d, preprint.id, doi="10.1234/abc").data
+        assert [entry["address"] for entry in data["existing"]] == [journal.id]
+        reverse = refused(d, journal.id, iid="REFUSE02", provider="arxiv:2401.12345v2")
+        assert reverse.data["existing"][0]["address"] == preprint.id
+        assert ctx.write_view().get(preprint.id).facets["source"]["identifiers"] == {"provider": "arxiv:2401.12345v2"}
+        assert ctx.write_view().get(journal.id).facets["source"]["identifiers"] == {"doi": "10.1234/abc"}
+
+
+def test_a_shared_provider_source_is_not_corrected(certified_work):
+    cfg = build_two_corpus_world(certified_work)
+    node = add_shared_source(cfg, "Shared", provider="hek:FL")
+    with research_rig(cfg, NAMES) as (d, _):
+        assert "shared" in refused(d, node.id, doi="10.1234/abc").message

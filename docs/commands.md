@@ -132,8 +132,9 @@ Exact current inputs, defaults and prompts are the public files under
 - `record` reads a world address, a coordination address (optionally pinned), or
   the stored coordination id printed by a write reply. Alternatively, give one
   or more source identifiers. `--doi` repeats, so a journal DOI and an arXiv DOI
-  can be looked up together. A source matching on any supplied identifier is
-  printed once. No match is a finding, and every direct match
+  can be looked up together, and `--provider` takes one provider identifier,
+  such as an explicit arXiv revision. A source matching on any supplied
+  identifier, its basis or a secondary one, is printed once. No match is a finding, and every direct match
   prints its own fields, body, holders and whether correction is possible here.
   Source reads show incident coreference pairs from configured live corpora.
   Each row retains the stored pair, signed balance, count of distinct
@@ -155,7 +156,13 @@ Exact current inputs, defaults and prompts are the public files under
   open and closed tasks, decisions and notes, and the questions, hypotheses,
   topics and themes it shows.
 - `source` mints a world source without a project selection, with a publisher
-  title and at least one DOI, PMID, ISBN or accession. Identifiers are normalised
+  title and at least one DOI, PMID, ISBN, accession or provider identifier.
+  `--provider` takes `<registry>:<local>` for a standing product or series that no
+  higher-ranked identifier names, or beside one that names the same product, such
+  as `hek:FL` or `arxiv:2401.12345v2`. Beliefs checks the registry prefix and that
+  registry's local syntax (the registries are listed in its record reference);
+  whether a well-formed name denotes the product actually read is the caller's
+  review, made with lookup before mint. Identifiers are normalised
   before lookup across all configured live corpora. Any shared identifier refuses
   before an act, with `data.existing` naming the matching records and their holders;
   an exclusive write-root record can gain an identifier through `source-correct`.

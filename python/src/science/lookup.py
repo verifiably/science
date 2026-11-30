@@ -40,9 +40,9 @@ __all__ = [
 ]
 
 
-def identifiers(*, doi=None, pmid=None, isbn=None, accession=None) -> dict[str, str]:
+def identifiers(*, doi=None, pmid=None, isbn=None, accession=None, provider=None) -> dict[str, str]:
     given = {scheme: value for scheme, value in
-             (("doi", doi), ("pmid", pmid), ("isbn", isbn), ("accession", accession))
+             (("doi", doi), ("pmid", pmid), ("isbn", isbn), ("accession", accession), ("provider", provider))
              if value is not None}
     try:
         return normalized_identifiers(given)

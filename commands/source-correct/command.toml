@@ -28,6 +28,10 @@ doc = "Its ISBN."
 type = "string"
 required = false
 doc = "An accession."
+[inputs.provider]
+type = "string"
+required = false
+doc = "A provider identifier, <registry>:<local>."
 
 [reads]
 families = ["corpus-stored"]
