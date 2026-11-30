@@ -542,3 +542,28 @@ def test_writing_a_reservation_statement_is_unavailable_through_a_run_handle(tmp
     monkeypatch.setenv("VERIFIABLY_TOKEN_FILE", str(tmp_path / "token"))
     assert main(["reservation-statement", "--chain", "c", "--write", str(tmp_path / "kept")]) == 3
     assert json.loads(capsys.readouterr().err)["refusal"]["code"] == "handle-mode" and not (tmp_path / "kept").exists()
+
+
+def test_record_answers_lits_one_lookup_argument_list(certified_work, capsys):
+    """lit's `just corpus-source` execs `science record` once with every supported placement identifier,
+    each as `--scheme=value` (lit tests/corpus/test_library.py pins the list). Sources held under any of them
+    are reported, each once, and the read changes nothing."""
+    from beliefs import stored
+    from helpers.reservation import hold_record
+    from science import cli
+    from science.config import load_config
+
+    path = write_cli_config(certified_work)
+    cfg = load_config(path)
+    held = {hold_record(cfg.write_root, cfg.profile, stored.source_node(title=title, identifiers=identifiers)).id
+            for title, identifiers in (("Preprint revision", {"provider": "arxiv:2401.12345v2"}),
+                                       ("PMC version", {"accession": "PMC1193645.2"}),
+                                       ("Journal article", {"doi": "10.1000/full"}))}
+    before = sorted(p.relative_to(cfg.write_root) for p in cfg.write_root.rglob("*") if p.is_file())
+    argv = ["record", "--doi=10.1000/full", "--pmid=33333", "--accession=PMC1193645.2",
+            "--provider=arxiv:2401.12345v2", "--config", str(path)]
+    assert cli.main(argv) == 0
+    out = capsys.readouterr().out
+    assert {ref for ref in held if out.count(f"address: {ref}") == 1} == held
+    assert "may be one work" in out
+    assert sorted(p.relative_to(cfg.write_root) for p in cfg.write_root.rglob("*") if p.is_file()) == before

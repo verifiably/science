@@ -131,22 +131,22 @@ def test_an_older_duplicate_does_not_block_an_unrelated_correction(certified_wor
             "address": node.id, "accession": "NEW_1", "grounds": "index"}).text
 
 
-def test_a_doi_added_to_a_provider_only_source_keeps_its_uid_and_old_address(certified_work):
+@pytest.mark.parametrize("scheme,value", [("provider", "arxiv:2401.12345v2"), ("accession", "PMC1193645.2")])
+def test_a_doi_added_to_a_source_held_without_one_keeps_its_uid_and_old_address(certified_work, scheme, value):
+    """A source held only by an explicit arXiv revision or by a PMCID is found once the placement gains a DOI."""
     cfg = build_two_corpus_world(certified_work)
-    held = add_source(cfg, "corpus", "Preprint", provider="arxiv:2401.12345v2")
+    held = add_source(cfg, "corpus", "Preprint", **{scheme: value})
     with research_rig(cfg, NAMES) as (d, ctx):
-        found = d.invoke("record", {"provider": "arxiv:2401.12345v2", "doi": ["10.1234/abc"]}).text
+        found = d.invoke("record", {scheme: value, "doi": ["10.1234/abc"]}).text
         assert f"address: {held.id}" in found and "correctable here: yes" in found
         reply = d.invoke("source-correct", {"address": held.id, "doi": "10.1234/abc",
-                                            "grounds": "the DOI names this exact revision"}).text
+                                            "grounds": "the DOI names this exact version"}).text
         new = source_address({"doi": "10.1234/abc"})
         assert reply.startswith(f"[source] {new} uid={held.uid}\n")
-        assert ctx.write_view().get(new).facets["source"]["identifiers"] == {
-            "doi": "10.1234/abc", "provider": "arxiv:2401.12345v2"}
-        for args in ({"doi": ["10.1234/abc"]}, {"provider": "arxiv:2401.12345v2"}, {"address": held.id},
-                     {"address": new}):
+        assert ctx.write_view().get(new).facets["source"]["identifiers"] == {"doi": "10.1234/abc", scheme: value}
+        for args in ({"doi": ["10.1234/abc"]}, {scheme: value}, {"address": held.id}, {"address": new}):
             text = d.invoke("record", args).text
-            assert text.count("source:\n") == 1 and f"address: {new}" in text and "provider: arxiv:2401.12345v2" in text
+            assert text.count("source:\n") == 1 and f"address: {new}" in text and f"{scheme}: {value}" in text
 
 
 def test_a_provider_correction_that_collides_with_another_source_refuses_unchanged(certified_work):
