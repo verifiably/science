@@ -67,6 +67,23 @@ def _require_commit(config, basis, act, actor) -> None:
         raise _unknown("the act's registration has no committed settlement")
 
 
+def _terminal_source_reuse(invocation) -> str | None:
+    if invocation is None or invocation.command != "source" or invocation.outcome is None:
+        return None
+    refusal = invocation.outcome.get("refusal")
+    if refusal is None or refusal["code"] != "invalid-input":
+        return None
+    existing = refusal["data"].get("existing")
+    if not isinstance(existing, list) or len(existing) != 1 or not isinstance(existing[0], dict):
+        return None
+    if existing[0].get("redirect", False) is not False:
+        return None
+    address = existing[0].get("address")
+    if type(address) is str and address.startswith("source:") and _RECORD_ID.fullmatch(address):
+        return address
+    return None
+
+
 def read_attended_evidence(
     config: ScienceConfig, *, actor: str, invocation_id: str | None = None,
     record_id: str | None = None, before_heads_sha256: str | None = None,
@@ -103,6 +120,12 @@ def read_attended_evidence(
     if invocation is not None and invocation.command not in FENCED_WRITES:
         raise _unknown("the invocation is outside the attended migration commands")
     if not acts:
+        reused_source = _terminal_source_reuse(invocation)
+        if reused_source is not None:
+            return {
+                "version": 1, "verdict": "reused-source", "actor": actor, "invocation_id": invocation_id,
+                "command": invocation.command, "input_digest": invocation.input_digest, "record_id": reused_source,
+            }
         if sha256(report.text.encode()).hexdigest() != before_heads_sha256:
             raise _unknown("the detached heads do not match the pre-attempt snapshot")
         return {

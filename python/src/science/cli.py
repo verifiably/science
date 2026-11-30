@@ -518,13 +518,16 @@ def _query_writer(config) -> dict:
     except (OSError, ValueError) as error:
         raise Refused(Refusal("read-unavailable", f"cannot read the serving writer: {error}")) from error
     required = {"version", "actor", "world_id", "write_corpus_id", "write_root",
-                "operations_root", "store_id", "profile_pins"}
+                "operations_root", "store_id", "profile_pins", "configuration_sha256"}
     if (type(reply) is not dict or set(reply) != required or reply["version"] != 1
             or type(reply["actor"]) is not str or not SESSION_ACTOR_RE.fullmatch(reply["actor"])
             or any(type(reply[key]) is not str for key in ("world_id", "write_corpus_id", "write_root", "operations_root"))
             or (reply["store_id"] is not None and type(reply["store_id"]) is not str)
+            or type(reply["configuration_sha256"]) is not str
             or type(reply["profile_pins"]) is not dict):
         raise Refused(Refusal("read-unavailable", "the socket did not return a valid attended writer"))
+    if reply["configuration_sha256"] != config.attended_configuration_sha256:
+        raise Refused(Refusal("writer-mismatch", "the serving writer loaded a different configuration"))
     return reply
 
 

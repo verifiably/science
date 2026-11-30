@@ -51,6 +51,32 @@ def test_writer_evidence_reads_committed_act_by_invocation_and_address(recovery_
     assert json.loads(capsys.readouterr().err)["refusal"]["data"]["reason"] == "record-act-absent"
 
 
+def test_writer_evidence_binds_terminal_source_reuse_without_an_act(recovery_world, capsys):
+    from science.refusal import Refused
+
+    path, cfg = recovery_world
+    inputs = {"title": "Already recorded", "doi": "10.1000/recorded"}
+    with open_rig(cfg, ("source",)) as (dispatcher, _):
+        dispatcher.invoke("source", inputs, invocation_id="actual-mint")
+        with pytest.raises(Refused):
+            dispatcher.invoke("source", inputs, invocation_id="source-reuse")
+    (ledger,) = (cfg.operations_root / "sessions").glob("*/ledger.v1")
+    saved = open_ledger_reader(cfg.operations_root, ledger.parent.name)
+    assert not saved.invocation("source-reuse").acts
+    ((_, address),) = saved.acts()[0].record_ids
+    add_one_more_record(cfg)
+    assert _evidence(path, saved.actor, "--invocation-id", "source-reuse") == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "version": 1,
+        "verdict": "reused-source",
+        "actor": saved.actor,
+        "invocation_id": "source-reuse",
+        "command": "source",
+        "input_digest": saved.invocation("source-reuse").input_digest,
+        "record_id": address,
+    }
+
+
 @pytest.mark.parametrize("claimed", [False, True])
 def test_writer_evidence_requires_historical_snapshot_for_absence(recovery_world, capsys, claimed):
     path, cfg = recovery_world

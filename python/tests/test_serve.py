@@ -84,6 +84,7 @@ def test_attended_writer_status_matches_serving_session(certified_work, short_tm
         opening = json.loads(ledger.read_text().splitlines()[0])
         assert _ask(cfg.service_socket, {"query": "writer"}) == {
             "actor": opening["actor"],
+            "configuration_sha256": cfg.attended_configuration_sha256,
             "operations_root": str(cfg.operations_root),
             "profile_pins": {
                 "science_contract": "science:" + cfg.profile.base_contract_identity,
@@ -98,6 +99,33 @@ def test_attended_writer_status_matches_serving_session(certified_work, short_tm
         assert main(["writer", "status", "--config", str(path)]) == 0
         assert json.loads(capsys.readouterr().out)["actor"] == opening["actor"]
         assert len(ledger.read_text().splitlines()) == 1
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_attended_writer_status_refuses_a_different_configured_store(certified_work, short_tmp, capsys):
+    from beliefs.root import init_store_root
+    from helpers.world import FIXTURE_AUTHORITY, write_cli_config
+    from science.cli import main
+    from science.config import load_config
+
+    path = write_cli_config(certified_work, service_socket=short_tmp / "service.sock")
+    cfg = load_config(path)
+    other_store = certified_work / "other-store"
+    init_store_root(other_store, authority=FIXTURE_AUTHORITY)
+    other = path.with_name("other.toml")
+    other.write_text("\n".join(
+        f"store_root = {json.dumps(str(other_store))}" if line.startswith("store_root =") else line
+        for line in path.read_text().splitlines()
+    ) + "\n")
+    assert load_config(other).store_root == other_store
+    server = _running(cfg, cfg.service_socket)
+    try:
+        assert main(["writer", "status", "--config", str(other)]) == 3
+        assert json.loads(capsys.readouterr().err)["refusal"]["code"] == "writer-mismatch"
+        assert main(["writer", "status", "--config", str(path)]) == 0
+        assert json.loads(capsys.readouterr().out)["store_id"] is not None
     finally:
         server.shutdown()
         server.server_close()

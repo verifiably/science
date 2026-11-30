@@ -1,6 +1,7 @@
 """Launcher configuration loaded directly into beliefs' WorldConfig."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import tomllib
@@ -91,6 +92,7 @@ class ScienceConfig:
     acquire: AcquisitionBounds = AcquisitionBounds()
     operations_root_redirected: bool = False
     max_import_evidence_bytes: int = _DEFAULT_IMPORT_EVIDENCE_BYTES
+    attended_configuration_sha256: str | None = None
 
     def acquisition_roots(self):
         if self.operations_root_redirected:
@@ -250,6 +252,7 @@ def load_config(path: Path) -> ScienceConfig:
     acquire = raw.get("acquire", {})
     if not isinstance(acquire, dict):
         _refuse("config acquire must be a table")
+    acquire = dict(acquire)
     evidence_limit = acquire.pop("max_import_evidence_bytes", _DEFAULT_IMPORT_EVIDENCE_BYTES)
     if type(evidence_limit) is not int or evidence_limit < 1:
         _refuse("acquire max_import_evidence_bytes must be a positive integer")
@@ -341,9 +344,20 @@ def load_config(path: Path) -> ScienceConfig:
         if "service_socket" in raw
         else operations_root / "service.sock"
     )
+    world_root = located(raw["world_root"])
+    acquisition = AcquisitionBounds.from_mapping(acquire)
+    attended_scope = {
+        "settings": {name: value for name, value in raw.items() if name != "service_socket"},
+        "paths": list(map(str, (world_root, operations_root, write_root, store_root, *corpus_roots, *read_roots))),
+        "sharing_root": None if sharing_root is None else str(sharing_root),
+        "base_contract": profile.base_contract_identity,
+        "domains": dict(profile.activated_contracts),
+        "read_contracts": [contract.content_identity for contract, _ in readable],
+    }
+    scope_json = json.dumps(attended_scope, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return ScienceConfig(
         world=WorldConfig(
-            world_root=located(raw["world_root"]),
+            world_root=world_root,
             world_id=raw["world_id"],
             corpus_roots=corpus_roots,
         ),
@@ -361,10 +375,11 @@ def load_config(path: Path) -> ScienceConfig:
         sharing_root=sharing_root,
         accept=tuple(accept),
         fetch=fetch,
-        acquire=AcquisitionBounds.from_mapping(acquire),
+        acquire=acquisition,
         max_import_evidence_bytes=evidence_limit,
         keep=tuple(keep),
         source=(path, sha256(contents).hexdigest()),
+        attended_configuration_sha256=sha256(scope_json.encode()).hexdigest(),
     )
 
 

@@ -107,7 +107,9 @@ opening a world; `adapters build` generates harness artifacts without one.
 
 `science writer status --config PATH` asks the configured `science serve`
 socket with `{"query":"writer"}`. The reply identifies the active actor,
-world, write corpus and root, operations root, store and profile pins.
+world, write corpus and root, operations root, store, profile pins and
+effective configuration digest. Status refuses if the service loaded a
+different configuration. The socket itself is excluded from the digest.
 Each replacement opens a new actor. For `source`, `exposure-event`,
 `reservation-assignment` and `project`, use `--expect-writer ACTOR` to
 require that actor before invocation admission. A different actor returns
@@ -124,6 +126,11 @@ when the intact ledger has no act and the full pending-free
 from compact JSON with sorted keys, unescaped Unicode and UTF-8. Unknown
 outcomes stop the caller. An exact address with no act in a verified
 ledger returns `outcome-unknown` with reason `record-act-absent`.
+A source invocation can return `reused-source` when its terminal refusal
+names a single existing source without a redirect and the invocation has
+no act. Verify the source content by detached readback. With the original
+writer still serving, keep the original invocation ID on retry. An
+unchanged snapshot can precede the completion of an in-flight request.
 
 Use `--detached` with explicit `--config` on `record`, `status` and
 `project-show` for recovery readbacks. Detached `project-show` also requires

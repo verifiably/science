@@ -244,6 +244,7 @@ def serve(config: ScienceConfig, socket_path: Path, declarations=None, handlers=
         writer = {
             "version": 1,
             "actor": session.actor,
+            "configuration_sha256": config.attended_configuration_sha256,
             "world_id": session.world_id,
             "write_corpus_id": session.corpus_id,
             "write_root": str(session.corpus_root),
