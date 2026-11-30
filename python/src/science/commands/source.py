@@ -8,8 +8,8 @@ from science.refusal import Refusal, Refused
 from science.report import Report, record_block
 
 
-def handle(ctx, writer, *, title, doi=None, pmid=None, isbn=None, accession=None) -> Report:
-    given = identifiers(doi=doi, pmid=pmid, isbn=isbn, accession=accession)
+def handle(ctx, writer, *, title, doi=None, pmid=None, isbn=None, accession=None, provider=None) -> Report:
+    given = identifiers(doi=doi, pmid=pmid, isbn=isbn, accession=accession, provider=provider)
     require_identifiers(given)
     if not title.strip():
         raise Refused(Refusal("invalid-input", "the title must not be empty", {"field": "title"}))

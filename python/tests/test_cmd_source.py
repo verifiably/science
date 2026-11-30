@@ -95,3 +95,32 @@ def test_disjoint_identifiers_mint_a_second_record_KNOWN_LIMIT(certified_work):
         assert refused(d, given).data["existing"][0]["address"] == old.id
         text = d.invoke("source", {"title": "Paper", "doi": "10.1234/abc"}).text
         assert text.startswith("[source] source:") and old.id not in text
+
+
+def test_a_provider_identifier_alone_mints_a_source(certified_work):
+    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+        text = d.invoke("source", {"title": "HEK flares", "provider": " hek:FL "}).text
+        assert re.search(r"source:[a-f0-9]+", text)[0] == source_address({"provider": "hek:FL"})
+        assert "hek:FL" in d.invoke("record", {"provider": "hek:FL"}).text
+
+
+@pytest.mark.parametrize("value", ["hek:ivo://helio-informatics.org/FL", "HEK:FL", "url:x", "arxiv:2401.12345"])
+def test_a_malformed_provider_identifier_refuses(certified_work, value):
+    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+        data = refused(d, {"provider": value}).data
+        assert (data["kind"], data["scheme"], data["reason"]) == ("IdentifierMalformed", "provider", "malformed")
+
+
+def test_a_malformed_provider_beside_a_valid_doi_refuses(certified_work):
+    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+        assert refused(d, {"doi": "10.1234/abc", "provider": "hek:fl"}).data["scheme"] == "provider"
+
+
+def test_a_held_provider_only_source_blocks_a_mint_that_adds_a_doi(certified_work):
+    cfg = build_two_corpus_world(certified_work)
+    held = add_source(cfg, "corpus", "Preprint", provider="arxiv:2401.12345v2")
+    with research_rig(cfg, NAMES) as (d, _):
+        lookup = d.invoke("record", {"provider": "arxiv:2401.12345v2", "doi": ["10.1234/abc"]}).text
+        assert lookup.count("source:\n") == 1 and f"address: {held.id}" in lookup
+        first = refused(d, {"doi": "10.1234/abc", "provider": "arxiv:2401.12345v2"})
+        assert "source-correct" in first.message and first.data["existing"][0]["address"] == held.id

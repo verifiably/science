@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from beliefs import stored
-from beliefs.reservation import assignment_changes_of, assignment_head
+from beliefs.reservation import assignment_changes_of, assignment_head, observed_at_bounds
 from helpers.reservation import COMMANDS, write_payload
 from helpers.research import research_rig
 from helpers.world import build_fixture_world, build_fixture_world_with_contract, write_config_for
@@ -73,7 +73,8 @@ def test_the_guides_walk_runs_as_printed(certified_work, short_tmp, tmp_path):
     events = [n for n in view.iter_stored() if n.kind == "exposure-event"]
     head = assignment_head(view, "epochs")
     assert len(events) == 3 and head.predecessor is not None
-    assert all(stored.exposure_event_value(view.get(ref)).observed_at < head.assigned_at for ref in head.events)
+    assert all(definitely_before(stored.exposure_event_value(view.get(ref)).observed_at, head.assigned_at)
+               for ref in head.events)
     (change,) = assignment_changes_of(view, head.id)
     assert change.suspended and head.flagged == ()
     (unconsidered,) = {n.id for n in events} - set(head.events)
@@ -81,3 +82,25 @@ def test_the_guides_walk_runs_as_printed(certified_work, short_tmp, tmp_path):
     assert walked.stdout.rstrip().splitlines()[-10:-7] == [f"{unconsidered}:", "  whose: program", "  falls: open"]
     assert sorted(path.name for path in (cwd / "reservation").iterdir()) == ["epochs.json", "epochs.md"]
     assert stored.exposure_event_value(view.get(unconsidered)).channel == "read"
+
+
+def definitely_before(observed_at: str, instant: str) -> bool:
+    """The look's latest possible second is strictly earlier: the claim a listing order cannot make."""
+    return observed_at_bounds(observed_at)[1] < instant
+
+
+def possibly_before(observed_at: str, instant: str) -> bool:
+    return observed_at_bounds(observed_at)[0] < instant
+
+
+@pytest.mark.parametrize("observed_at,definitely,possibly", [
+    ("2026-11-06", False, True),
+    ("2026-11-06T11:59:59Z", True, True),
+    ("2026-11-06T12:00:00Z", False, False),
+    ("2026-11-05", True, True),
+    ("2026-11-07", False, False),
+])
+def test_a_day_look_against_a_same_day_noon_cutoff(observed_at, definitely, possibly):
+    noon = "2026-11-06T12:00:00Z"
+    assert (definitely_before(observed_at, noon), possibly_before(observed_at, noon)) == (definitely, possibly)
+    assert sorted(["2026-11-06", noon])[0] == "2026-11-06"  # the listing order, which proves neither

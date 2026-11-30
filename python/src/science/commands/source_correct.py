@@ -7,7 +7,8 @@ from science.refusal import Refusal, Refused
 from science.report import Report, record_block
 
 
-def handle(ctx, writer, *, address, grounds, doi=None, pmid=None, isbn=None, accession=None) -> Report:
+def handle(ctx, writer, *, address, grounds, doi=None, pmid=None, isbn=None, accession=None,
+           provider=None) -> Report:
     view = ctx.write_view()
     if not view.holds(address):
         holder = world_record(ctx, address)
@@ -16,7 +17,7 @@ def handle(ctx, writer, *, address, grounds, doi=None, pmid=None, isbn=None, acc
     node = view.get(address)
     if node.kind != "source":
         raise Refused(Refusal("invalid-input", "the record is not a source", {"address": address}))
-    given = identifiers(doi=doi, pmid=pmid, isbn=isbn, accession=accession)
+    given = identifiers(doi=doi, pmid=pmid, isbn=isbn, accession=accession, provider=provider)
     require_identifiers(given)
     held = node.facets[SOURCE_FACET]["identifiers"]
     result = {**held, **given}

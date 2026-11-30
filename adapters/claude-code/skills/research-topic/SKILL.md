@@ -73,7 +73,7 @@ for that paper and say so. An accessible abstract is not permission to read it.
      A missing peer adds no candidate, and the sole independently identified
      live source remains eligible.
    - If an exact pair is `unassessed`, disclose the possible duplicate and
-     use the confirmed-identifier rank (DOI, PMID, ISBN, accession) after
+     use the confirmed-identifier rank (DOI, PMID, ISBN, accession, provider) after
      independent identity checks succeed. For `contested` or `negative`,
      disclose the disagreement and keep the records separate.
    - Different verified versions remain separate. If a positive link joins
@@ -89,9 +89,13 @@ for that paper and say so. An accessible abstract is not permission to read it.
    item. Continue on the other sources and record this item in coverage
    limitations.
 
-   Only DOI, PMID, ISBN and accession are accepted. Use an arXiv paper's
-   `10.48550/arxiv.<id>` DOI, not an arXiv, PMCID or URL scheme. A candidate with no
-   accepted identifier is named in coverage and excluded from the query.
+   The accepted schemes are DOI, PMID, ISBN, accession and provider; URL is not a
+   scheme. A PMCID is an accession (`PMC1193645`, or `PMC1193645.2` when that version
+   is cited). An explicitly versioned arXiv preprint is the provider identifier
+   `arxiv:<id>v<version>`; never strip the version. An unversioned arXiv ID uses the
+   paper's `10.48550/arxiv.<id>` DOI. Look up every confirmed identifier together. A
+   candidate with no accepted identifier is named in coverage and excluded from the
+   query.
 5. **Read to the required depth.** Follow the exposure policy and the evaluation
    rules. Topics usually read abstracts; repeating numbers, cohort definitions,
    method parameters or validation claims requires full text.

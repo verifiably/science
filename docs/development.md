@@ -43,7 +43,7 @@ reproduce this build.
 
 | Sibling | Git revision |
 | --- | --- |
-| beliefs | `61e9cde26021ee45478c5388fcadf7770bb8145f` |
+| beliefs | `a144dd7ddd8d87a94641894d51e30b93e359a471` |
 | atoms | `a4d414b924c0f939056c4f63b3c902e7e5c4809d` |
 | nodes | `d8c73b2321e30bc563782fbab517630bae1d631a` |
 
@@ -64,6 +64,30 @@ plan or retired scalar-flag compatibility route. Synthetic fixtures must declare
 every sort, dimension and facet they exercise and explicitly hold their normative
 prerequisites. Coordination v3 can select measurement prerequisites by their
 addresses, although its kind-selector vocabulary predates them.
+
+## Provider identifiers and UTC-day events
+
+`--provider` on `source`, `source-correct` and `record`, and an exposure event whose
+`observed_at` is a bare UTC day, need a beliefs reader containing the provider
+scheme (beliefs `aeacab8`) and the UTC-day reader (beliefs `e80fea3`). The science
+base stays at v6 and compiled pins do not move, so a pin cannot tell an old reader
+from a new one: the beliefs reader and these science clients are released together,
+and every consumer of the new forms runs the upgraded pair. An older pair keeps
+reading old corpora; keep it, with its corpus, to reproduce old reads.
+
+Before a host first handles real records in either form, qualify it once with its
+installed pair: from that host's science checkout run
+`just test-one tests/test_provider_day_qualification.py`. It writes and reads back one
+disposable fixture (a provider-only source, a DOI-basis source with a secondary provider
+key, a correction history, and a second- and a day-precision event) and compares
+identifiers, lookups, addresses and time spellings with its expectations. Record the
+host, the science and beliefs revisions and the verdict. A failure keeps that host on
+the old pair. The upgraded reader also refuses, on every read, a stored source whose
+identifier map holds an unknown scheme or a non-canonical value, which the older reader
+ignored. Before real use, run a read-only `corpus_check` of each real world with the
+upgraded pair and resolve any `facet-payload-malformed` finding on a `source` facet.
+Real writes still need their own authorization and a backup with recovery shown on a
+disposable copy.
 
 ## Tests and mandatory checks
 

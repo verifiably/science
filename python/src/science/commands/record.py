@@ -176,16 +176,16 @@ def _source_blocks(ctx, hits):
     return tuple(blocks)
 
 
-def _read(ctx, *, address, doi, pmid, isbn, accession) -> Report:
+def _read(ctx, *, address, doi, pmid, isbn, accession, provider) -> Report:
     dois = () if doi is None else doi
-    by_identifier = bool(dois) or any(value is not None for value in (pmid, isbn, accession))
+    by_identifier = bool(dois) or any(value is not None for value in (pmid, isbn, accession, provider))
     if address is None and not by_identifier:
         raise Refused(Refusal("invalid-input", "give an address or one or more identifiers",
                               {"kind": "BasisMissing"}))
     if address is not None and by_identifier:
         raise Refused(Refusal("invalid-input", "give an address or one or more identifiers, exclusively"))
     if address is None:
-        wanted = {*identifiers(pmid=pmid, isbn=isbn, accession=accession).items(),
+        wanted = {*identifiers(pmid=pmid, isbn=isbn, accession=accession, provider=provider).items(),
                   *(("doi", identifiers(doi=value)["doi"]) for value in dois)}
         found = sources_carrying(ctx, wanted)
         if not found:
@@ -220,9 +220,9 @@ def _read(ctx, *, address, doi, pmid, isbn, accession) -> Report:
     raise Refused(Refusal("invalid-input", f"{address} names no record in the configured corpora"))
 
 
-def handle(ctx, *, address=None, doi=None, pmid=None, isbn=None, accession=None) -> Report:
+def handle(ctx, *, address=None, doi=None, pmid=None, isbn=None, accession=None, provider=None) -> Report:
     try:
-        return _read(ctx, address=address, doi=doi, pmid=pmid, isbn=isbn, accession=accession)
+        return _read(ctx, address=address, doi=doi, pmid=pmid, isbn=isbn, accession=accession, provider=provider)
     except (ScienceError, NodesError, OSError) as caught:
         if address is None or address.startswith(
                 ("source:", "coreference-attestation:", "exposure-event:", "reservation-assignment:")):
