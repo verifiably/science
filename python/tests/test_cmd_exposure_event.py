@@ -161,7 +161,10 @@ DOCUMENTS = {
     "wrong-kind-evidence": _facet(evidence=["assessment:" + "0" * 64]),
     "surrogate-account": _facet(account="\ud800"),
     "read-without-subjects": _facet(channel="read"),
-    "bad-timestamp": _facet(observed_at="2026-11-06"),
+    "bad-timestamp": _facet(observed_at="2026-11-06T12:00Z"),
+    "partial-date": _facet(observed_at="2026-11"),
+    "false-leap-day": _facet(observed_at="2023-02-29"),
+    "offset-time": _facet(observed_at="2026-11-06T12:00:00+01:00"),
     "numeric-account": _facet(account=3),
 }
 
@@ -374,3 +377,30 @@ def test_a_damaged_cited_record_refuses_structurally_and_replays(shared, tmp_pat
         first = _refusal(d, payload, "DAMAGED")
         assert first.code == "kernel-refused"
         assert _refusal(d, payload, "DAMAGED") == first
+
+
+def test_a_utc_day_and_its_midnight_are_two_events_each_kept_as_written(certified_work, tmp_path):
+    cfg = build_fixture_world(certified_work)
+    with research_rig(cfg, COMMANDS) as (d, ctx):
+        minted = {}
+        for name, observed_at in (("day", "2026-11-06"), ("midnight", "2026-11-06T00:00:00Z"),
+                                  ("leap", "2024-02-29")):
+            payload = write_payload(tmp_path, event_facet(units=[], observed_at=observed_at), name=f"{name}.json")
+            minted[name] = _minted(d.invoke(COMMAND, {"payload": payload}, invocation_id=name.upper()).text)
+            assert stored.exposure_event_value(ctx.write_view().get(minted[name])).observed_at == observed_at
+        assert len(set(minted.values())) == 3
+        log = d.invoke("exposure-log", {}).text
+        assert "observed at: 2026-11-06\n" in log and "observed at: 2026-11-06T00:00:00Z\n" in log
+        assert log.index(minted["leap"]) < log.index(minted["day"]) < log.index(minted["midnight"])
+        assert "observed_at: '2026-11-06'\n" in d.invoke("record", {"address": minted["day"]}).text
+
+
+def test_help_states_the_utc_day_convention(capsys):
+    from science.cli import main
+
+    with pytest.raises(SystemExit):
+        main([COMMAND, "--help"])
+    assert "UTC day" in " ".join(capsys.readouterr().out.split())
+    commands = Path(__file__).resolve().parents[2] / "commands"
+    for name in (COMMAND, "exposure-log", "reservation-statement"):
+        assert "UTC day" in (commands / name / "prompt.md").read_text(), name

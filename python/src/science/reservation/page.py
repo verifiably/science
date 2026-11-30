@@ -5,7 +5,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
 
-from beliefs.reservation import ROLES
+from beliefs.reservation import ROLES, observed_at_bounds
 
 __all__ = ["render_page"]
 
@@ -67,12 +67,24 @@ def _history(history: Sequence[Mapping]) -> list[str]:
           _code(entry["address"])) for entry in history])
 
 
+_DAY_LEGEND = ("A date with no time is a look at some moment of that UTC day. It lists ahead of that day's timed "
+               "looks, which does not show that it came first.")
+
+
+def _is_day(observed_at: str) -> bool:
+    first, _last = observed_at_bounds(observed_at)
+    return first != observed_at
+
+
 def _events(events: Sequence[Mapping]) -> list[str]:
-    return _section(
+    lines = _section(
         "Considered exposure", ("Observed at", "Channel", "Class", "Effect", "Units", "Observer", "Account", "Address"),
         [(facet["observed_at"], facet["channel"], _text(facet["class"]), facet["effect"], _units(facet["units"]),
           _text(facet["observer"]), _text(facet["account"]), _code(event["address"]))
          for event in events for facet in (event["facet"],)])
+    if any(_is_day(event["facet"]["observed_at"]) for event in events):
+        return [*lines[:3], _DAY_LEGEND, "", *lines[3:]]
+    return lines
 
 
 def render_page(content: Mapping) -> str:

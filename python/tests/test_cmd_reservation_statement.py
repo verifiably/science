@@ -6,6 +6,7 @@ import json
 import os
 import re
 from hashlib import sha256
+from pathlib import Path
 
 import pytest
 import yaml
@@ -580,3 +581,52 @@ def test_a_stale_pair_refuses_before_the_gate(shared, out):
     _assignment(shared, groups=GROUPS)
     _event(shared, units=_units("reserved"))
     assert _refused(_check, shared, out, block_on=["reserved"]).code == "statement-stale"
+
+
+# --- precision: frozen exact-second bytes and UTC-day rows -----------------------------------
+
+FROZEN = Path(__file__).parent / "fixtures" / "reservation-statement" / "exact-second"
+
+
+def _frozen_exact_second_head(shared) -> str:
+    """The exact-second baseline, built from fixture records alone. Its JSON and page were rendered by
+    science d927070 over beliefs 1556318, before the UTC-day reader, and are checked in under FROZEN."""
+    sources = sorted(_hold(shared, stored.source_node(title=title, identifiers=identifiers))
+                     for title, identifiers in (("Frozen A", {"doi": "10.1234/frozen-a"}), ("Frozen B", {"pmid": "4242"})))
+    noon = _event(shared)
+    midnight = _event(shared, observed_at="2026-11-06T00:00:00Z", account="A historical midnight look.")
+    read = _event(shared, channel="read", subjects=sources, observed_at="2026-11-05T09:30:00Z",
+                  account="Read both products.", **{"class": "provider-read"})
+    root = _assignment(shared, events=[noon])
+    return _assignment(shared, events=sorted([noon, midnight, read]), predecessor=root, account="Frozen successor.")
+
+
+def test_an_exact_second_statement_keeps_its_frozen_bytes(shared, out):
+    _frozen_exact_second_head(shared)
+    _write(shared, out)
+    for name in (f"{CHAIN}.json", f"{CHAIN}.md"):
+        assert (out / name).read_bytes() == (FROZEN / name).read_bytes(), name
+    assert "UTC day" not in (out / f"{CHAIN}.md").read_text()
+    _check(shared, out)
+
+
+def test_a_mixed_head_keeps_each_spelling_and_explains_its_day_rows(shared, out):
+    sources = sorted(_hold(shared, stored.source_node(title=title, identifiers=identifiers))
+                     for title, identifiers in (("Flares", {"provider": "hek:FL"}),
+                                                ("Regions", {"provider": "hek:AR"})))
+    day = _event(shared, channel="read", subjects=sources, observed_at="2026-11-06", account="Looked that UTC day.",
+                 **{"class": "provider-read"})
+    midnight = _event(shared, observed_at="2026-11-06T00:00:00Z", account="A historical midnight look.")
+    noon = _event(shared)
+    _assignment(shared, events=sorted([day, midnight, noon]))
+    _write(shared, out)
+    content = json.loads((out / f"{CHAIN}.json").read_text())
+    assert [(event["address"], event["facet"]["observed_at"]) for event in content["events"]] == [
+        (day, "2026-11-06"), (midnight, "2026-11-06T00:00:00Z"), (noon, "2026-11-06T12:00:00Z")]
+    assert content["events"][0]["facet"]["subjects"] == sources
+    page = (out / f"{CHAIN}.md").read_text()
+    rows = page.split("## Considered exposure\n\n", 1)[1].splitlines()
+    assert rows[0].startswith("A date with no time is a look at some moment of that UTC day")
+    assert [row.split(" | ")[0] for row in rows if row.startswith("| 2026")] == [
+        "| 2026-11-06", "| 2026-11-06T00:00:00Z", "| 2026-11-06T12:00:00Z"]
+    _check(shared, out)

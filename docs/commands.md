@@ -219,7 +219,12 @@ Exact current inputs, defaults and prompts are the public files under
   the event recorded and the earlier head current. See the
   [payloads and checks](#exposure-and-reservation-payloads).
 - `exposure-log` lists the exposure events of every configured live corpus by
-  observation time, then address. `--subject` (a `dataset:` or `source:` address) and
+  observation time, then address. `observed at` prints the stored value: a whole
+  UTC second, or a bare `YYYY-MM-DD` for a look known only to its UTC day. The order
+  compares those spellings, so a day lists ahead of that day's seconds; it does not
+  show that the look came first. A day look definitely preceded an instant only when
+  its last second (`T23:59:59Z`) is earlier, and possibly preceded it when its first
+  second (`T00:00:00Z`) is. `--subject` (a `dataset:` or `source:` address) and
   `--proposition` match the address the event stores, and intersect. A malformed
   filter refuses `invalid-input` with `data.field` before any record is read; a
   well-formed one that matches nothing lists no events.
@@ -443,7 +448,11 @@ inputs, and no groups.
 The file is UTF-8 with two-space indentation, keys in code-point order at every depth,
 lists in the kernel's order, absent optional values omitted and one trailing newline.
 The page is rendered from the same content and adds nothing to it. Neither is edited by
-hand.
+hand. An event's `observed_at` keeps its recorded spelling in both. When the head
+considers an event known only to its UTC day, the page's considered-exposure table opens
+with a legend: a bare date is a look sometime that UTC day, listed ahead of that day's
+timed looks without having preceded them. A statement with only whole-second events
+renders exactly the bytes it rendered before day-precision events existed.
 
 `--check <directory>` compares both files byte for byte. MCP supplies an absolute path;
 the CLI resolves a relative one in its caller's directory. The CLI takes `--write
