@@ -29,6 +29,35 @@ def test_status_renders_registry_epoch_and_counts(certified_work):
     assert "live=True" in text
 
 
+def test_terminal_status_keeps_a_finding_with_the_corpus_it_qualifies():
+    from science.render import render_terminal, render_full, report_digest
+    from science.report import Finding
+
+    def status(corpus):
+        findings = [types.SimpleNamespace(severity="warning", code="coverage",
+                                          ref="independent-ref", message="missing root", detail=None)]
+        return types.SimpleNamespace(known=True, live=True, present=corpus == "b",
+                                     findings=findings if corpus == "a" else [])
+
+    world = types.SimpleNamespace(
+        registry=lambda: types.SimpleNamespace(admissions=[
+            types.SimpleNamespace(corpus_id="b"), types.SimpleNamespace(corpus_id="a")]),
+        status=status,
+    )
+    from unittest.mock import patch
+    from beliefs.errors import EpochUnknown
+    with patch("science.commands.status.current_epoch", side_effect=EpochUnknown("test")):
+        report = handle(types.SimpleNamespace(world=world, read_views=lambda: []))
+    canonical = (Heading("World status"),
+                 KeyVals("corpora", (("a", "known=True live=True present=False"),
+                                     ("b", "known=True live=True present=True"))),
+                 Finding("warning coverage independent-ref: missing root"), report[-1])
+    assert render_full(report) == render_full(canonical)
+    assert report_digest(report) == report_digest(canonical)
+    text = render_terminal(report)
+    assert text.index("a:") < text.index("missing root") < text.index("b:")
+
+
 def test_status_renders_corpus_findings(certified_work, tmp_path):
     """`CorpusStatus.findings` reaches the report. The registry reduction emits
     exactly one finding today, `duplicate-carrier`, when two configured roots

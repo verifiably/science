@@ -332,7 +332,8 @@ def main(argv: list[str] | None = None) -> int:
             cursor=namespace.cursor,
             project=project,
         )
-        sys.stdout.write(output.text)
+        text = output.terminal_text if handle is None and sys.stdout.isatty() else None
+        sys.stdout.write(output.text if text is None else text)
         meta: dict[str, object] = {"invocation_id": output.invocation_id}
         if prepared_environment is not None:
             meta["workflow_environment"] = prepared_environment

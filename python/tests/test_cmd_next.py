@@ -38,6 +38,24 @@ def test_next_renders_rows_in_class_order(certified_work):
     assert kv.pairs[0][1].startswith("not-ready:")
 
 
+def test_terminal_next_names_rows_omitted_by_the_limit(monkeypatch):
+    from types import SimpleNamespace
+    from science.commands import next
+    from science.render import render_full, render_terminal
+
+    nodes = [SimpleNamespace(id=f"proposition:{name}", title=name, kind="proposition")
+             for name in ("a", "b")]
+    ctx = SimpleNamespace(mounts=lambda: [SimpleNamespace(
+        view=SimpleNamespace(iter_stored=lambda: nodes))])
+    monkeypatch.setattr(next, "selected_project", lambda ctx: None)
+    monkeypatch.setattr(next, "_classify", lambda ctx, node: ("not-ready", None, ()))
+    monkeypatch.setattr(next.stored, "display_statement", lambda node: node.title)
+    report = handle(ctx, limit=1)
+    assert "1 more proposition" in render_terminal(report)
+    assert "more proposition" not in render_full(report)
+    assert "proposition:b" not in render_terminal(report)
+
+
 def test_next_keeps_other_rows_when_one_proposition_has_multiple_keys(certified_work):
     from decimal import Decimal
     from helpers.analysis import assess_target

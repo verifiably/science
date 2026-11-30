@@ -31,7 +31,7 @@ def handle(ctx) -> Report:
                 f"known={status.known} live={status.live} present={status.present}",
             )
         )
-        findings.extend(Finding(_finding_text(finding)) for finding in status.findings)
+        findings.extend(Finding(_finding_text(finding), corpus_id=corpus_id) for finding in status.findings)
     blocks.append(
         KeyVals("corpora", tuple(rows) or (("none", "no corpora admitted"),))
     )

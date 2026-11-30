@@ -162,5 +162,5 @@ def handle(ctx, *, limit=None) -> Report:
     blocks.append(KeyVals("propositions",
                           tuple((pid, f"{CLASSES[c]} ({reason}): {statement}" + (f"; keys: {', '.join(keys)}; inspect science belief --proposition {pid} --key <key>" if keys else "") if reason
                                  else f"{CLASSES[c]}: {statement}") for c, pid, statement, reason, keys in shown)
-                          or (("none", "no propositions"),)))
+                          or (("none", "no propositions"),), omitted=len(rows) - len(shown)))
     return tuple(blocks)

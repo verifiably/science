@@ -61,6 +61,39 @@ def render_full(report: Report) -> str:
     return "".join(serialize_block(block) for block in report)
 
 
+def render_terminal(report: Report) -> str:
+    """Reflow a complete operator report using presentation-only annotations."""
+    corpora = {}
+    for block in report:
+        if isinstance(block, Finding) and block.corpus_id is not None:
+            corpora.setdefault(block.corpus_id, []).append(block)
+
+    lines = []
+    placed = set()
+    for block in report:
+        if isinstance(block, KeyVals) and block.title == "corpora":
+            lines.append("corpora:\n")
+            for corpus, value in block.pairs:
+                lines.append(f"  {corpus}: {value}\n")
+                for finding in corpora.get(corpus, ()):
+                    lines.append("    " + serialize_block(finding))
+                placed.add(corpus)
+        elif isinstance(block, Finding) and block.corpus_id in placed:
+            continue
+        elif isinstance(block, KeyVals) and block.title.startswith("records in "):
+            label_width = max((len(key) for key, _ in block.pairs), default=0)
+            value_width = max((len(value) for _, value in block.pairs), default=0)
+            lines.append(f"\n{block.title}:\n")
+            lines.extend(f"  {key:<{label_width}}  {value:>{value_width}}\n"
+                         for key, value in block.pairs)
+        else:
+            lines.append(serialize_block(block))
+            if isinstance(block, KeyVals) and block.omitted:
+                noun = "proposition" if block.omitted == 1 else "propositions"
+                lines.append(f"  … {block.omitted} more {noun}\n")
+    return "".join(lines)
+
+
 def _marker(
     budget: int,
     position: tuple[int, int],
