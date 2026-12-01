@@ -257,8 +257,9 @@ Supervised run handles cannot accept sets or write trees.
 
 The attended service takes the set lock without waiting. Partial acceptance
 freezes which members enter the tree. An import fixes its tree resource name (default `data`) before publishing its
-work area; a retry with another name is refused. The name is part of the
-dataset identity. The service binds the canonical log to
+work area; a retry with another name is refused. The name is declaration and
+staging metadata, excluded from the content-based dataset address. The service
+binds the canonical log to
 the write corpus, store, session and invocation, then records the committed
 report before releasing member objects. A retry can identify that report even
 if the process stopped before recording its local receipt.

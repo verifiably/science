@@ -75,23 +75,34 @@ def test_import_preserves_original_journal_and_absent_attempt_fields(certified_w
         dispatcher.invoke("acquire-import", args)
         with pytest.raises(Refused, match="already sealed"):
             dispatcher.invoke("acquire-import", args)
-        with pytest.raises(Refused, match="bound|collision"):
+        with pytest.raises(Refused, match="bound|collision|already declared"):
             dispatcher.invoke("acquire-import", args | {"title":"conflict"})
         from beliefs.identity import v1
         operation = cfg.operations_root / "acquisitions" / header.set
         receipt = v1.decode((operation / "receipt.json").read_bytes())
         declaration = stored.dataset_declaration(ctx.write_view().get(receipt["dataset"]))
         assert declaration.resources[0].name == (tree_name or "data")
+        from dataclasses import replace
+        second_header = replace(header, set="7" * 32)
+        second_file = inputs / "second.jsonl"
+        second_file.write_bytes(render_acquisition_log(AcquisitionLog(second_header, (line,))))
+        second_args = args | {"log": str(second_file), "tree_name": "different"}
+        with pytest.raises(Refused, match="already declared.*resource name"):
+            dispatcher.invoke("acquire-import", second_args, invocation_id="different-name")
+        assert not dispatcher._session.invocation_acts("different-name")
+        assert not (cfg.operations_root / "acquisitions" / second_header.set).exists()
+        dispatcher.invoke("acquire-import", second_args | {"tree_name": tree_name or "data"})
         (operation / "receipt.json").unlink()
-        with pytest.raises(Refused, match="bound|collision"):
+        with pytest.raises(Refused, match="bound|collision|already declared"):
             dispatcher.invoke("acquire-import", args | {"tree_name": "different"})
         (members / "a").unlink()
         with pytest.raises(Refused, match="already sealed"):
             dispatcher.invoke("acquire-import", args)
         assert v1.decode((operation / "receipt.json").read_bytes()) == receipt
         reports = [stored.act_report_facet(n) for n in ctx.write_view().iter_stored() if n.kind == "act-report"]
-        assert len(reports) == 1
-        summary = next(e["outcome"] for e in reports[0]["entries"] if e["kind"] == "acquisition-set")
+        assert len(reports) == 2
+        summary = next(e["outcome"] for report in reports for e in report["entries"]
+                       if e["kind"] == "acquisition-set" and e["outcome"]["log"] == sha(raw))
         assert summary["log"] == sha(raw) and summary["fetched_by"] == "recorded/v1"
     assert (journals / "original.jsonl").read_bytes() == original
 
@@ -237,7 +248,7 @@ def test_import_evidence_admission(certified_work, allowance):
             assert not (cfg.operations_root / "acquisitions" / header.set).exists()
 
 
-@pytest.mark.parametrize("name", ["", "/absolute", "../outside", "a/../b", "a//b", "a/", ".#~scratch", "a\\b"])
+@pytest.mark.parametrize("name", ["", "/absolute", "../outside", "a/../b", "a//b", "a/", ".#~scratch", "a\\b", "cafe\u0301"])
 def test_import_refuses_unsafe_tree_name_before_reading_files(certified_work, name):
     cfg = build_belief_world(certified_work)
     with open_rig(cfg, ("acquire-import",)) as (dispatcher, _):

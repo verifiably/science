@@ -6,13 +6,17 @@ import errno
 import hashlib
 import os
 import tempfile
+import unicodedata
 from pathlib import Path
 
+from beliefs import stored
+from beliefs.dataset import ResourceDeclaration
 from beliefs.durable import write_create_only
 from beliefs.holdings.acquisition_log import log_tree, parse_acquisition_log, render_acquisition_log
 from beliefs.holdings.records import require_store_relative_path
 from beliefs.holdings.seal import LOG_NAME, SealRequest
 from beliefs.identity import v1
+from science.acquisition.binding import seal_identity
 from science.acquisition.journal import locked_directory, prepare_root, set_directory, sync_dir
 from science.acquisition.seal import accept
 from science.acquisition.staging import copy_regular, read_regular, stage_tree
@@ -49,6 +53,8 @@ def import_log(ctx, writer, file, members, originals, title, locator, partial, *
     require_store_relative_path(tree_name)
     if "\\" in tree_name:
         _invalid("store relative path may not contain backslashes")
+    if not unicodedata.is_normalized("NFC", tree_name):
+        _invalid("store relative path must be NFC")
     cfg = ctx.config
     policy = cfg.acquire
     raw = read_regular(file, max_bytes=cfg.max_import_evidence_bytes)
@@ -62,6 +68,10 @@ def import_log(ctx, writer, file, members, originals, title, locator, partial, *
     tree = log_tree(log)
     if any(m.size > policy.max_response_bytes for m in tree.members) or sum(m.size for m in tree.members) > policy.max_total_bytes:
         _invalid("imported member sizes exceed the acquisition bounds")
+    identity = seal_identity(log, title, locator, tree_name=tree_name)
+    existing = ctx.dataset_at(identity["dataset"])
+    if existing and stored.dataset_declaration(existing[1]).resources != (ResourceDeclaration(tree_name, identity["tree"]),):
+        _invalid("this tree is already declared with a different resource name; use its declared name")
     metadata = dict(log="sha256:" + hashlib.sha256(raw).hexdigest(), title=title, locator=locator,
                     fetched=len(tree.members), failed=sum(r.result == "failed" for r in log.lines),
                     abandoned=sum(r.result == "abandoned" for r in log.lines), bytes=sum(m.size for m in tree.members))
