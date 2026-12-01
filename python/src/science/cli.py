@@ -120,6 +120,14 @@ def build_parser(decls) -> argparse.ArgumentParser:
             _add_command(verbs, decl, common, decl.name.removeprefix("acquire-"))
         else:
             _add_command(subparsers, decl, common)
+    export = subparsers.add_parser(
+        "export-run", help="Export all held targets of a production run to a new local directory",
+    )
+    selector = export.add_mutually_exclusive_group(required=True)
+    selector.add_argument("--run", help="Production run reference.")
+    selector.add_argument("--dataset", help="Derived dataset reference with one producing run.")
+    export.add_argument("--to", type=Path, required=True, help="New external directory with an existing parent.")
+    export.add_argument("--config", type=Path)
     subparsers.add_parser("build", help="Build the world from its corpora")
     epoch = subparsers.add_parser("epoch", help="Publish an epoch over the session's corpora, or report the current one")
     epoch.add_argument("--config", type=Path)
@@ -232,6 +240,19 @@ def main(argv: list[str] | None = None) -> int:
             build_parser(declarations).parse_args([*namespace.words, "--help"])
             return EXIT_OK
         handle = Handle.from_env(os.environ, config=getattr(namespace, "config", None))
+        if namespace.command == "export-run":
+            invocation_id = mint_token()
+            if handle is not None:
+                raise Refused(Refusal("handle-mode", "export-run is unavailable in handle mode"))
+            from science.commands.export_run import export
+
+            cfg = load_config(resolve_config_path(namespace.config))
+            with stop_signals_exit():
+                report = export(ReadContext.open_detached(cfg), run=namespace.run,
+                                dataset=namespace.dataset, destination=namespace.to)
+            sys.stdout.write("".join(serialize_block(block) for block in report))
+            _json_line({"invocation_id": invocation_id})
+            return EXIT_OK
         if namespace.command in {"acquire-start", "acquire-resume", "acquire-status"}:
             if handle is not None:
                 raise Refused(Refusal("handle-mode", "Local acquisition work is unavailable in handle mode"))

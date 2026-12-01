@@ -1,11 +1,15 @@
+import json
+import shutil
 from hashlib import sha256
+from pathlib import Path
 
 import pytest
 
 from beliefs import stored
 from beliefs.audit import check_lineage_basis
 from beliefs.runrecord import decode_run_closure
-from helpers.world import build_belief_world, open_rig
+from helpers.world import build_belief_world, open_rig, write_config_for
+from science.cli import main
 from science.refusal import Refused
 
 
@@ -26,6 +30,154 @@ def rig(certified_work, monkeypatch):
 
 def _minted_ref(text: str, prefix: str) -> str:
     return next(t for t in text.split() if t.startswith(prefix))
+
+
+def test_export_run_delivers_complete_held_result_after_scratch_reclamation(
+    rig, certified_work, tmp_path, capsys, monkeypatch,
+):
+    d, ctx = rig
+    source = tmp_path / "source.txt"
+    source.write_text("held input\n")
+    raw_id = _minted_ref(d.invoke("dataset", {"path": str(source), "title": "input"}).text, "dataset:")
+
+    png = (
+        "89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c02"
+        "0000000b4944415478da6364f80f00010501012718e3660000000049454e44ae426082"
+    )
+    report = b"held input\n"
+    code = certified_work / "export_workflow"
+    code.mkdir()
+    snakefile = (
+        'rule report:\n'
+        '    input: "inputs/source.txt"\n'
+        '    output: "report.md", "plots/figure.png"\n'
+        '    run:\n'
+        '        from pathlib import Path\n'
+        '        Path(output[0]).parent.mkdir(parents=True, exist_ok=True)\n'
+        '        Path(output[0]).write_bytes(Path(input[0]).read_bytes())\n'
+        '        Path(output[1]).parent.mkdir(parents=True, exist_ok=True)\n'
+        f'        Path(output[1]).write_bytes(bytes.fromhex({png!r}))\n'
+    )
+    (code / "Snakefile").write_text(snakefile)
+    args = {
+        "dataset": raw_id, "code": str(code), "entrypoint": "export_workflow/Snakefile",
+        "targets": ["report.md", "plots/figure.png"], "title": "derived report",
+    }
+    # A later run producing identical content under different names reuses the dataset.
+    first = _minted_ref(d.invoke("derive", args).text, "run:")
+    (code / "Snakefile").write_text(snakefile.replace("report.md", "later/report.md"))
+    second = _minted_ref(
+        d.invoke("derive", {**args, "targets": ["later/report.md", "plots/figure.png"]}).text, "run:",
+    )
+    assert first != second
+    view = ctx.write_view()
+    for ref in (first, second):
+        closure = decode_run_closure(view.get(ref))
+        shutil.rmtree(Path(closure.occurrence.receipt.execution.scratch_mapping))
+    (dataset,) = [node.id for node in view.iter_stored() if node.title == "derived report"]
+    config = write_config_for(ctx.config)
+    capsys.readouterr()
+
+    def export(flag, ref, destination):
+        status = main(["export-run", "--config", str(config), flag, ref, "--to", str(destination)])
+        return status, capsys.readouterr()
+
+    for flag, ref, expected_run, report_path in (
+        ("--run", second, second, "later/report.md"),
+        ("--dataset", dataset, first, "report.md"),
+    ):
+        destination = tmp_path / flag.removeprefix("--")
+        status, output = export(flag, ref, destination)
+        assert status == 0, output.err
+        assert expected_run in output.out
+        assert {p.relative_to(destination).as_posix() for p in destination.rglob("*") if p.is_file()} == {
+            report_path, "plots/figure.png",
+        }
+        assert (destination / report_path).read_bytes() == report
+        assert (destination / "plots/figure.png").read_bytes() == bytes.fromhex(png)
+
+    held = ctx.config.store_root / sha256(report).hexdigest() / "report.md"
+    assert held.read_bytes() == report
+    for defect in ("tampered", "missing", "symlink"):
+        held.unlink()
+        if defect == "tampered":
+            held.write_bytes(b"changed")
+        elif defect == "symlink":
+            held.symlink_to(ctx.held_resources(raw_id)["source.txt"])
+        destination = tmp_path / defect
+        status, output = export("--dataset", dataset, destination)
+        assert status == 3, output
+        assert "refusal" in json.loads(output.err)
+        assert not destination.exists()
+        assert not list(tmp_path.glob(".science-export-*"))
+        held.unlink(missing_ok=True)
+        held.write_bytes(report)
+
+    symlink = tmp_path / "symlink-parent"
+    symlink.symlink_to(tmp_path / "run", target_is_directory=True)
+    for destination in (tmp_path / "run", symlink / "escape", ctx.config.store_root / "invalid"):
+        status, output = export("--run", second, destination)
+        assert status == 3, output
+    assert not (tmp_path / "run" / "escape").exists()
+    assert not (ctx.config.store_root / "invalid").exists()
+
+    # Simulate a competing mkdir immediately before the actual atomic install.
+    from atoms.fs.syscalls import linux
+
+    install = linux.renameat2
+    occupied = tmp_path / "occupied"
+    inodes = []
+
+    def compete(src_fd, src, dst_fd, dst, flags):
+        if dst == b"occupied":
+            occupied.mkdir()
+            inodes.append(occupied.stat().st_ino)
+        return install(src_fd, src, dst_fd, dst, flags)
+
+    monkeypatch.setattr(linux, "renameat2", compete)
+    status, output = export("--run", second, occupied)
+    assert status == 3, output
+    assert occupied.stat().st_ino == inodes[0]
+    assert not list(occupied.iterdir())
+    assert not list(tmp_path.glob(".science-export-*"))
+
+    # An ancestor moved during copying must not redirect the installation.
+    from science.commands import export_run
+
+    parent = certified_work / "export-parent"
+    parent.mkdir()
+    moved = ctx.config.store_root / "moved-export-parent"
+    copy_output = export_run._copy_output
+
+    def copy_and_move(*args):
+        copy_output(*args)
+        if not moved.exists():
+            parent.rename(moved)
+            parent.mkdir()
+
+    monkeypatch.setattr(export_run, "_copy_output", copy_and_move)
+    status, output = export("--run", second, parent / "export")
+    assert status == 3, output
+    assert json.loads(output.err)["refusal"]["data"]["reason"] == "destination-parent-changed"
+    assert not list(parent.iterdir())
+    assert not list(moved.iterdir())
+
+    # A parent move at the rename boundary leaves a complete but relocated result.
+    monkeypatch.setattr(export_run, "_copy_output", copy_output)
+    relocated = certified_work / "relocated-export"
+
+    def move_on_install(src_fd, src, dst_fd, dst, flags):
+        install(src_fd, src, dst_fd, dst, flags)
+        if dst == b"unknown":
+            parent.rename(relocated)
+
+    monkeypatch.setattr(linux, "renameat2", move_on_install)
+    status, output = export("--run", second, parent / "unknown")
+    assert status == 3, output
+    assert json.loads(output.err)["refusal"]["code"] == "outcome-unknown"
+    assert (relocated / "unknown" / "later" / "report.md").read_bytes() == report
+    assert (relocated / "unknown" / "plots" / "figure.png").read_bytes() == bytes.fromhex(png)
+    assert not list(relocated.glob(".science-export-*"))
 
 
 def test_derive_produces_multi_resource_package_and_mints_run_and_dataset(rig, certified_work, tmp_path):

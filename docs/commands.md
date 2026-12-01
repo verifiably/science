@@ -295,6 +295,21 @@ Exact current inputs, defaults and prompts are the public files under
   within its output budget; missing or reclaimed scratch copies, paths outside
   operations scratch, and digest mismatches refuse `read-unavailable`, while unknown
   outputs and non-UTF-8 content refuse `invalid-input`.
+- `export-run --run <ref> --to <directory>` exports all declared targets of a
+  dataset-production run from configured holdings. Use `--dataset <ref>` in
+  place of `--run` to select a derived dataset with one stamped producing run.
+  The attended CLI checks each file against the run manifest and preserves the
+  target's relative path and exact bytes, including binary content. Operations
+  scratch may already have been reclaimed.
+  The destination must be a fresh directory with an existing, symlink-free
+  parent path outside the configured world, corpora, operations, sharing and
+  stores. Missing or changed holdings, unsafe paths, destination collisions,
+  and filesystems without atomic no-replace directory rename support refuse.
+  The destination becomes visible only after every target passes verification.
+  Keep the parent path in place during export. A parent move detected during
+  installation reports `outcome-unknown`; the complete export may be in the
+  moved directory.
+  The success report names the run, dataset, destination and target count.
 - `assess` restores the run's frozen spec and interpretation rule; the caller cannot
   choose a new outcome or target after seeing the result. It persists the exact
   derived target, named estimates, uncertainty and curves, with a full native
