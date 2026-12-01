@@ -44,7 +44,7 @@ reproduce this build.
 | Sibling | Git revision |
 | --- | --- |
 | beliefs | `a144dd7ddd8d87a94641894d51e30b93e359a471` |
-| atoms | `a4d414b924c0f939056c4f63b3c902e7e5c4809d` |
+| atoms | `e79be0952afed1b2efec78acdb60d480e6346b2f` |
 | nodes | `d8c73b2321e30bc563782fbab517630bae1d631a` |
 
 To upgrade, choose and record a replacement tuple. Verify that each exact commit

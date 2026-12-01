@@ -169,3 +169,11 @@ def test_no_command_copies_a_view():
     views_minted = {kind: modules for kind, modules in minting.items()
                     if kind in {"question", "hypothesis", "topic", "theme"}}
     assert views_minted == {"question": {"question"}, "hypothesis": {"hypothesis"}, "topic": {"topic"}}
+
+
+def test_import_accepts_tree_name():
+    parser = build_parser(production_tree())
+    args = parser.parse_args(["acquire", "import", "--log", "log", "--members", "files",
+                             "--journals", "journals", "--title", "test", "--locator", "accession:test",
+                             "--tree-name", "provider"])
+    assert args.tree_name == "provider"

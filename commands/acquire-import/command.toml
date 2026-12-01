@@ -34,6 +34,11 @@ type = "string"
 required = true
 doc = "Empirical locator of the accepted dataset."
 
+[inputs.tree_name]
+type = "string"
+required = false
+doc = "Relative resource name used when staging the tree; defaults to data."
+
 [inputs.accept_partial]
 type = "bool"
 required = false

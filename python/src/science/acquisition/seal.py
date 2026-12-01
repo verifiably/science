@@ -58,9 +58,9 @@ def _recover(ctx, bound):
     return None
 
 
-def accept(ctx, writer, log, title, locator, bound, bind, finish, request_files):
+def accept(ctx, writer, log, title, locator, bound, bind, finish, request_files, *, tree_name="data"):
     """Both origins reach this one kernel seal. request_files is needed only before a fresh write."""
-    identity = seal_identity(log, title, locator)
+    identity = seal_identity(log, title, locator, tree_name=tree_name)
     identity.update(store=writer.store_id, corpus=corpus_id_at(ctx.config.write_root))
     address = identity["dataset"]
     tree = StoreTreeLocator(writer.store_id, identity["tree"].split(":")[1])
@@ -85,7 +85,7 @@ def accept(ctx, writer, log, title, locator, bound, bind, finish, request_files)
         location_names.append(StoreLocator(writer.store_id, digest.split(":")[1] + "/" + name).canonical())
     standing, unsettled = seal_heads(ctx, location_names)
     file, members, originals = request_files()
-    request = SealRequest(title, locator, "data", members, file, log.header.origin, log.header.fetched_by, originals)
+    request = SealRequest(title, locator, tree_name, members, file, log.header.origin, log.header.fetched_by, originals)
     bind(dict(**identity, invocation=writer.invocation_id, session=session))
     result = writer.seal_acquisition(request, instrument="science/acquire-seal.v1", standing=standing, unsettled=unsettled)
     finish(dict(dataset=result.address, report=result.report_ref))

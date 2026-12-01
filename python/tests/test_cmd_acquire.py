@@ -45,7 +45,8 @@ def test_partial_seal_and_lost_receipt_recover_one_report(certified_work):
         assert len([node for node in ctx.write_view().iter_stored() if node.kind == "act-report"]) == 1
 
 
-def test_import_preserves_original_journal_and_absent_attempt_fields(certified_work):
+@pytest.mark.parametrize("tree_name", [None, "data", "provider/data"])
+def test_import_preserves_original_journal_and_absent_attempt_fields(certified_work, tree_name):
     from beliefs.holdings.acquisition_log import AcquisitionLog, LogHeader, Recorded, RequestLine, render_acquisition_log
     from beliefs import stored
     cfg = build_belief_world(certified_work)
@@ -63,6 +64,8 @@ def test_import_preserves_original_journal_and_absent_attempt_fields(certified_w
     file = inputs / "log.jsonl"
     file.write_bytes(raw)
     args = dict(log=str(file), members=str(members), journals=str(journals), title="Imported", locator="instrument:original")
+    if tree_name is not None:
+        args["tree_name"] = tree_name
     with open_rig(cfg, ("acquire-import",)) as (dispatcher, ctx):
         (members / "extra").write_bytes(b"undeclared")
         with pytest.raises(Refused):
@@ -74,6 +77,18 @@ def test_import_preserves_original_journal_and_absent_attempt_fields(certified_w
             dispatcher.invoke("acquire-import", args)
         with pytest.raises(Refused, match="bound|collision"):
             dispatcher.invoke("acquire-import", args | {"title":"conflict"})
+        from beliefs.identity import v1
+        operation = cfg.operations_root / "acquisitions" / header.set
+        receipt = v1.decode((operation / "receipt.json").read_bytes())
+        declaration = stored.dataset_declaration(ctx.write_view().get(receipt["dataset"]))
+        assert declaration.resources[0].name == (tree_name or "data")
+        (operation / "receipt.json").unlink()
+        with pytest.raises(Refused, match="bound|collision"):
+            dispatcher.invoke("acquire-import", args | {"tree_name": "different"})
+        (members / "a").unlink()
+        with pytest.raises(Refused, match="already sealed"):
+            dispatcher.invoke("acquire-import", args)
+        assert v1.decode((operation / "receipt.json").read_bytes()) == receipt
         reports = [stored.act_report_facet(n) for n in ctx.write_view().iter_stored() if n.kind == "act-report"]
         assert len(reports) == 1
         summary = next(e["outcome"] for e in reports[0]["entries"] if e["kind"] == "acquisition-set")
@@ -220,3 +235,50 @@ def test_import_evidence_admission(certified_work, allowance):
                 dispatcher.invoke("acquire-import", args, invocation_id="over-limit")
             assert not dispatcher._session.invocation_acts("over-limit")
             assert not (cfg.operations_root / "acquisitions" / header.set).exists()
+
+
+@pytest.mark.parametrize("name", ["", "/absolute", "../outside", "a/../b", "a//b", "a/", ".#~scratch", "a\\b"])
+def test_import_refuses_unsafe_tree_name_before_reading_files(certified_work, name):
+    cfg = build_belief_world(certified_work)
+    with open_rig(cfg, ("acquire-import",)) as (dispatcher, _):
+        with pytest.raises(Refused) as error:
+            dispatcher.invoke("acquire-import", dict(log="missing", members="missing", journals="missing",
+                title="test", locator="accession:test", tree_name=name), invocation_id="unsafe")
+        assert error.value.refusal.code == "invalid-input"
+        assert "store relative path" in error.value.refusal.message
+        assert not dispatcher._session.invocation_acts("unsafe")
+        assert not (cfg.operations_root / "acquisitions").exists()
+
+
+def test_named_imports_stage_together(certified_work):
+    from beliefs.boundary import _stage_inputs
+    from beliefs.holdings.acquisition_log import AcquisitionLog, LogHeader, Recorded, RequestLine, render_acquisition_log
+    from beliefs.identity import v1
+    from science.commands.run import _check_staged_collisions
+
+    cfg = build_belief_world(certified_work)
+    held = {}
+    with open_rig(cfg, ("acquire-import",)) as (dispatcher, ctx):
+        for number, name, content in ((5, "left", b"left bytes"), (6, "right", b"right bytes")):
+            source = certified_work / name
+            members, journals = source / "members", source / "journals"
+            members.mkdir(parents=True)
+            journals.mkdir()
+            (members / "a").write_bytes(content)
+            (journals / "original").write_bytes(b"journal")
+            digest = lambda data: "sha256:" + hashlib.sha256(data).hexdigest()
+            header = LogHeader(str(number) * 32, "imported", "recorder", None, (("original", digest(b"journal")),))
+            line = RequestLine(1, "https://example.org/a", None, None, (), "fetched", digest(content),
+                               len(content), "a", Recorded(0, 1, None))
+            log = source / "log.jsonl"
+            log.write_bytes(render_acquisition_log(AcquisitionLog(header, (line,))))
+            dispatcher.invoke("acquire-import", dict(log=str(log), members=str(members), journals=str(journals),
+                              title=name, locator="accession:" + name, tree_name=name))
+            receipt = v1.decode((cfg.operations_root / "acquisitions" / header.set / "receipt.json").read_bytes())
+            held[receipt["dataset"]] = ctx.held_resources(receipt["dataset"])
+        _check_staged_collisions(held)
+        scratch = certified_work / "staged"
+        scratch.mkdir()
+        _stage_inputs(tuple(held), held, scratch, staged_trees=[])
+        assert (scratch / "inputs/left/a").read_bytes() == b"left bytes"
+        assert (scratch / "inputs/right/a").read_bytes() == b"right bytes"

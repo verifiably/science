@@ -45,7 +45,10 @@ def _binding(path, value):
     sync_dir(path)
 
 
-def import_log(ctx, writer, file, members, originals, title, locator, partial):
+def import_log(ctx, writer, file, members, originals, title, locator, partial, *, tree_name="data"):
+    require_store_relative_path(tree_name)
+    if "\\" in tree_name:
+        _invalid("store relative path may not contain backslashes")
     cfg = ctx.config
     policy = cfg.acquire
     raw = read_regular(file, max_bytes=cfg.max_import_evidence_bytes)
@@ -62,6 +65,9 @@ def import_log(ctx, writer, file, members, originals, title, locator, partial):
     metadata = dict(log="sha256:" + hashlib.sha256(raw).hexdigest(), title=title, locator=locator,
                     fetched=len(tree.members), failed=sum(r.result == "failed" for r in log.lines),
                     abandoned=sum(r.result == "abandoned" for r in log.lines), bytes=sum(m.size for m in tree.members))
+    # Keep the existing default-name metadata stable for resumable imports.
+    if tree_name != "data":
+        metadata["tree_name"] = tree_name
     root = prepare_root(*cfg.acquisition_roots())
     path = root / log.header.set
     with tempfile.TemporaryDirectory(prefix=".import-", dir=root) as directory:
@@ -94,7 +100,7 @@ def import_log(ctx, writer, file, members, originals, title, locator, partial):
         if not path.exists():
             staged = stage()
             log_file, files, journals = staged
-            SealRequest(title, locator, "data", files, log_file, "imported", log.header.fetched_by, journals)
+            SealRequest(title, locator, tree_name, files, log_file, "imported", log.header.fetched_by, journals)
             new_set = private / "set"
             new_set.mkdir(mode=0o700)
             write_create_only(new_set / "import.json", v1.encode(metadata))
@@ -108,7 +114,7 @@ def import_log(ctx, writer, file, members, originals, title, locator, partial):
         with locked_directory(path, "set-busy"):
             original_meta, receipt = import_status(path)
             if original_meta != metadata:
-                _invalid("set token collision: different operation, log, title or locator")
+                _invalid("set token collision: different operation, log, title, locator or tree name")
             binding = _load(path / "binding.json")
             if receipt:
                 if not binding or binding["corpus"] != corpus_id_at(cfg.write_root) or binding["store"] != writer.store_id:
@@ -117,4 +123,4 @@ def import_log(ctx, writer, file, members, originals, title, locator, partial):
             return accept(ctx, writer, log, title, locator, binding,
                           lambda value: _binding(path, value),
                           lambda value: write_create_only(path / "receipt.json", v1.encode(value)),
-                          lambda: staged if staged is not None else stage())
+                          lambda: staged if staged is not None else stage(), tree_name=tree_name)

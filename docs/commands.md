@@ -692,6 +692,12 @@ abandon the remaining pending requests. At least one member must be held. A
 finished set's status includes its dataset address and acquisition report.
 To accept an external program's converted log, use `science acquire import
 --log FILE --members DIR --journals DIR --title TITLE --locator LOCATOR`.
+Use `--tree-name NAME` to choose the tree resource's relative staging path
+(default `data`). Give separately imported datasets distinct names, such as
+`silso` and `goes`, to stage them together in one derivation. Names must be
+nonempty relative paths without empty, dot, parent, reserved `.#~` components,
+or backslashes. The name contributes to the dataset address and is fixed for
+that import token, including recovery; retry with the same name.
 Member files and the original journals must match the canonical log.
 The service records the original fetching instrument. The log and all declared
 original journals together may occupy up to 64 MiB by default. Configure
