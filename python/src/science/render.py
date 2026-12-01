@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -59,6 +60,66 @@ def audit_sharing_report(report: Report) -> None:
 
 def render_full(report: Report) -> str:
     return "".join(serialize_block(block) for block in report)
+
+
+def _cells(text: str) -> int:
+    return sum(0 if unicodedata.category(char) in {"Mn", "Me", "Cf"} else
+               2 if unicodedata.east_asian_width(char) in {"W", "F"} else 1 for char in text)
+
+
+def _terminal_fields(heading: str, value: str, width: int, indent: str) -> list[str]:
+    joined = f"{heading} {value}"
+    if _cells(joined) <= width:
+        return [joined + "\n"]
+    lines = [heading + "\n"]
+    pending = ""
+    for word in value.split():
+        joined = f"{pending} {word}" if pending else word
+        if pending and _cells(indent + joined) > width:
+            lines.append(indent + pending + "\n")
+            pending = word
+        else:
+            pending = joined
+    if pending:
+        lines.append(indent + pending + "\n")
+    return lines
+
+
+def render_terminal(report: Report, *, width: int = 100) -> str:
+    """Reflow a complete operator report using presentation-only annotations."""
+    corpora = {}
+    for block in report:
+        if isinstance(block, Finding) and block.corpus_id is not None:
+            corpora.setdefault(block.corpus_id, []).append(block)
+
+    lines = []
+    placed = set()
+    for block in report:
+        if isinstance(block, KeyVals) and block.title == "corpora":
+            lines.append("corpora:\n")
+            for corpus, value in block.pairs:
+                lines.extend(_terminal_fields(f"  {corpus}:", value, width, "    "))
+                for finding in corpora.get(corpus, ()):
+                    lines.extend(_terminal_fields("    !", finding.text, width, "      "))
+                placed.add(corpus)
+        elif isinstance(block, Finding) and block.corpus_id in placed:
+            continue
+        elif isinstance(block, KeyVals) and block.title.startswith("records in "):
+            label_width = max((_cells(key) for key, _ in block.pairs), default=0)
+            value_width = max((_cells(value) for _, value in block.pairs), default=0)
+            lines.append(f"\n{block.title}:\n")
+            for key, value in block.pairs:
+                if label_width + value_width + 4 <= width:
+                    gap = 2 + label_width - _cells(key) + value_width - _cells(value)
+                    lines.append(f"  {key}{' ' * gap}{value}\n")
+                else:
+                    lines.extend(_terminal_fields(f"  {key}:", value, width, "    "))
+        else:
+            lines.append(serialize_block(block))
+            if isinstance(block, KeyVals) and block.omitted:
+                noun = "proposition" if block.omitted == 1 else "propositions"
+                lines.append(f"  … {block.omitted} more {noun}\n")
+    return "".join(lines)
 
 
 def _marker(

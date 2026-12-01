@@ -96,6 +96,11 @@ block and byte offset, never splits a code point, and reserves enough space for
 its own cursor plus progress. The report digest hashes each serialized block,
 prefixed by its eight-byte big-endian length, in report order.
 
+On an attached terminal, a complete local `status` report keeps each finding
+under its corpus and aligns counts. A complete local `next` report gives the
+number of propositions omitted by the requested limit. The canonical report,
+digest and cursor format are shared by redirected and continued reads.
+
 A cursor is `scur1.` followed by unpadded URL-safe base64 JSON. The closed forms:
 
 - Read: `{f:"r", c:command, i:input_digest, r:report_digest, b:block, o:offset}`.

@@ -15,7 +15,7 @@ from beliefs.session import KernelRefusalValue
 from science.canonical import canonicalize, input_digest
 from science.cursor import ReadCursor, WriteCursor, decode, encode
 from science.refusal import INVOCATION_ID_RE, READ_REFUSALS, Refusal, Refused, kernel_refusal, mint_token
-from science.render import render_page, report_digest
+from science.render import RenderedPage, render_page, render_terminal, report_digest
 from science.report import Report, SelectionBlock, pin_block, read_tail, serialize_block, write_tail
 from science.schema import Declaration
 
@@ -49,6 +49,7 @@ class HandlerContractViolation(RuntimeError):
 class Outcome:
     text: str
     invocation_id: str
+    terminal_text: str | None = None
 
 
 class SessionPort:
@@ -117,6 +118,7 @@ class Dispatcher:
         invocation_id: str | None = None,
         cursor: str | None = None,
         project: str | None = None,
+        terminal_width: int | None = None,
     ) -> Outcome:
         valid_iid = type(invocation_id) is str and INVOCATION_ID_RE.fullmatch(invocation_id) is not None
         iid = invocation_id if valid_iid else mint_token()
@@ -153,7 +155,12 @@ class Dispatcher:
                     return self._invoke_sharing(decl, canonical, iid)
                 return self._invoke_write(decl, canonical, iid)
             report = self._read_report(decl, project, canonical)
-            return Outcome(self._render(decl, canonical, report, (0, 0)), iid)
+            page = self._render(decl, canonical, report, (0, 0))
+            if terminal_width is not None and decl.name in {"status", "next"} and page.next_position is None:
+                text = render_terminal(report, width=terminal_width)
+                if len(text.encode()) <= decl.output_budget:
+                    return Outcome(page.text, iid, terminal_text=text)
+            return Outcome(page.text, iid)
         except SessionSealed:
             raise Refused(Refusal("run-sealed", "The run session was sealed"), iid) from None
         except READ_REFUSALS as error:
@@ -167,7 +174,7 @@ class Dispatcher:
         canonical: Mapping[str, object],
         report: Report,
         position: tuple[int, int],
-    ) -> str:
+    ) -> RenderedPage:
         digest = input_digest(canonical)
 
         def cursor_for(next_position: tuple[int, int], report_hash: str) -> str:
@@ -178,7 +185,7 @@ class Dispatcher:
             budget=decl.output_budget,
             position=position,
             cursor_for=cursor_for,
-        ).text
+        )
 
     def _continue(
         self,
@@ -207,7 +214,7 @@ class Dispatcher:
         if report_digest(report) != cursor.report_digest:
             raise Refused(Refusal("stale-cursor", "the world moved; re-run the command"))
         self._check_position(report, cursor.block, cursor.offset)
-        return Outcome(self._render(decl, canonical, report, (cursor.block, cursor.offset)), iid)
+        return Outcome(self._render(decl, canonical, report, (cursor.block, cursor.offset)).text, iid)
 
     def _read_report(self, decl, project, canonical):
         if self._research is not None and decl.name == "next":

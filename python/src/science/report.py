@@ -17,6 +17,7 @@ class Heading:
 class KeyVals:
     title: str
     pairs: tuple[tuple[str, str], ...]
+    omitted: int = 0
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,7 @@ def record_block(node) -> RecordBlock:
 @dataclass(frozen=True)
 class Finding:
     text: str
+    corpus_id: str | None = None
 
 
 @dataclass(frozen=True)
