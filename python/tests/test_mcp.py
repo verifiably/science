@@ -684,6 +684,42 @@ def test_transport_equivalence_cli_vs_mcp(certified_work, capsys):
     assert cli_text == mcp_text
 
 
+@pytest.mark.parametrize("command,arguments", [
+    ("claim", {"subject": "concept:disease-stage", "predicate": "affects",
+               "object": "protein:PHF19", "layer": "causal", "polarity": "positive"}),
+    ("next", {}),
+])
+def test_missing_holdings_reducer_is_a_tool_refusal(certified_work, command, arguments):
+    from beliefs.holdings.reduce import holdings_rule_bundle
+    from beliefs.root import open_world
+    from beliefs.world.rules import binding_for, remove_rule_binding
+    from helpers.analysis import spec_inputs
+    from helpers.world import FIXTURE_AUTHORITY, build_spec_rig_world, open_rig
+
+    cfg, dataset = build_spec_rig_world(certified_work)
+    # A spec targeting p1 makes `next` check whether its inputs are held.
+    with open_rig(cfg, ("spec",)) as (dispatcher, _):
+        dispatcher.invoke("spec", spec_inputs(cfg, target="proposition:p1", dataset=dataset))
+    binding = binding_for(holdings_rule_bundle())
+    remove_rule_binding(open_world(cfg.world, authority=FIXTURE_AUTHORITY), binding)
+
+    declarations = tuple(d for d in production_tree() if d.name == command)
+    with open_rig(cfg, (command,)) as (dispatcher, _):
+        response = handle_request(
+            rpc("tools/call", {"name": command, "arguments": {**arguments, "invocation_id": "MissingReducer"}}),
+            dispatcher,
+            declarations,
+        )
+
+    assert "result" in response, response
+    assert response["result"]["isError"] is True
+    structured = response["result"]["structuredContent"]
+    assert structured["invocation_id"] == "MissingReducer"
+    assert structured["refusal"]["code"] == "kernel-refused"
+    assert structured["refusal"]["data"] == {"kind": "RuleNotHeld"}
+    assert binding.rule_identity in structured["refusal"]["message"]
+
+
 def test_refusal_becomes_a_complete_tool_error_with_full_envelope():
     declaration = production_tree()[0]
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from beliefs import stored
 from beliefs.boundary import HeldTree
 from beliefs.dataset import ByteObservation, Held, admission_state, dataset_address
-from beliefs.errors import MalformedRecord
+from beliefs.errors import MalformedRecord, RuleNotHeld
 from beliefs.holdings.records import StoreLocator, StoreTreeLocator
 from beliefs.holdings.adapter import DatasetAnswer, DatasetBlocked, dataset_observations
 from beliefs.holdings.receipt import derive_holdings
@@ -17,7 +17,7 @@ from beliefs.holdings.reduce import holdings_rule_bundle
 from beliefs.root import log_seam
 from beliefs.world.rules import binding_for
 
-from science.refusal import Refusal, Refused
+from science.refusal import Refusal, Refused, kernel_refusal
 
 
 def reduced_heads(world, corpus_ids: frozenset[str]):
@@ -29,10 +29,13 @@ def reduced_heads(world, corpus_ids: frozenset[str]):
     and a read that repaired the chain on the way past would be a write the
     ledger never saw. Pending evidence is read as pending."""
     seam = log_seam()
-    active, blocked, _ = derive_holdings(
-        world, corpus_ids, binding_for(holdings_rule_bundle()),
-        chain_view=seam.inspect_detached, state_facts=seam.state_facts,
-    )
+    try:
+        active, blocked, _ = derive_holdings(
+            world, corpus_ids, binding_for(holdings_rule_bundle()),
+            chain_view=seam.inspect_detached, state_facts=seam.state_facts,
+        )
+    except RuleNotHeld as caught:
+        raise Refused(kernel_refusal(caught)) from caught
     return active, blocked
 
 
