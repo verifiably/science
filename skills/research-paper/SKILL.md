@@ -42,27 +42,45 @@ to read it.
 
 ## Identity and attribution
 
-Confirm identity by the first applicable route: an existing world source found by
-`record`; quarry's index record; for a DOI absent from the indexes, the DOI
-registry's own metadata record fetched by the harness using content negotiation
-at `doi.org`, whose title must match. Failing those routes, proceed only on
-identifiers supplied and confirmed by the person, and state in the reading note
+First check for an existing world source with `record`, then use a verified
+quarry index record. When the index lookup verifies no record for a known DOI,
+the DOI registry's metadata can confirm bibliographic identity if its title
+matches. Fetch that metadata using content negotiation at `doi.org`. Failing
+those routes, proceed only on identifiers supplied and confirmed by the
+person, and state in the reading note
 that identity was not cross-checked. Model memory cannot confirm identity.
 
-Quarry has no DOI lookup. Search each index for the DOI in its own syntax
-(`--native`), then `show` the returned provider id. Read the index record's
-cross-references and use every available confirmed identifier together in world
-lookups. Compare titles after normalising case, whitespace, markup and closing
+With a known DOI, run `quarry search --doi "$doi" --json --allow-partial`
+with the DOI name or `doi:` CURIE in `doi`. Read `coverage` and use the
+verified records in `results`. Run `quarry show` with a returned provider
+ID if fuller metadata is needed. Use the requested DOI and independently
+confirmed identifiers for the same citable version in world lookups. Treat
+a distinct DOI in an index record's cross-references as a lead. Use it for
+identity only after independent evidence ties it to the same citable version.
+
+A completed index row with `total: 0` reports a verified zero for that
+index. A failed lookup leaves coverage unresolved. An index that fails or
+could hold the article but cannot express the DOI leaves a coverage gap.
+An arXiv skip for a journal DOI
+leaves the journal identity check unaffected. Carry any unresolved gap
+into step 2 even if an index match or the DOI registry confirms the
+bibliographic identity. A verified existing source remains usable.
+
+Compare titles after normalising case, whitespace, markup and closing
 punctuation. A new source takes the title from the identity-confirmation route,
 without PubMed's closing full stop. The accepted schemes are DOI, PMID, ISBN,
 accession and provider; URL is not a scheme. A PMCID is an accession
 (`PMC1193645`, or `PMC1193645.2` when that version is cited); keep its suffix. An
 explicitly versioned arXiv preprint is the provider identifier
 `arxiv:<id>v<version>` (`arxiv:2401.12345v2`, or `arxiv:math/0309136v1` for an old
-ID, never with a subject class such as `math.GT`); never strip the version. An
-unversioned arXiv ID uses the paper's `10.48550/arxiv.<id>` DOI. A journal DOI alone
-does not identify a particular preprint revision. A paper without an accepted
-identifier cannot be recorded as a source.
+ID, never with a subject class such as `math.GT`); never strip the version. A
+minted arXiv DOI lookup reports the provider's version in the ID or the legacy
+`domain_fields.core.version` field. Confirm that version against the material
+being read. Use the versioned provider identifier for a confirmed
+revision. An unversioned arXiv ID uses the paper's
+`10.48550/arxiv.<id>` DOI. Keep the linked journal DOI as related metadata
+for a preprint. A paper without an accepted identifier cannot be recorded
+as a source.
 
 Every statement in the note says which it is: what a named source states (with
 source address and reading depth), an existing world result (with address), or the
@@ -161,7 +179,7 @@ choice before promoting.
    paper. The reading note records which route confirmed the identity.
    - **Pre-step-2 promotion check:** once step 1 confirms that all supplied
      identifiers and title agree, call `record` across all confirmed identifiers
-     together (`doi` takes several, such as a journal and an arXiv DOI) *before*
+     for that citable version together *before*
      calling `source` or `source-correct` in step 2. If any
      matched local source carries an earlier reading note in the selected project
      not already offered in step 0, offer **promote statements from an earlier
@@ -173,7 +191,12 @@ choice before promoting.
      entering **Promote an earlier reading**.
 2. **Find or record the source (when adding a reading).** `record` by every
    confirmed identifier together.
-   - Absent: `source`. When the lookup ran on a single identifier, the skill
+   - Absent with an unresolved DOI lookup gap from step 1: report the gap
+     and hold new source creation. Resume after a completed lookup or
+     independent evidence covering the missing identity check, such as a
+     confirmed PMID used with `record`.
+   - Absent with no unresolved DOI lookup gap: `source`. When the lookup ran
+     on a single identifier, the skill
      says so to the person and in the reading note: a record of the same work
      under a different identifier could not be ruled out.
    - Found, carrying every identifier now known: use it.
