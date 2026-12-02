@@ -18,9 +18,10 @@ workspace owns the copies and chooses their storage, access and retention.
    representation, such as extracted text or an abstract, preserve and hash the
    exact bytes you read and record which representation it was.
 3. Find the [Science source](commands.md#scientific-command-contracts) for the
-   work or version consulted. Use `science record` with confirmed identifiers
-   such as `--doi "$doi"` or `--pmid "$pmid"`. Use the existing source when it describes
-   the work. If the work has no source, `science source` records its title and
+   work or version consulted. Pass every confirmed identifier in one
+   `science record` call, for example `science record --doi "$doi" --pmid "$pmid"`
+   when you know both. Check that the matching source describes the version
+   used. If no source matches, use `science source` with the title and the same
    confirmed identifiers.
 4. Put both values in the reading record. The source is the `source:<64 hex>`
    address from Science. The content pin is `sha256:<64 hex>` from the file.
@@ -43,8 +44,9 @@ files. Keep the citation as written, including when a source address later
 resolves through a `source-correct` redirect.
 
 Before opening the file, set `candidate` to the resolved file path and
-`cited_digest` to the recorded `sha256:<64 hex>`. This check prints the path on
-a match and returns a failure for an unavailable or mismatched copy.
+`cited_digest` to the recorded `sha256:<64 hex>`. If the reading note gives
+just the 64 hex digits in its `sha256` field, prepend `sha256:`. This check
+prints the path on a match and fails for an unavailable or mismatched copy.
 
 ```sh
 (
