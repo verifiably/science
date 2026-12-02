@@ -157,6 +157,12 @@ Exact current inputs, defaults and prompts are the public files under
   its decoded record; an assignment, current or historical, also prints its group
   changes from its predecessor. A malformed record, or a predecessor that is missing
   or held in differing copies, refuses.
+- A write that mints a project, question, hypothesis, topic, task, decision, note or
+  inclusion replies `[<kind>] <stored id> uid=<revision>`, the title, then
+  `address: coord:<address>` and `pinned: coord:<address>@<revision>`. Commands take the
+  address (a subordinate record's is `coord:<project>/<local>`); `pinned` names that
+  revision where a reference must not follow later revisions. Parse the first line for
+  the stored id and the lines after the title for the addresses.
 - `project-show` shows the selected or explicitly named project's query, its
   open and closed tasks, decisions and notes, and the questions, hypotheses,
   topics and themes it shows.
