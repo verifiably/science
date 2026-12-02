@@ -13,6 +13,7 @@ __all__ = ["handle"]
 
 def _claimed(ctx, events) -> tuple[tuple, str]:
     """The events the selected project's query claims, and the project at the revision read."""
+    ctx.coordination()  # a world without coordination refuses as such, before any selection is asked for
     claims = read_claims(ctx)
     if claims.project is None:
         raise Refused(Refusal(

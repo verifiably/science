@@ -189,6 +189,16 @@ def test_partial_tip_failure_keeps_the_witness_and_names_the_refusal(world):
     assert "divergent:" in unevaluated[str(world["q1"])]
 
 
+def test_project_show_does_not_say_none_for_a_view_it_could_not_decide(world):
+    from science.commands import project_show
+    from science.report import serialize_block
+    mint(world["writer"], "question", "only refused", query("proposition:never-held"))
+    empty = mint(world["writer"], "project", "empty region", query(empty=True))
+    shown = "".join(serialize_block(block) for block in project_show.handle(read(world["ab"], selection=empty)))
+    assert "questions: none shown; 1 undetermined, listed below\n" in shown
+    assert "questions: none\n" not in shown and "hypotheses: none\n" in shown
+
+
 def test_a_view_whose_every_tip_is_refused_is_unevaluated_forward_and_refuses_in_reverse(world):
     bad = mint(world["writer"], "question", "only refused", query("proposition:never-held"))
     empty = mint(world["writer"], "project", "empty region", query(empty=True))

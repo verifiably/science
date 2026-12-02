@@ -168,7 +168,8 @@ Exact current inputs, defaults and prompts are the public files under
 - `project-show` shows the selected or explicitly named project's query, its
   open and closed tasks, decisions and notes, and the questions, hypotheses,
   topics and themes it shows. A section with no rows reads `<section>: none`, so
-  silence never stands for an empty section; with no project selected it refuses
+  silence never stands for an empty section; a view kind whose rows could not be decided
+  (a refused query, an incomplete capture) reads `none shown; <n> undetermined, listed below`; with no project selected it refuses
   `no-current-project`.
 - `source` mints a world source without a project selection, with a publisher
   title and at least one DOI, PMID, ISBN, accession or provider identifier.

@@ -172,6 +172,16 @@ def test_claimed_without_a_project_refuses(shared):
     assert caught.value.refusal.code == "no-current-project"
 
 
+def test_claimed_on_a_world_without_coordination_refuses_as_such(shared):
+    _three_events(shared)
+    with research_rig(replace(shared, coordination=None), COMMANDS) as (d, ctx):
+        with pytest.raises(Refused) as expected:
+            ctx.coordination()
+        with pytest.raises(Refused) as caught:
+            d.invoke("exposure-log", {"claimed": True})
+    assert caught.value.refusal.code == expected.value.refusal.code != "no-current-project"
+
+
 def test_the_read_surface_does_not_depend_on_coordination(shared):
     cfg = shared
     _three_events(cfg)

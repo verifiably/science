@@ -65,8 +65,14 @@ def _shown(ctx):
     for kind, title in _SHOWN:
         rows = tuple((str(row.address), label(row.tips)) for row in listing.rows
                      if row.kind == kind and row.pair is not None and row.pair.shows == "yes")
-        by_kind.append(KeyVals(title, tuple(sorted(rows, key=lambda row: (row[1], row[0])))) if rows
-                       else Text(f"{title}: none"))
+        undetermined = sum(1 for row in listing.rows if row.kind == kind and row.pair is not None
+                           and (row.side.refusals or row.pair.shows == "undetermined"))
+        if rows:
+            by_kind.append(KeyVals(title, tuple(sorted(rows, key=lambda row: (row[1], row[0])))))
+        elif undetermined:  # whether these show is not known, so `none` would overstate
+            by_kind.append(Text(f"{title}: none shown; {undetermined} undetermined, listed below"))
+        else:
+            by_kind.append(Text(f"{title}: none"))
     others = [section for section in sections if section.title != "shown"]
     return listing.project, by_kind + others
 
