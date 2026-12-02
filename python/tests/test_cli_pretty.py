@@ -157,3 +157,33 @@ def test_a_pretty_read_hands_the_dispatcher_its_presentation(certified_work, cap
     monkeypatch.setattr(cli, "Dispatcher", Recording)
     assert cli.main(["status", "--config", str(write_cli_config(certified_work)), "--pretty"]) == 0
     assert capsys.readouterr() == ("for a person\n", "")
+
+
+def test_pretty_shows_the_project_overview_unless_full_is_asked(certified_work, capsys):
+    from helpers.world import mint_projects
+    from science.cli import main
+    from science.config import load_config
+
+    path = write_cli_config(certified_work)
+    (migration,) = mint_projects(load_config(path), "migration")
+    show = ["project-show", "--project", "migration", "--config", str(path)]
+
+    assert main([*show, "--pretty"]) == 0
+    overview = capsys.readouterr().out
+    assert overview.startswith(f"Project: migration\n")
+    assert f"\nproject\n  address  {migration}\n  revised  " in overview
+    assert "\nmore\n" in overview and "revision" not in overview
+    assert re.findall(r"[0-9a-f]{32}", overview) == [str(migration).removeprefix("coord:")]
+
+    assert main([*show, "--pretty", "--full"]) == 0
+    full = capsys.readouterr().out
+    assert "\n  revision  " in full and "closed tasks: none\n" in full and "\nmore\n" not in full
+
+    assert main(show) == 0
+    canonical = capsys.readouterr().out
+    assert "\n  revision: " in canonical and "more:" not in canonical
+    assert main([*show, "--full"]) == 0
+    assert capsys.readouterr().out == canonical
+
+    assert main([*show, "--no-full"]) == 0
+    assert "\nmore:\n  decisions: 0\n" in capsys.readouterr().out

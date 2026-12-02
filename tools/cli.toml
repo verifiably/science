@@ -2502,6 +2502,7 @@ options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
+  { names = ["--full", "--no-full"], value = "none" },
   { shared = "project", role = "select", value = "string", repeatable = false },
 ]
 

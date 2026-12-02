@@ -2,19 +2,24 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 
 from beliefs import stored
-from beliefs.view_query import stored_query
+from beliefs.view_query import Addresses, Closure, Kinds, ReferencesTerm, ViewQuery, stored_query
 
 from science.coordination import selected_project, tip_nodes
 from science.placement import CAPTURE_KINDS, forward
 from science.refusal import Refusal, Refused
 from science.report import Heading, KeyVals, Report, Text
 
+__all__ = ["handle", "query_summary"]
+
 # Read by address under the project: an effort's own records.
 _OWN = (("decision", "decisions"), ("note", "notes"))
 # Placed by the rule over one capture (§6.1): the shared views the project shows.
 _SHOWN = (("question", "questions"), ("hypothesis", "hypotheses"), ("topic", "topics"), ("theme", "themes"))
+_RECENT = 5
+"""How many record changes the overview lists, newest first (this design's choice)."""
 
 
 def _entries(resolver, kind: str, project) -> list:
@@ -29,6 +34,15 @@ def _entries(resolver, kind: str, project) -> list:
 
 def _status(node) -> str:
     return node.facets[stored.COORDINATION_FACET]["status"]
+
+
+def _at(node) -> str:
+    return node.facets[stored.COORDINATION_FACET]["at"]
+
+
+def _when(at: str) -> str:
+    """A recorded UTC instant to the minute, `2026-12-02 21:14`."""
+    return at[:16].replace("T", " ")
 
 
 def _label(tips, describe) -> str:
@@ -47,10 +61,36 @@ def _task(node) -> str:
     return f"{_status(node)}: {node.title}"
 
 
+def query_summary(query: ViewQuery) -> str:
+    """One line for a stored query: each clause's predicates, with addresses counted by
+    kind in place of the list."""
+    clauses = []
+    for clause in query.clauses:
+        terms = []
+        for predicate in clause.predicates:
+            match predicate:
+                case Addresses(values):
+                    counts = Counter(value.split(":", 1)[0] for value in values)
+                    terms.append(", ".join(f"{count} {kind} address{'' if count == 1 else 'es'}"
+                                           for kind, count in sorted(counts.items())))
+                case Kinds(values):
+                    terms.append("kinds " + ", ".join(values))
+                case ReferencesTerm(value):
+                    terms.append(f"references {value}")
+                case Closure(anchor, predicates, direction):
+                    terms.append(f"closure {direction} from {anchor} over {', '.join(predicates)}")
+                case _:
+                    raise TypeError(f"not a query predicate: {predicate!r}")
+        clauses.append(" and ".join(terms))
+    return "; ".join(clauses)
+
+
 def _shown(ctx):
-    """The project's captured revision and its view sections, or None and the reason the
-    capture or the project's own query was refused: then only the view sections are
-    unevaluated, and the project's own records still print."""
+    """The project's captured revision, its shared views and the sections that want
+    attention. Each view entry is (kind, title, rows, undetermined), a row being an
+    address and its (uid, name) tips. When the capture or the project's own query is
+    refused the revision and views are None and the one section says why: then only the
+    views are unevaluated, and the project's own records still print."""
     from science.commands.views import forward_sections, label
 
     try:
@@ -59,25 +99,37 @@ def _shown(ctx):
     except Refused as caught:
         if caught.refusal.code == "kernel-refused" and caught.refusal.data.get("reason") == "divergent-view":
             raise
-        return None, [KeyVals("views", (("unevaluated", caught.refusal.message),))]
-    sections = forward_sections(listing)
-    by_kind = []
+        return None, None, [KeyVals("views", (("unevaluated", caught.refusal.message),))]
+    views = []
     for kind, title in _SHOWN:
-        rows = tuple((str(row.address), label(row.tips)) for row in listing.rows
-                     if row.kind == kind and row.pair is not None and row.pair.shows == "yes")
+        rows = sorted(((str(row.address), row.tips) for row in listing.rows
+                       if row.kind == kind and row.pair is not None and row.pair.shows == "yes"),
+                      key=lambda row: (label(row[1]), row[0]))
         undetermined = sum(1 for row in listing.rows if row.kind == kind and row.pair is not None
                            and (row.side.refusals or row.pair.shows == "undetermined"))
+        views.append((kind, title, tuple(rows), undetermined))
+    others = [section for section in forward_sections(listing) if section.title != "shown"]
+    return listing.project, views, others
+
+
+def _view_blocks(views, *, merge_empty: bool) -> list:
+    """One block per shared kind. With `merge_empty` the kinds that show nothing share one line."""
+    from science.commands.views import label
+
+    blocks, empty = [], []
+    for _, title, rows, undetermined in views:
         if rows:
-            by_kind.append(KeyVals(title, tuple(sorted(rows, key=lambda row: (row[1], row[0])))))
+            blocks.append(KeyVals(title, tuple((address, label(tips)) for address, tips in rows), named=True))
         elif undetermined:  # whether these show is not known, so `none` would overstate
-            by_kind.append(Text(f"{title}: none shown; {undetermined} undetermined, listed below"))
+            blocks.append(Text(f"{title}: none shown; {undetermined} undetermined, listed below"))
+        elif merge_empty:
+            empty.append(title)
         else:
-            by_kind.append(Text(f"{title}: none"))
-    others = [section for section in sections if section.title != "shown"]
-    return listing.project, by_kind + others
+            blocks.append(Text(f"{title}: none"))
+    return blocks + ([Text(f"{', '.join(empty)}: none")] if empty else [])
 
 
-def handle(ctx) -> Report:
+def handle(ctx, *, full: bool | None = None) -> Report:
     # First, before the selection is looked at: with `coordination = false`
     # nothing can be selected, and the refusal that says so must not be
     # pre-empted by `no-current-project`.
@@ -88,26 +140,61 @@ def handle(ctx) -> Report:
             "no-current-project",
             "no project is selected; select one with `project-select`, or name one with `--project`",
         ))
-    captured, view_sections = _shown(ctx)
+    captured, views, attention = _shown(ctx)
     uid, name = captured if captured is not None else (project.uid, project.title)
     node = project if captured is None or uid == project.uid else resolver.revision(uid)
-    query = json.dumps(stored_query(node).projection(), sort_keys=True, separators=(",", ":"))
-    blocks: list = [
-        Heading(f"Project: {name}"),
-        KeyVals("project", (("address", str(ctx.selection)), ("revision", uid),
-                            ("name", name), ("query", query))),
-    ]
     open_tasks, closed_tasks = [], []
     for entry in _entries(resolver, "task", ctx.selection):
         tips = entry[2]
         # A task with no one tip has no one status, and wants attention: open.
         closed = len(tips) == 1 and _status(tips[0]) != "open"
         (closed_tasks if closed else open_tasks).append(entry)
+    own = [(kind, title, _entries(resolver, kind, ctx.selection)) for kind, title in _OWN]
+    if full is False:
+        return _overview(ctx, resolver, node, name, views, attention, open_tasks, closed_tasks, own)
+    query = json.dumps(stored_query(node).projection(), sort_keys=True, separators=(",", ":"))
+    blocks: list = [
+        Heading(f"Project: {name}"),
+        KeyVals("project", (("address", str(ctx.selection)), ("revision", uid),
+                            ("name", name), ("query", query))),
+    ]
     blocks += _section("open tasks", open_tasks, _task)
-    blocks += view_sections
-    for kind, title in _OWN:
-        blocks += _section(title, _entries(resolver, kind, ctx.selection), _named)
+    blocks += attention if views is None else _view_blocks(views, merge_empty=False) + attention
+    for _, title, entries in own:
+        blocks += _section(title, entries, _named)
     blocks += _section("closed tasks", closed_tasks, _task)
+    return tuple(blocks)
+
+
+def _overview(ctx, resolver, node, name, views, attention, open_tasks, closed_tasks, own) -> Report:
+    """The project at a glance: what it is, what is open, what it shows and what changed
+    last. The query is summarised and the secondary records are counted, not listed."""
+    blocks: list = [Heading(f"Project: {name}")]
+    if node.body:
+        blocks.append(Text(node.body))
+    blocks.append(KeyVals("project", (("address", str(ctx.selection)), ("revised", _when(_at(node))),
+                                      ("query", query_summary(stored_query(node))))))
+    blocks += _section("open tasks", open_tasks, _named)
+    blocks += attention if views is None else _view_blocks(views, merge_empty=True) + attention
+    changes = [(max(map(_at, tips)), address, f"{kind} — {_label(tips, describe)}")
+               for kind, entries, describe in (("task", open_tasks + closed_tasks, _task),
+                                               *((kind, entries, _named) for kind, _, entries in own))
+               for _, address, tips in entries if tips]
+    for kind, _, rows, _ in views or ():
+        for address, tips in rows:
+            names = sorted({tip_name for _, tip_name in tips})
+            changes.append((max(_at(resolver.revision(tip_uid)) for tip_uid, _ in tips), address,
+                            f"{kind} — {'; '.join(names)}"))
+    changes.sort(key=lambda change: change[1])
+    changes.sort(key=lambda change: change[0], reverse=True)
+    if changes:
+        blocks.append(KeyVals("recent", tuple((address, f"{_when(at)} {text}") for at, address, text in changes[:_RECENT]),
+                              named=True))
+    else:
+        blocks.append(Text("recent: none"))
+    blocks.append(KeyVals("more", (*((title, str(len(entries))) for _, title, entries in own),
+                                   ("closed tasks", str(len(closed_tasks))))))
+    blocks.append(Text("Use `--full` to list every record with its address."))
     return tuple(blocks)
 
 
@@ -115,4 +202,4 @@ def _section(title, entries, describe) -> list:
     """The section's rows, or a line saying it has none: an empty section is stated, never omitted."""
     if not entries:
         return [Text(f"{title}: none")]
-    return [KeyVals(title, tuple((address, _label(tips, describe)) for _, address, tips in entries))]
+    return [KeyVals(title, tuple((address, _label(tips, describe)) for _, address, tips in entries), named=True)]

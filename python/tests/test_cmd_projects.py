@@ -266,3 +266,73 @@ def test_a_question_outside_the_region_is_not_shown(certified_work):
                               "version: science.view-query.v1\nclauses:\n  - all:\n      - kinds: [dataset]\n"})
         text = d.invoke("project-show", {}).text
     assert "Elsewhere" not in text
+
+
+# --- the overview: `full` false -----------------------------------------------------------------
+
+WHEN = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}"
+
+
+def test_the_overview_distils_the_project_and_counts_what_it_leaves_out(certified_work):
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        health = mint_project(d, "health")
+        d.invoke("project-select", {"target": "health"})
+        hold, run = _task(d, "hold"), _task(d, "run")
+        d.invoke("revise", {"address": run, "status": "done"})
+        d.invoke("question", {"name": "Does PHF19 track stage?", "query": QUERY})
+        d.invoke("decide", {"name": "Use the coarse query", "body": "No disease vocabulary is bound yet."})
+        full = d.invoke("project-show", {}).text
+        assert d.invoke("project-show", {"full": True}).text == full
+        text = d.invoke("project-show", {"full": False}).text
+    assert re.match(
+        f"## Project: health\nproject:\n  address: {health}\n  revised: {WHEN}\n  query: kinds proposition\n"
+        f"open tasks:\n  {hold}: hold\n"
+        "questions:\n  coord:[0-9a-f]{32}: Does PHF19 track stage\\? @[0-9a-f]{32}\n"
+        "hypotheses, topics, themes: none\n"
+        "recent:\n", text), text
+    recent = text[text.index("recent:\n"):text.index("more:\n")].splitlines()[1:]
+    assert all(re.fullmatch(rf"  coord:\S+: {WHEN} (task|question|decision) — .+", row) for row in recent), recent
+    assert sorted(row.split(": ", 1)[1][17:] for row in recent) == [
+        "decision — Use the coarse query", "question — Does PHF19 track stage?", "task — done: run", "task — open: hold"]
+    assert text.endswith(
+        "more:\n  decisions: 1\n  notes: 0\n  closed tasks: 1\n"
+        "Use `--full` to list every record with its address.\n")
+    assert CANONICAL_QUERY not in text and "revision:" not in text
+
+
+def test_the_overview_of_an_empty_project_says_so_in_three_lines(certified_work):
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        d.invoke("project-select", {"target": str(mint_project(d, "health"))})
+        text = d.invoke("project-show", {"full": False}).text
+    assert text.endswith(
+        "open tasks: none\nquestions, hypotheses, topics, themes: none\nrecent: none\n"
+        "more:\n  decisions: 0\n  notes: 0\n  closed tasks: 0\n"
+        "Use `--full` to list every record with its address.\n")
+
+
+def test_the_overview_keeps_the_newest_five_changes_newest_first(certified_work, monkeypatch):
+    import science.commands.task as task
+
+    ticks = iter(f"2026-01-{day:02d}T00:00:00Z" for day in range(1, 30))
+    monkeypatch.setattr(task, "now", lambda: next(ticks))
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        d.invoke("project-select", {"target": str(mint_project(d, "health"))})
+        for name in "abcdefg":
+            _task(d, name)
+        text = d.invoke("project-show", {"full": False}).text
+    recent = text[text.index("recent:\n"):text.index("more:\n")].splitlines()[1:]
+    assert [row.split(": ", 1)[1][17:] for row in recent] == [f"task — open: {name}" for name in "gfedc"]
+    assert [row.split(": ", 1)[1][:16] for row in recent] == [f"2026-01-{day:02d} 00:00" for day in (7, 6, 5, 4, 3)]
+
+
+def test_the_overview_summarises_each_kind_of_query_predicate():
+    from beliefs.view_query import parse_view_query
+    from science.commands.project_show import query_summary
+
+    query = parse_view_query({"version": "science.view-query.v1", "clauses": [
+        {"all": [{"addresses": ["exposure-event:" + "a" * 64, "exposure-event:" + "b" * 64, "source:" + "c" * 64]}]},
+        {"all": [{"kinds": ["proposition", "dataset"]}, {"references-term": "term:x"}]},
+    ]})
+
+    assert query_summary(query) == (
+        "2 exposure-event addresses, 1 source address; kinds dataset, proposition and references term:x")

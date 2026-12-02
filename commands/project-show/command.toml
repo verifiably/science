@@ -5,5 +5,10 @@ write_class = "read-only"
 selects = true
 output_budget = 16384
 
+[inputs.full]
+type = "bool"
+required = false
+doc = "List every record with its address and the canonical query. False gives the overview: open tasks, the views shown, the newest changes, and counts for notes, decisions and closed tasks."
+
 [reads]
 families = ["coordination"]

@@ -121,6 +121,10 @@ every byte of the report and envelope is as described above.
 - A handler may mark a key-value block `named` when each key is an address and each
   value leads with the name it carries; pretty output then puts the name first. The mark
   is not serialized or digested.
+- A command that declares a `full` input prints its overview under `--pretty` unless
+  `--full` is given, and the overview's named rows are names alone, without their
+  addresses. Only `project-show` declares one today. A row whose value carries several
+  identifiers, such as a divergent record, keeps them.
 - A write goes through the service, whose reply carries the report as text, so its
   layout stays canonical and paged under `--pretty`, and `--continue` reads its next
   page.
@@ -209,7 +213,13 @@ Exact current inputs, defaults and prompts are the public files under
   topics and themes it shows. A section with no rows reads `<section>: none`, so
   silence never stands for an empty section; a view kind whose rows could not be decided
   (a refused query, an incomplete capture) reads `none shown; <n> undetermined, listed below`; with no project selected it refuses
-  `no-current-project`.
+  `no-current-project`. With `full` false (`--no-full`) it prints the overview instead:
+  the project's body, its address, when it was last revised and a one-line summary of
+  its query (addresses counted by kind); open tasks; the views it shows, with the kinds
+  that show nothing on one line; `recent`, the five newest record changes, newest
+  first, each with its UTC time to the minute; and `more`, the counts of decisions,
+  notes and closed tasks. The overview omits the canonical query, the standing revision
+  and the rows it counts. Without the option the report is the full one.
 - `source` mints a world source without a project selection, with a publisher
   title and at least one DOI, PMID, ISBN, accession or provider identifier.
   `--provider` takes `<registry>:<local>` for a standing product or series that no

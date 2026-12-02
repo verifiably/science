@@ -30,3 +30,10 @@ hypotheses, topics and themes it shows, plus decisions, notes and closed tasks â
 each with its address. With
 nothing selected and no project named it refuses; select one with
 `project-select` or name one.
+
+With `full` false it prints the overview instead: the project's body, its address,
+when it was last revised and a one-line summary of its query; open tasks; the views
+it shows; the five newest record changes, newest first, with their UTC time; and
+counts of decisions, notes and closed tasks in place of their rows. The overview
+omits the canonical query and the standing revision. For the exposure events the
+query claims, run `exposure-log` with `claimed`.
