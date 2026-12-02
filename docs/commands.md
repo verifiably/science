@@ -739,7 +739,7 @@ after stripping the continuation trailer. Discard partial output on
 `stale-cursor`. An unknown chain, unknown tip, or unavailable evidence gives
 a structured refusal.
 
-## Static acquisitions
+## Acquisitions
 
 Run `science acquire start --plan FILE` with Quarry's acquisition JSON or a
 static seed plan. Use `-` for standard input. Start validates the plan and
@@ -776,6 +776,39 @@ original journals together may occupy up to 64 MiB by default. Configure
 `[acquire].max_import_evidence_bytes` to change that limit. A fresh import
 over the limit is refused before the set is published. Recovery of a committed
 report uses its binding without recopying original journals.
+
+### Traversal acquisitions
+
+Give `science acquire start --plan plan.json` a plan from `quarry plan`.
+Science retrieves the seeds, keeps the bytes of listings and pages, and records
+each discovered request with its parent. Retrieval limits, retries and pacing
+apply to the entire set. Resume checks the producing adapter identity and
+replays held responses before contacting a provider. A changed adapter or a
+changed list of children refuses with `traversal-drift`.
+
+`science acquire status --set TOKEN` reports a refused expansion with its
+parent sequence, member, digest, identity and cause. A recoverable expansion
+can finish with `science acquire resume --set TOKEN`. For a request ceiling,
+keep the original set and run, for example,
+`science acquire start --plan plan.json --max-requests 40000` with a limit
+appropriate to the acquisition. For an invalid response, confirm the provider
+has recovered or correct the route and generate a new plan. Start a fresh set
+and retain both tokens. This fetches the bytes again. Partial sealing accepts
+missing fetches only after every fetched parent's expansion is accounted for.
+
+`science acquire check --report REPORT` reads the governed seal report and
+the configured store. It verifies the bound log, tree, member digests and
+sizes. For a traversal it regenerates the requests from held responses and
+checks parentage, order, URLs, expected digests and fetched member names.
+Failures and abandonments remain visible in its counts. An imported log
+supports byte verification; a static plan also supports a recorded seed
+check. The work directory and provider network are unnecessary for this check.
+
+Keep the Quarry Git revision or source archive with the plan. Set
+`SCIENCE_QUARRY` to the absolute path of its hydrated checkout's
+`bin/quarry` for replay. Otherwise science finds `quarry` on PATH.
+The checker recomputes the recorded traversal identity. A digest alone
+cannot locate a missing source revision.
 
 `science dataset --tree --path DIR --title TITLE` holds a local directory as a
 single resource named `data`. A declared tree can also be held using

@@ -1,8 +1,9 @@
-"""Validate a static plan before publishing a set or making a retrieval."""
+"""Validate an acquisition plan before publishing a set or making a retrieval."""
 
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -13,11 +14,11 @@ from beliefs.holdings.records import require_store_relative_path, url_locator
 from beliefs.identity import v1
 from science.refusal import Refusal, Refused
 
-__all__ = ["StaticPlan", "parse_plan"]
+__all__ = ["AcquisitionPlan", "MemberNames", "parse_plan", "parse_request"]
 
 
 @dataclass(frozen=True)
-class StaticPlan:
+class AcquisitionPlan:
     source: dict
     seeds: tuple[ResourceRequest, ...]
     intervals: dict[str, int | Decimal]
@@ -42,7 +43,7 @@ def _fields(obj: object, required: set[str], optional: set[str]) -> dict:
     return obj
 
 
-def _seed(row: object, path_field: str) -> ResourceRequest:
+def parse_request(row: object, path_field: str) -> ResourceRequest:
     item = _fields(row, {path_field, "url"}, {"expected"})
     name = item[path_field]
     try:
@@ -57,7 +58,28 @@ def _seed(row: object, path_field: str) -> ResourceRequest:
         raise ValueError(f"member {name!r}: {exc}") from exc
 
 
-def _parse(raw: bytes, max_requests: int) -> StaticPlan:
+class MemberNames:
+    """Reserve both file names and their directory prefixes."""
+
+    def __init__(self):
+        self.files = set()
+        self.dirs = set()
+
+    def add(self, name):
+        if name in self.files:
+            raise ValueError("duplicate member path")
+        if name in self.dirs:
+            raise ValueError(f"member {name!r} is also a directory")
+        parent = name
+        while "/" in parent:
+            parent = parent.rsplit("/", 1)[0]
+            if parent in self.files:
+                raise ValueError(f"member {parent!r} is also a directory")
+            self.dirs.add(parent)
+        self.files.add(name)
+
+
+def _parse(raw: bytes, max_requests: int) -> AcquisitionPlan:
     source = json.loads(raw.decode("utf-8"), object_pairs_hook=_object, parse_float=Decimal)
     if not isinstance(source, dict):
         raise ValueError("the plan must be an object")
@@ -68,7 +90,12 @@ def _parse(raw: bytes, max_requests: int) -> StaticPlan:
     required = {"title", "locator", rows_key}
     if rich:
         required.update(("resource", "native", "parameters"))
-    _fields(source, required, {"politeness"} if rich else set())
+    _fields(source, required, {"politeness", "traversal", "traversal_identity"} if rich else set())
+    if "traversal" in source or "traversal_identity" in source:
+        if (not isinstance(source.get("traversal"), str) or not source["traversal"]
+                or not isinstance(source.get("traversal_identity"), str)
+                or not re.fullmatch(r"sha256:[0-9a-f]{64}", source["traversal_identity"])):
+            raise ValueError("a traversal needs its name and sha256 identity")
     if not isinstance(source["title"], str) or not source["title"]:
         raise ValueError("a plan needs a nonempty title")
     locator = source["locator"]
@@ -83,16 +110,10 @@ def _parse(raw: bytes, max_requests: int) -> StaticPlan:
         raise ValueError("a static plan needs at least one request")
     if len(rows) > max_requests:
         raise ValueError(f"plan exceeds max_requests ({max_requests})")
-    seeds = tuple(_seed(row, path_field) for row in rows)
-    names = {seed.name for seed in seeds}
-    if len(names) != len(seeds):
-        raise ValueError("duplicate member path")
-    for name in names:
-        parent = name
-        while "/" in parent:
-            parent = parent.rsplit("/", 1)[0]
-            if parent in names:
-                raise ValueError(f"member {parent!r} is also a directory")
+    seeds = tuple(parse_request(row, path_field) for row in rows)
+    names = MemberNames()
+    for seed in seeds:
+        names.add(seed.name)
     intervals = source.get("politeness", {})
     if not isinstance(intervals, dict):
         raise ValueError("politeness must map hosts to intervals in seconds")
@@ -102,10 +123,10 @@ def _parse(raw: bytes, max_requests: int) -> StaticPlan:
                 or type(seconds) not in (int, Decimal) or seconds < 0):
             raise ValueError(f"invalid service interval for {host!r}")
         normalized[host.lower()] = seconds
-    return StaticPlan(source, seeds, normalized)
+    return AcquisitionPlan(source, seeds, normalized)
 
 
-def parse_plan(raw: bytes, *, max_requests: int) -> StaticPlan:
+def parse_plan(raw: bytes, *, max_requests: int) -> AcquisitionPlan:
     try:
         return _parse(raw, max_requests)
     except (ValueError, InvalidOperation, IdentityError, MalformedRecord, RecursionError) as exc:

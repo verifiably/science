@@ -286,6 +286,9 @@ def test_named_imports_stage_together(certified_work):
             dispatcher.invoke("acquire-import", dict(log=str(log), members=str(members), journals=str(journals),
                               title=name, locator="accession:" + name, tree_name=name))
             receipt = v1.decode((cfg.operations_root / "acquisitions" / header.set / "receipt.json").read_bytes())
+            from science.config import ReadContext
+            from science.acquisition.check import check_report
+            assert check_report(ReadContext.open_detached(cfg), receipt["report"])["checked"] == "unavailable-import"
             held[receipt["dataset"]] = ctx.held_resources(receipt["dataset"])
         _check_staged_collisions(held)
         scratch = certified_work / "staged"
@@ -293,3 +296,32 @@ def test_named_imports_stage_together(certified_work):
         _stage_inputs(tuple(held), held, scratch, staged_trees=[])
         assert (scratch / "inputs/left/a").read_bytes() == b"left bytes"
         assert (scratch / "inputs/right/a").read_bytes() == b"right bytes"
+
+
+def test_check_uses_selected_seal_when_two_logs_bind_the_same_tree(certified_work):
+    from science.config import ReadContext
+    from science.acquisition.check import check_report
+    from beliefs.tree import object_path
+
+    cfg = build_belief_world(certified_work)
+    reports = []
+    with open_rig(cfg, ("acquire-seal",)) as (dispatcher, ctx):
+        for _ in range(2):
+            j = ready(cfg)
+            dispatcher.invoke("acquire-seal", {"set": j.path.name, "accept_partial": True})
+            receipt = Journal.open(cfg.operations_root, j.path.name).receipt
+            reports.append(receipt["report"])
+    first, second = (check_report(ReadContext.open_detached(cfg), ref) for ref in reports)
+    assert first["tree"] == second["tree"] and first["log"] != second["log"]
+    assert first["checked"] == second["checked"] == "recorded-seeds"
+    member = cfg.store_root / object_path("sha256:" + hashlib.sha256(b"data").hexdigest())
+    member.chmod(0o600)
+    member.write_bytes(b"edit")
+    with pytest.raises(Refused, match="member good"):
+        check_report(ReadContext.open_detached(cfg), reports[0])
+    from beliefs.holdings.seal import LOG_NAME
+    log = cfg.store_root / first["log"].split(":")[1] / LOG_NAME
+    log.chmod(0o600)
+    log.write_bytes(log.read_bytes() + b" ")
+    with pytest.raises(Refused, match="log digest"):
+        check_report(ReadContext.open_detached(cfg), reports[0])

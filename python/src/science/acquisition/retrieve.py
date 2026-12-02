@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 
 from beliefs.holdings.transport import Failed, NotAttempted, RetrievalBounds, Retrieved, UrlSeam, retrieve, url_seam
 from science.acquisition.journal import Journal, sync_dir
+from science.acquisition.traversal import Reconciliation
+from science.acquisition.worker import worker_for
 from science.refusal import Refusal, Refused
 
 __all__ = ["clean_work_files", "retrieve_set", "verified_members"]
@@ -68,7 +70,15 @@ def _install(directory, result):
 def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=time.sleep, stamp=_stamp):
     """The start/resume caller holds both nonblocking directory locks."""
     members = verified_members(journal)
-    clean_work_files(journal, members.values())
+    with worker_for(journal.plan.source, journal.bounds.max_requests) as worker:
+        expansion = Reconciliation(journal, worker) if worker else None
+        if expansion:
+            expansion.replay(members)
+        clean_work_files(journal, members.values())
+        _retrieve(journal, expansion, seam, monotonic, sleep, stamp)
+
+
+def _retrieve(journal, expansion, seam, monotonic, sleep, stamp):
     policy = journal.bounds
     transport = seam if seam is not None else url_seam()
     deadlines = {}
@@ -87,9 +97,8 @@ def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=time.sle
 
     paced = UrlSeam(transport.resolve, connect)
     total = sum(r.size for r in journal.requests if r.state == "fetched")
+    frontier = []
     for seq, prior in enumerate(journal.requests, 1):
-        if prior.state == "abandoned":
-            continue
         if prior.state == "failed":
             journal.append("budget-renewed", seq=seq)
         while (request := journal.requests[seq - 1]).state == "pending":
@@ -127,4 +136,11 @@ def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=time.sle
                 delay_ms = min(60_000, policy.backoff_ms * 2 ** min(after.failures - 1, 16))
                 sleep(max(delay_ms / 1000, retry_after))
         if journal.requests[seq - 1].state == "fetched" and not journal.requests[seq - 1].expanded:
-            journal.append("expanded", seq=seq)
+            if expansion:
+                path = journal.path / "objects" / journal.requests[seq - 1].digest.split(":")[1]
+                frontier.append((seq, path))
+            else:
+                journal.append("expanded", seq=seq)
+        if frontier and (len(frontier) == 128 or seq == len(journal.requests)):
+            expansion.reconcile(frontier)
+            frontier.clear()

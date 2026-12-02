@@ -12,6 +12,8 @@ from beliefs.session.ledger import open_ledger_reader
 from science.acquisition.binding import seal_identity
 from science.acquisition.journal import Journal, locked_directory, set_directory, validate_root
 from science.acquisition.retrieve import clean_work_files, verified_members
+from science.acquisition.traversal import Reconciliation
+from science.acquisition.worker import worker_for
 from science.acquisition.standing import seal_heads
 from science.config import corpus_id_at
 from science.refusal import Refusal, Refused
@@ -110,6 +112,10 @@ def seal_set(ctx, writer, token, partial):
             _already(journal.receipt)
         if not journal.binding:
             members = verified_members(journal)
+            if not journal.partial:
+                with worker_for(journal.plan.source, journal.bounds.max_requests) as worker:
+                    if worker:
+                        Reconciliation(journal, worker).replay(members)
             if not members:
                 _refuse("an acquisition needs at least one verified fetched member")
             if any(r.state != "fetched" for r in journal.requests):

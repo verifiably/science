@@ -1,4 +1,4 @@
-"""Fold one static request's journal entries into its retry and log evidence."""
+"""Fold one acquisition request's journal entries into its retry and log evidence."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ __all__ = ["RequestState"]
 @dataclass(frozen=True)
 class RequestState:
     seed: ResourceRequest
+    parent: int | None = None
     state: str = "pending"
     attempts: tuple[Attempt, ...] = ()
     opened: str | None = None
@@ -28,7 +29,7 @@ class RequestState:
         return (*self.attempts, Attempt(self.opened, None, "interrupted", None, (), None))
 
     def line(self, seq: int) -> RequestLine:
-        return RequestLine(seq, self.seed.url.url, None, self.seed.expected, self.history(), self.state,
+        return RequestLine(seq, self.seed.url.url, self.parent, self.seed.expected, self.history(), self.state,
                            self.digest, self.size, self.seed.name if self.state == "fetched" else None, None)
 
     def transition(self, event: str, payload: dict, limit: int) -> RequestState:
@@ -68,7 +69,7 @@ class RequestState:
         result = replace(self, attempts=(*self.attempts, attempt), opened=None)
         if outcome == "fetched":
             result = replace(result, state="fetched", digest=payload["digest"], size=payload["size"])
-            result.line(1)  # validate held fields using the kernel log contract
+            result.line((self.parent or 0) + 1)  # validate held fields using the kernel log contract
             if self.seed.expected and result.digest != self.seed.expected:
                 raise ValueError("fetched digest differs from expected")
             return result

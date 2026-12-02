@@ -10,7 +10,9 @@ from science.acquisition.bounds import AcquisitionBounds
 from science.acquisition.imported import import_status
 from science.acquisition.journal import Journal, locked_directory, prepare_root, set_directory, validate_root
 from science.acquisition.plan import parse_plan
-from science.acquisition.retrieve import retrieve_set
+from science.acquisition.retrieve import retrieve_set, verified_members
+from science.acquisition.traversal import Reconciliation
+from science.acquisition.worker import worker_for
 from science.config import load_config, resolve_config_path
 from science.refusal import Refusal, Refused
 
@@ -18,9 +20,10 @@ __all__ = ["add_local_parsers", "operate"]
 
 
 def add_local_parsers(subparsers):
-    summaries = {"start": "Retrieve a static acquisition plan into a new resumable set",
+    summaries = {"start": "Retrieve an acquisition plan into a new resumable set",
                  "resume": "Continue retrieval from a set journal",
                  "status": "Show request states and accepted dataset references"}
+    summaries["check"] = "Check an accepted acquisition against its held evidence"
     for verb, summary in summaries.items():
         parser = subparsers.add_parser(verb, help=summary)
         parser.set_defaults(command="acquire-" + verb)
@@ -29,6 +32,8 @@ def add_local_parsers(subparsers):
             parser.add_argument("--plan", required=True, type=Path)
             for field in fields(AcquisitionBounds):
                 parser.add_argument("--" + field.name.replace("_", "-"), type=int)
+        elif verb == "check":
+            parser.add_argument("--report", required=True)
         else:
             parser.add_argument("--set", required=True)
 
@@ -40,16 +45,39 @@ def _status(ops, token):
         return {**{key: meta[key] for key in ("fetched", "failed", "abandoned", "bytes")},
                 "set": token, "active": 0, "pending": 0, **(receipt or {})}
     j = Journal.open(ops, token)
+    detail = {}
+    if "traversal" in j.plan.source and not (j.partial or j.binding or j.receipt):
+        try:
+            with locked_directory(path, "set-busy"):
+                j = Journal.open(ops, token)
+                if not (j.receipt or j.binding or j.partial):
+                    if any(r.state == "fetched" and not r.expanded for r in j.requests):
+                        with worker_for(j.plan.source, j.bounds.max_requests) as worker:
+                            n = Reconciliation(j, worker).replay(verified_members(j), persist=False)
+                        detail["expansion"] = {"state": "recoverable", "parents": n}
+        except Refused as exc:
+            code = exc.refusal.code
+            info = dict(exc.refusal.data)
+            if seq := info.get("seq"):
+                parent = j.requests[seq - 1]
+                info.update(member=parent.seed.name, digest=parent.digest)
+            detail["expansion"] = {"state": "active" if code == "set-busy" else code,
+                                   "identity": j.plan.source["traversal_identity"], "detail": exc.refusal.message, **info}
     counts = Counter(dict.fromkeys(("active", "pending", "failed", "fetched", "abandoned"), 0))
     active_seq = j.active_seq()
     for seq, request in enumerate(j.requests, 1):
         state = "active" if seq == active_seq else request.state
         counts[state] += 1
-    return {"set": token, **counts, "bytes": sum(r.size or 0 for r in j.requests), **(j.receipt or {})}
+    return {"set": token, **detail, **counts, "bytes": sum(r.size or 0 for r in j.requests), **(j.receipt or {})}
 
 
 def operate(args):
     cfg = load_config(resolve_config_path(args.config))
+    if args.command == "acquire-check":
+        from science.acquisition.check import check_report
+        from science.config import ReadContext
+        print(json.dumps(check_report(ReadContext.open_detached(cfg), args.report), sort_keys=True))
+        return
     ops, protected = cfg.acquisition_roots()
     if args.command == "acquire-status":
         validate_root(ops, protected)

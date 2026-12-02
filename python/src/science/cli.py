@@ -112,7 +112,7 @@ def build_parser(decls) -> argparse.ArgumentParser:
     common = _command_options()
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="<command>")
     from science.acquisition.operator import add_local_parsers
-    acquire = subparsers.add_parser("acquire", help="Retrieve and accept static acquisition sets")
+    acquire = subparsers.add_parser("acquire", help="Retrieve and accept acquisition sets")
     verbs = acquire.add_subparsers(required=True, metavar="<operation>")
     add_local_parsers(verbs)
     for decl in decls:
@@ -253,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write("".join(serialize_block(block) for block in report))
             _json_line({"invocation_id": invocation_id})
             return EXIT_OK
-        if namespace.command in {"acquire-start", "acquire-resume", "acquire-status"}:
+        if namespace.command in {"acquire-start", "acquire-resume", "acquire-status", "acquire-check"}:
             if handle is not None:
                 raise Refused(Refusal("handle-mode", "Local acquisition work is unavailable in handle mode"))
             from science.acquisition.operator import operate

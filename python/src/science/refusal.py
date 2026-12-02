@@ -16,7 +16,7 @@ from beliefs.permit import PermitExceeded
 from beliefs.session import KernelRefusalValue
 
 CODES = frozenset({
-    "set-busy", "retrieval-busy",
+    "set-busy", "retrieval-busy", "traversal-drift", "expansion-refused", "checker-unavailable",
     "allowance-scope", "allowance-exhausted", "allowance-expired", "allowance-closed", "allowance-unavailable",
     "path-confinement-unavailable", "path-outside-run", "capture-exists",
     "bad-peer", "bad-token", "handle-incomplete", "handle-mode", "confinement-unavailable", "run-sealed",

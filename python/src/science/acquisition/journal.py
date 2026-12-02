@@ -21,7 +21,7 @@ from beliefs.holdings.acquisition_log import AcquisitionLog, LogHeader
 from beliefs.identity import v1
 from science.acquisition.binding import seal_identity
 from science.acquisition.bounds import AcquisitionBounds
-from science.acquisition.plan import StaticPlan, parse_plan
+from science.acquisition.plan import AcquisitionPlan, MemberNames, parse_plan, parse_request
 from science.acquisition.request import RequestState
 from science.refusal import INVOCATION_ID_RE, Refusal, Refused
 
@@ -121,9 +121,12 @@ def _planned(seq, seed):
 
 
 class Journal:
-    def __init__(self, path: Path, plan: StaticPlan, bounds: AcquisitionBounds):
+    def __init__(self, path: Path, plan: AcquisitionPlan, bounds: AcquisitionBounds):
         self.path, self.plan, self.bounds = path, plan, bounds
         self.requests = [RequestState(seed) for seed in plan.seeds]
+        self.names = MemberNames()
+        for seed in plan.seeds:
+            self.names.add(seed.name)
         self.position = 1 + len(plan.seeds)
         self.open_positions = {}
         self.partial = False
@@ -197,6 +200,11 @@ class Journal:
         event = row["event"]
         if self.receipt:
             raise ValueError("event after sealed")
+        traversal = "traversal" in self.plan.source
+        if traversal and event in ("partial", "sealing") and any(
+            r.state == "fetched" and not r.expanded for r in self.requests
+        ):
+            raise ValueError("cannot seal before every fetched response is expanded")
         if event == "partial" and row.keys() == {"event"} and not self.partial and self.binding is None:
             states = {request.state for request in self.requests}
             if "fetched" not in states or states == {"fetched"}:
@@ -235,8 +243,23 @@ class Journal:
         if self.binding or self.partial and event != "abandoned":
             raise ValueError("retrieval after an acceptance decision")
         seq = row["seq"]
+        if event == "planned":
+            parent = row.get("parent")
+            if (not traversal or type(seq) is not int or seq != len(self.requests) + 1
+                    or seq > self.bounds.max_requests or type(parent) is not int or not 1 <= parent < seq):
+                raise ValueError("invalid discovered request position or parent")
+            source = self.requests[parent - 1]
+            if source.state != "fetched" or source.expanded:
+                raise ValueError("child must belong to a fetched parent before expansion closes")
+            seed = parse_request({k: v for k, v in row.items() if k not in ("event", "seq", "parent")}, "member")
+            self.names.add(seed.name)
+            self.requests.append(RequestState(seed, parent=parent))
+            return
         if type(seq) is not int or not 1 <= seq <= len(self.requests):
             raise ValueError(f"invalid sequence {seq}")
+        parent = self.requests[seq - 1].parent
+        if event == "attempt-open" and parent and not self.requests[parent - 1].expanded:
+            raise ValueError("attempt before parent expansion closed")
         payload = {key: value for key, value in row.items() if key not in ("event", "seq")}
         self.requests[seq - 1] = self.requests[seq - 1].transition(event, payload, self.bounds.attempts)
         if event == "attempt-open":
@@ -279,6 +302,8 @@ class Journal:
         self.position += 1
 
     def acquisition_log(self):
-        header = LogHeader(self.path.name, "fetched", INSTRUMENT, self.plan.source, ())
+        identity = self.plan.source.get("traversal_identity")
+        instrument = f"science/acquire.v1 (beliefs transport; quarry traversal {identity})" if identity else INSTRUMENT
+        header = LogHeader(self.path.name, "fetched", instrument, self.plan.source, ())
         lines = tuple(request.line(seq) for seq, request in enumerate(self.requests, 1))
         return AcquisitionLog(header, lines)

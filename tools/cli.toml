@@ -1816,7 +1816,20 @@ args = [
 options = [
   { names = ["--file"], value = "string", repeatable = true },
   { names = ["--acquisition"], value = "none" },
+  { names = ["--plan"], value = "none" },
 ]
+
+[[cli.quarry.commands]]
+path = ["plan"]
+summary = "Describe a provider traversal and its seed requests"
+args = [{ name = "resource", value = "string", required = true }]
+options = [{ names = ["--parameters"], value = "path", required = true }]
+
+[[cli.quarry.commands]]
+path = ["successors"]
+summary = "Expand held responses into ordered successor requests"
+output = "json"
+protocol = "quarry-successors-v1"
 
 [[cli.quarry.commands]]
 path = ["term"]
@@ -1916,11 +1929,11 @@ options = [
 
 [[cli.science.commands]]
 path = ["acquire"]
-summary = "Retrieve and accept static acquisition sets"
+summary = "Retrieve and accept acquisition sets"
 
 [[cli.science.commands]]
 path = ["acquire", "start"]
-summary = "Retrieve a static acquisition plan into a new resumable set"
+summary = "Retrieve an acquisition plan into a new resumable set"
 options = [
   { shared = "config", value = "path" },
   { names = ["--plan"], value = "path", required = true },
@@ -1946,6 +1959,14 @@ summary = "Show request states and accepted dataset references"
 options = [
   { shared = "config", value = "path" },
   { names = ["--set"], value = "string", required = true },
+]
+
+[[cli.science.commands]]
+path = ["acquire", "check"]
+summary = "Check an accepted acquisition against its held evidence"
+options = [
+  { shared = "config", value = "path" },
+  { names = ["--report"], value = "string", required = true },
 ]
 
 [[cli.science.commands]]
