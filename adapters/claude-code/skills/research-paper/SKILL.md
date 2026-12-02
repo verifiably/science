@@ -43,12 +43,7 @@ to read it.
 ## Identity and attribution
 
 First check for an existing world source with `record`, then use a verified
-quarry index record. When the index lookup verifies no record for a known DOI,
-the DOI registry's metadata can confirm bibliographic identity if its title
-matches. Fetch that metadata using content negotiation at `doi.org`. Failing
-those routes, proceed only on identifiers supplied and confirmed by the
-person, and state in the reading note
-that identity was not cross-checked. Model memory cannot confirm identity.
+quarry index record. Model memory cannot confirm identity.
 
 With a known DOI, run `quarry search --doi "$doi" --json --allow-partial`
 with the DOI name or `doi:` CURIE in `doi`. Read `coverage` and use the
@@ -57,6 +52,23 @@ ID if fuller metadata is needed. Use the requested DOI and independently
 confirmed identifiers for the same citable version in world lookups. Treat
 a distinct DOI in an index record's cross-references as a lead. Use it for
 identity only after independent evidence ties it to the same citable version.
+
+If the indexes return no verified record for a known DOI, run
+`quarry show doi:<doi> --json`, with `doi:` prefixed once.
+
+- Compare the registry title with the title being checked after normalising both.
+  A non-empty match confirms bibliographic identity. A mismatch stops work on
+  that paper. Treat an empty normalised registry title as missing.
+- `not_found` means the DOI is unregistered. Report the supplied DOI as wrong
+  or unconfirmed and resolve the identifier before proceeding.
+- `metadata_unavailable` means the DOI is registered but usable metadata is
+  unavailable.
+- `rate_limited` or `upstream_failed` leaves identity unresolved. Report the
+  provider failure and hold work on that paper until the lookup can be retried.
+
+For `metadata_unavailable`, a missing registry title, or when no cross-check
+route applies, proceed only on identifiers supplied and confirmed by the person.
+State in the reading note that identity was not cross-checked.
 
 A completed index row with `total: 0` reports a verified zero for that
 index. A failed lookup leaves coverage unresolved. An index that fails or
@@ -140,7 +152,7 @@ choice before promoting.
 0. **Check local records first when given a `source:` address or identifier.**
    Whenever the caller supplies a `source:` address or one or more accepted
    identifiers (`doi`, `pmid`, `isbn`, `accession`, `provider`), call `record` locally
-   first — before any `quarry` lookup, `doi.org` metadata fetch, `source`, or
+   first — before any `quarry` lookup, external metadata fetch, `source`, or
    `source-correct` call (`record` resolves redirects, matches on *any* shared
    identifier, and lists the selected project's notes about each matching source
    and any `source assertions` already anchored in it). Compare every supplied
@@ -238,6 +250,9 @@ choice before promoting.
    summarises what it fetched is not a fetch: its output cannot be hashed or
    quoted. Where the harness has no byte-exact fetch, the skill reads only a
    supplied file. The skill computes the sha256 of the exact bytes it reads.
+   `quarry show doi:` supplies bibliographic metadata only. To quote an abstract,
+   fetch the exact representation and record its SHA-256, media type, URL and
+   the name of the field quoted.
 
    A work outside the indexes has no full-text route here. Its full text is read
    only from a file the person supplies (for an arXiv paper, the PDF they
@@ -334,7 +349,7 @@ without re-reading the paper:
    cited `source:` address with `record` (which resolves through `source-correct`
    redirects to the live `source` and lists `source assertions` already anchored
    in it). Keep the note's own resolved source UID as the anchor, including
-   when it has a positive link. Make zero `quarry` calls, `doi.org` or external metadata fetches,
+   when it has a positive link. Make zero `quarry` calls or external metadata fetches,
    `source` or `source-correct` calls, or paper-file reads.
 2. **Extract reading provenance strictly from the note's *Reading* section.**
    - `source`: the `source:` address cited in the note (pass as cited;

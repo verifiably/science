@@ -39,19 +39,35 @@ for that paper and say so. An accessible abstract is not permission to read it.
    Existing world sources are references by address.
 
    Confirm identity by the first applicable route: an existing source found by
-   `record`; quarry's index record; for a DOI absent from both indexes, the DOI
-   registry's own metadata record fetched by the harness via content negotiation
-   at `doi.org`, whose title must match; finally identifiers supplied and confirmed
-   by the person. In that last route, explicitly record that identity was not
-   cross-checked. Model memory cannot confirm identity.
+   `record`, then a verified quarry index record. Model memory cannot confirm
+   identity.
 
-   Quarry has no DOI lookup: search each index for the DOI in its own native
-   syntax (`--native`), then `show` the returned provider id. Read its
-   cross-references, confirm DOI and PMID refer to the same work, and use every
+   With a known DOI, run `quarry search --doi "$doi" --json --allow-partial`,
+   with the DOI name or `doi:` CURIE in `doi`. Read `coverage` and use verified
+   records in `results`. A failed lookup leaves coverage unresolved. Run
+   `quarry show` with a returned provider ID if fuller metadata is needed.
+   Verify that DOI and PMID refer to the same citable version, and use every
    available confirmed identifier together in subsequent world lookups. Conflicting
    identifiers or titles stop work on that paper. Compare titles after normalising
    case, whitespace, markup and closing punctuation. A new source takes the title
    of the route that confirmed identity, without PubMed's closing full stop.
+
+   If the indexes return no verified record for a known DOI, run
+   `quarry show doi:<doi> --json`, with `doi:` prefixed once.
+
+   - Compare the registry title with the title being checked after normalising
+     both. A non-empty match confirms identity. A mismatch stops work on that
+     paper. Treat an empty normalised registry title as missing.
+   - `not_found` means the DOI is unregistered. Report the supplied DOI as wrong
+     or unconfirmed and resolve the identifier before proceeding.
+   - `metadata_unavailable` means the DOI is registered but usable metadata is
+     unavailable.
+   - `rate_limited` or `upstream_failed` leaves identity unresolved. Report the
+     provider failure and hold work on that paper until the lookup can be retried.
+
+   For `metadata_unavailable`, a missing registry title, or when no cross-check
+   route applies, proceed only on identifiers supplied and confirmed by the
+   person. Record that identity was not cross-checked.
 4. **Find or record each source.** Call `record` with every confirmed identifier
    together (`doi` takes several); inspect its identifiers, corpora and
    `correctable here` result.
@@ -112,6 +128,9 @@ for that paper and say so. An accessible abstract is not permission to read it.
    bytes read. A summarising page reader supplies neither quotable nor hashable
    text. Without a byte-exact fetch, read only a supplied file. Never use publisher
    landing pages to judge access, pirated copies, or model memory as text.
+   `quarry show doi:` supplies bibliographic metadata only. To quote an abstract,
+   fetch the exact representation and record its SHA-256, media type, URL and
+   the name of the field quoted.
 6. **Write the synthesis.** Use `topic` with a name, non-empty body and this query
    form, naming every source the synthesis cites:
 
