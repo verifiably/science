@@ -13,7 +13,7 @@ from beliefs.source import source_address
 from helpers.reservation import (
     COMMANDS, assignment_facet, assignment_node, event_facet, event_node, hold_record, no_writer_act, write_payload,
 )
-from helpers.research import correct_source, research_rig
+from helpers.research import correct_source, raw_write_node, research_rig
 from helpers.snapshot import snapshot
 from helpers.world import build_shared_world_with_evidence, mount_config
 from science.commands.reservation_statement import write
@@ -115,6 +115,7 @@ def test_preflight_refuses_a_superseded_spelling_and_names_the_live_address(shar
     refusal = caught.value.refusal
     assert refusal.data["check"] == ("exposure" if kind == "exposure-event" else "assignment") + "-ref-unresolved"
     assert f"superseded address of {new!r}" in refusal.message
+    assert refusal.data["live"] == {old: new}
 
 
 # --- succession across a correction ----------------------------------------------
@@ -162,6 +163,16 @@ def test_the_statement_lists_a_respelling_as_groups_and_derives_no_change(shared
     assert (entry["changes"], entry["groups_removed"], entry["groups_added"]) == ([], [cohort], [respelled])
     page = (out / f"{CHAIN}.md").read_text()
     assert f"record `{new}`" in page and f"record `{old}`" in page
+
+
+def test_a_root_naming_a_record_no_corpus_holds_refuses_the_statement(shared, tmp_path):
+    missing = "source:" + "0" * 64
+    raw_write_node(shared.write_root, assignment_node(
+        assignment_facet(chain=CHAIN, groups=[_group("reserved", missing)]), actor="fixture"))
+    with pytest.raises(Refused) as caught:
+        write(ReadContext.open(shared), chain=CHAIN, directory=tmp_path / "reservation")
+    assert caught.value.refusal.code == "kernel-refused" and caught.value.refusal.data == {"kind": "RefError"}
+    assert not (tmp_path / "reservation").exists()
 
 
 # --- placement -------------------------------------------------------------------

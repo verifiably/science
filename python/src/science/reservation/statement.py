@@ -19,6 +19,7 @@ from beliefs.reservation import (
     Unit,
     assignment_changes,
     assignment_head,
+    record_unit_refs,
     unit_facet,
     unit_from_facet,
 )
@@ -151,8 +152,13 @@ def read_statement(records: LiveRecords, chain: str, scope: str | None, as_of: s
         raise Refused(Refusal("chain-absent", f"chain {chain!r} (scope {scope!r}) has no record in the configured "
                                               "live corpora", {"chain": chain, "scope": scope}))
     events = [stored.exposure_event_value(records.get(ref)) for ref in head.events]
-    # A record unit no captured mount resolves refuses as an unreadable chain, never renders a false change.
-    content = _content(_line(records, head), sorted(events, key=lambda event: (event.observed_at, event.id)),
+    line = _line(records, head)
+    # A record unit no captured mount resolves refuses as an unreadable chain, a root's included, rather than
+    # render a change it cannot judge.
+    for value in line:
+        for ref in record_unit_refs(value):
+            records.get(ref)
+    content = _content(line, sorted(events, key=lambda event: (event.observed_at, event.id)),
                        lambda ref: records.get(ref).id)
     text = json.dumps(content, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     return Statement(head, text.encode(), render_page(content).encode())

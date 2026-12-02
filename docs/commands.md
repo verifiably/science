@@ -453,8 +453,8 @@ Every check runs before the act, so a refusal writes nothing:
   when another copy is acceptable. External evidence tokens pass through. Each record
   unit is a citation of a `source` or `dataset`, and a fresh write names the record's
   live address: an address a correction replaced refuses (`data.check` is
-  `exposure-ref-unresolved` or `assignment-ref-unresolved`) with the live address in
-  the message. A record imported or relocated keeps the spelling it was written with.
+  `exposure-ref-unresolved` or `assignment-ref-unresolved`), and `data.live` maps each
+  such unit to the live address to write instead. A record imported or relocated keeps the spelling it was written with.
 - **Units.** Each term unit's sort is one the configuration's profile declares.
 - **Chain.** Over every configured live corpus, a root's `chain` and `scope` have no
   assignment, and a successor's `predecessor` is the one head and is held by the write
@@ -500,8 +500,9 @@ hide another unit's change of role; the group lists, applied backwards from the 
 groups, give every earlier assignment's groups. `changes` compares record units by the
 record they resolve to among the live corpora read, while the group lists compare facets
 as written: a successor that respells a corrected source derives no change and lists the
-group once removed and once added with the same role. A record unit no live corpus
-resolves refuses the statement rather than render a change it cannot judge. Every unit
+group once removed and once added with the same role. A chain with a record unit no
+live corpus resolves, in any of its assignments, refuses the statement rather than
+render a change it cannot judge. Every unit
 is shown as written; a record unit reads `record <address>`. The root lists all its events and
 inputs, and no groups.
 

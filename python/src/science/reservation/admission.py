@@ -44,10 +44,17 @@ def require_unoccupied(ctx, address: str, kind: str) -> None:
     raise Refused(Refusal("invalid-input", f"{found.address} is already held as a {found.node.kind}", {"occupied": entry}))
 
 
-def _refuse(check: CheckRefusal | None) -> None:
-    if check is not None:
-        raise Refused(Refusal("invalid-input", f"{check.code}: {check.detail}",
-                              {"kind": "ReservationRefused", "check": check.code}))
+def _refuse(check: CheckRefusal | None, cited: dict[str, Located] | None = None,
+            units: tuple[str, ...] = ()) -> None:
+    """A kernel check's refusal. `data.live` maps each record unit written under a superseded address to the
+    live one, so a caller can rewrite the unit."""
+    if check is None:
+        return
+    data: dict[str, object] = {"kind": "ReservationRefused", "check": check.code}
+    live = {ref: cited[ref].address for ref in units if cited and ref in cited and cited[ref].address != ref}
+    if live:
+        data["live"] = live
+    raise Refused(Refusal("invalid-input", f"{check.code}: {check.detail}", data))
 
 
 def _asked(check: Callable[[KindOf], CheckRefusal | None]) -> tuple[str, ...]:
@@ -95,7 +102,7 @@ def admit_event(ctx, value: ExposureEvent, node: Node) -> None:
                                       canonical=_live_address(cited), fresh=True)
 
     cited.update(_citations(ctx, _asked(check)))
-    _refuse(check(lambda ref: cited[ref].node.kind))
+    _refuse(check(lambda ref: cited[ref].node.kind), cited, record_unit_refs(value))
 
 
 def admit_assignment(ctx, value: ReservationAssignment, node: Node) -> None:
@@ -125,7 +132,7 @@ def admit_assignment(ctx, value: ReservationAssignment, node: Node) -> None:
     if value.predecessor is not None:
         require_citation_pins(ctx, value.predecessor)
     _require_head(ctx, value)
-    _refuse(check(lambda ref: record(ref).kind))
+    _refuse(check(lambda ref: record(ref).kind), cited, record_unit_refs(value))
     _refuse(assignment_succession_refusal(
         value, None if predecessor is None else stored.reservation_assignment_value(predecessor),
         canonical=_live_address(cited)))
