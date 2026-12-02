@@ -1803,6 +1803,9 @@ summary = "Show one record"
 args = [
   { name = "curie", value = "string", required = true },
 ]
+options = [
+  { names = ["--samples"], value = "none" },
+]
 
 [[cli.quarry.commands]]
 path = ["files"]
@@ -2103,13 +2106,15 @@ options = [
 
 [[cli.science.commands]]
 path = ["exposure-log"]
-summary = "List recorded exposure events, narrowed by subject or proposition"
+summary = "List recorded exposure events, narrowed by subject, proposition or the events a project's query claims"
 options = [
   { shared = "config", value = "path" },
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
   { names = ["--subject"], value = "string" },
   { names = ["--proposition"], value = "string" },
+  { names = ["--claimed", "--no-claimed"], value = "none" },
+  { shared = "project", role = "select", value = "string", repeatable = false },
 ]
 
 [[cli.science.commands]]

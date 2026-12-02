@@ -1,7 +1,8 @@
 schema_version = 1
 name = "exposure-log"
-purpose = "List recorded exposure events, narrowed by subject or proposition."
+purpose = "List recorded exposure events, narrowed by subject, proposition or the events a project's query claims."
 write_class = "read-only"
+selects = true
 output_budget = 8192
 
 [inputs.subject]
@@ -12,6 +13,10 @@ doc = "A dataset: or source: address the event names among its subjects."
 type = "string"
 required = false
 doc = "A proposition: address the event concerns."
+[inputs.claimed]
+type = "bool"
+required = false
+doc = "List only the events the selected project's query claims (an addresses clause naming the event). Needs a selected project, or project for the call."
 
 [reads]
 families = ["corpus-stored"]

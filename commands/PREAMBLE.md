@@ -7,7 +7,11 @@ topics are shared across projects: asking one needs no selection, and a
 project shows it when their queries select a record in common (`views`).
 A task, decision or note needs a selected project; a fact does not. Corpus
 writes are kernel acts that return their own records; session writes return
-the selection they recorded. Report refusals verbatim,
+the selection they recorded. A write that mints a project, question,
+hypothesis, topic, task, decision, note or inclusion prints the stored id,
+then `address:` (`coord:<address>`, what `--address`, `--target`, `--project`
+and a `Focus:` line take) and `pinned:` (`coord:<address>@<revision>`, for a
+reference to that revision). Report refusals verbatim,
 and never retry with altered inputs, repair, or write around one. Results are
 budgeted: a truncated result ends with a cursor, and continuing with that
 cursor is the only way to see the rest. A command's declared inputs are its

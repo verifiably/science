@@ -85,6 +85,10 @@ def _forward(ctx, project, kinds) -> Report:
     return tuple(blocks + sections) if sections else (*blocks, Text("No shared view shows under this project."))
 
 
+_NO_SELECTION = ("No project is selected, so every standing view is listed without reasons. "
+                 "Select one with `project-select`, or name one with `--project`, to see which views it shows.")
+
+
 def _unselected(ctx, kinds) -> Report:
     """Coordination state alone: no capture, no query evaluation, no reasons."""
     resolver = ctx.coordination()
@@ -93,10 +97,11 @@ def _unselected(ctx, kinds) -> Report:
         for address, resolved in resolver.standing(kind).items():
             tips = tuple((node.uid, node.title) for node in tip_nodes(resolver, resolved))
             rows.append((SHARED_KINDS.index(kind), label(tips), str(address), kind))
+    notice = Text(_NO_SELECTION)
     if not rows:
-        return (Heading("Views"), Text("No shared views stand in the configured corpora."))
-    return (Heading("Views"), KeyVals("views", tuple((address, f"{kind} {name}")
-                                                     for _, name, address, kind in sorted(rows))))
+        return (Heading("Views"), notice, Text("No shared views stand in the configured corpora."))
+    return (Heading("Views"), notice, KeyVals("views", tuple((address, f"{kind} {name}")
+                                                             for _, name, address, kind in sorted(rows))))
 
 
 def _forked(row: ViewRow) -> str:

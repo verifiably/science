@@ -82,6 +82,15 @@ def test_the_unselected_read_lists_every_standing_view_from_coordination_state_a
     assert all(" — " not in value for value in listed.values())  # no reason column
 
 
+def test_the_unselected_read_says_no_project_is_selected(world):
+    text = (views.handle(read(world["ab"])),)
+    from science.report import serialize_block
+    printed = "".join(serialize_block(block) for block in text[0])
+    assert "No project is selected" in printed and "project-select" in printed
+    selected = "".join(serialize_block(block) for block in views.handle(read(world["ab"], selection=world["r"])))
+    assert "No project is selected" not in selected
+
+
 def test_the_reverse_read_examines_every_project_independently_of_the_selection(world):
     for selection in (None, world["r"]):
         report = views.handle(read(world["ab"], selection=selection), of=str(world["q1"]))
@@ -178,6 +187,16 @@ def test_partial_tip_failure_keeps_the_witness_and_names_the_refusal(world):
     unevaluated = section(report, "unevaluated")
     assert sibling.uid in unevaluated[str(world["q1"])] and "address-unknown" in unevaluated[str(world["q1"])]
     assert "divergent:" in unevaluated[str(world["q1"])]
+
+
+def test_project_show_does_not_say_none_for_a_view_it_could_not_decide(world):
+    from science.commands import project_show
+    from science.report import serialize_block
+    mint(world["writer"], "question", "only refused", query("proposition:never-held"))
+    empty = mint(world["writer"], "project", "empty region", query(empty=True))
+    shown = "".join(serialize_block(block) for block in project_show.handle(read(world["ab"], selection=empty)))
+    assert "questions: none shown; 1 undetermined, listed below\n" in shown
+    assert "questions: none\n" not in shown and "hypotheses: none\n" in shown
 
 
 def test_a_view_whose_every_tip_is_refused_is_unevaluated_forward_and_refuses_in_reverse(world):

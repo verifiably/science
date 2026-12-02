@@ -92,15 +92,94 @@ def test_the_log_lists_every_visible_event_by_time_then_id(shared):
     gse, tsi, unmask, interval, knowledge = _three_events(cfg)
     text = _read(cfg, "exposure-log")
     assert _listed(text) == [interval, *sorted([unmask, knowledge])]
-    assert _section(text, "exposure log") == ["subject: any", "proposition: any", "events: 3"]
+    assert _section(text, "exposure log") == ["subject: any", "proposition: any", "claimed by: any", "events: 3"]
     assert _section(text, unmask) == [
-        "observed at: 2026-11-06T09:15:00Z", "channel: read", f"subjects: {gse}",
+        "observed at: 2026-11-06T09:15:00Z", "channel: read", f'subjects: {gse} "GSE24080"',
         'units: testing/cohort "uams-tt2-tt3"', "effect: exposing", "class: unmask", "observer: codex"]
     assert _section(text, interval) == [
-        "observed at: 2026-10-01T00:00:00Z", "channel: read", f"subjects: {tsi}",
+        "observed at: 2026-10-01T00:00:00Z", "channel: read", f'subjects: {tsi} "TSIS1"',
         "units: 2007-11-01T00:00:00Z .. 2008-12-01T00:00:00Z", "effect: non-exposing", "class: training-knowledge",
         "observer: agy/gemini-4-argon"]
     assert _section(text, knowledge)[2:4] == ["subjects: none", "units: none"]
+
+
+def test_a_subject_no_corpus_holds_is_listed_without_a_title(shared):
+    """The writer refuses an unresolved subject, so only a record written around it reaches the read."""
+    cfg = shared
+    held = _source(cfg, "GSE24080")
+    node = event_node(event_facet(channel="read", subjects=sorted([held, "dataset:absent"]), **{"class": "unmask"}),
+                      actor="fixture")
+    raw_write_node(cfg.write_root, node)
+    assert f'subjects: dataset:absent (not held), {held} "GSE24080"' in _section(_read(cfg, "exposure-log"), node.id)
+
+
+def test_a_titles_text_cannot_start_another_report_line(shared):
+    cfg = shared
+    held = _hold(cfg, stored.source_node(title="Two\nlines  \u2028 x", identifiers={"accession": "ODD_1"})).id
+    event = _event(cfg, channel="read", subjects=[held], **{"class": "unmask"})
+    assert f'subjects: {held} "Two\\nlines  \\u2028 x"' in _section(_read(cfg, "exposure-log"), event)
+
+
+def _project(cfg, name, *events) -> str:
+    import yaml
+    query = {"version": "science.view-query.v1", "clauses": [{"all": [{"addresses": list(events)}]}]}
+    with research_rig(cfg, ("project",)) as (d, _):
+        text = d.invoke("project", {"name": name, "query": yaml.safe_dump(query)}).text
+    return "coord:" + re.search(r"project:([0-9a-f]{32})\.", text)[1]
+
+
+def _read_under(cfg, project, **inputs) -> str:
+    with research_rig(cfg, COMMANDS + ("project",)) as (d, _):
+        return _all_pages(d, "exposure-log", inputs) if project is None else _all_pages_in(d, project, inputs)
+
+
+def _all_pages_in(d, project, inputs) -> str:
+    page, text = d.invoke("exposure-log", inputs, project=project).text, ""
+    while match := re.search(r"\n… truncated at \d+ bytes; continue with cursor (\S+)\n$", page):
+        text += page[:match.start()]
+        page = d.invoke("exposure-log", inputs, cursor=match[1], project=project).text
+    return text + page
+
+
+def test_claimed_narrows_the_log_to_the_events_a_projects_query_claims(shared):
+    cfg = shared
+    gse, tsi, unmask, interval, knowledge = _three_events(cfg)
+    project = _project(cfg, "mm", unmask, knowledge)
+    _project(cfg, "sun", interval)
+    for name in ("mm", project):
+        text = _read_under(cfg, name, claimed=True)
+        assert _listed(text) == sorted([unmask, knowledge])
+        (claimed_by,) = [line for line in _section(text, "exposure log") if line.startswith("claimed by: ")]
+        assert re.fullmatch(rf"claimed by: {project}@[0-9a-f]{{32}}", claimed_by)
+        assert "events: 2" in _section(text, "exposure log")
+    assert _listed(_read_under(cfg, "mm", claimed=True, subject=gse)) == [unmask]
+    assert _listed(_read_under(cfg, "mm", claimed=True, subject=tsi)) == []
+
+
+def test_a_selected_project_alone_does_not_narrow_the_log(shared):
+    cfg = shared
+    _, _, unmask, interval, knowledge = _three_events(cfg)
+    _project(cfg, "mm", unmask)
+    assert set(_listed(_read_under(cfg, "mm"))) == {unmask, interval, knowledge}
+    assert set(_listed(_read_under(cfg, "mm", claimed=False))) == {unmask, interval, knowledge}
+
+
+def test_claimed_without_a_project_refuses(shared):
+    _three_events(shared)
+    with research_rig(shared, COMMANDS) as (d, _):
+        with pytest.raises(Refused) as caught:
+            d.invoke("exposure-log", {"claimed": True})
+    assert caught.value.refusal.code == "no-current-project"
+
+
+def test_claimed_on_a_world_without_coordination_refuses_as_such(shared):
+    _three_events(shared)
+    with research_rig(replace(shared, coordination=None), COMMANDS) as (d, ctx):
+        with pytest.raises(Refused) as expected:
+            ctx.coordination()
+        with pytest.raises(Refused) as caught:
+            d.invoke("exposure-log", {"claimed": True})
+    assert caught.value.refusal.code == expected.value.refusal.code != "no-current-project"
 
 
 def test_the_read_surface_does_not_depend_on_coordination(shared):

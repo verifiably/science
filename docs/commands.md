@@ -135,7 +135,9 @@ Exact current inputs, defaults and prompts are the public files under
 [`commands/`](../commands/); CLI help and MCP schemas derive from them.
 
 - `record` reads a world address, a coordination address (optionally pinned), or
-  the stored coordination id printed by a write reply. Alternatively, give one
+  the stored coordination id printed by a write reply. A coordination record prints
+  its one-line fields, then its query (or other multi-line field) and its body, each
+  under a heading naming it; an empty body reads `(empty)`. Alternatively, give one
   or more source identifiers. `--doi` repeats, so a journal DOI and an arXiv DOI
   can be looked up together, and `--provider` takes one provider identifier,
   such as an explicit arXiv revision. A source matching on any supplied
@@ -157,9 +159,18 @@ Exact current inputs, defaults and prompts are the public files under
   its decoded record; an assignment, current or historical, also prints its group
   changes from its predecessor. A malformed record, or a predecessor that is missing
   or held in differing copies, refuses.
+- A write that mints a project, question, hypothesis, topic, task, decision, note or
+  inclusion replies `[<kind>] <stored id> uid=<revision>`, the title, then
+  `address: coord:<address>` and `pinned: coord:<address>@<revision>`. Commands take the
+  address (a subordinate record's is `coord:<project>/<local>`); `pinned` names that
+  revision where a reference must not follow later revisions. Parse the first line for
+  the stored id and the lines after the title for the addresses.
 - `project-show` shows the selected or explicitly named project's query, its
   open and closed tasks, decisions and notes, and the questions, hypotheses,
-  topics and themes it shows.
+  topics and themes it shows. A section with no rows reads `<section>: none`, so
+  silence never stands for an empty section; a view kind whose rows could not be decided
+  (a refused query, an incomplete capture) reads `none shown; <n> undetermined, listed below`; with no project selected it refuses
+  `no-current-project`.
 - `source` mints a world source without a project selection, with a publisher
   title and at least one DOI, PMID, ISBN, accession or provider identifier.
   `--provider` takes `<registry>:<local>` for a standing product or series that no
@@ -234,7 +245,14 @@ Exact current inputs, defaults and prompts are the public files under
   second (`T00:00:00Z`) is. `--subject` (a `dataset:` or `source:` address) and
   `--proposition` match the address the event stores, and intersect. A malformed
   filter refuses `invalid-input` with `data.field` before any record is read; a
-  well-formed one that matches nothing lists no events.
+  well-formed one that matches nothing lists no events. `--claimed` narrows the list
+  to the events the selected project's query claims (a clause holding one
+  `addresses` predicate that names the event; the same rule `reservation-statement`
+  attributes by), for the project selected or named with `--project`. It refuses
+  `no-current-project` without one, and a selected project alone does not narrow the
+  list. The summary's `claimed by` row names the project at the revision read, or
+  `any`. Each subject prints as its address and quoted title; a subject no configured
+  corpus holds prints `(not held)`.
 - `reservation-head` shows the head of one exact `--chain` and `--scope` (the
   program-level chain when `--scope` is omitted): its predecessor, rule, frozen input
   digests, considered events, group roles and changes from its predecessor. A chain
@@ -627,9 +645,9 @@ whose subject now lies outside the region; and `unresolved inclusions`. Rows car
 the revision they were read at (`name @uid`, every tip of a divergent view), and the
 `selection` block stamps the capture: `complete`, the absent live corpora, and the
 mounted and live corpus states. A capture refusal, a divergent selected project or
-a refused project query refuses `views`. With nothing selected it lists every
-standing view of either address shape from coordination state alone, without
-reasons. `views --of <address>` reads every standing project against one view,
+a refused project query refuses `views`. With nothing selected it says
+so and lists every standing view of either address shape from coordination state
+alone, without reasons. `views --of <address>` reads every standing project against one view,
 whatever is selected: `shows`, `included`, `effect undetermined`, `lapsed
 inclusions` and `undetermined` (a project with a refused query, beside any
 effective inclusion it holds). The `view` block states how many projects it

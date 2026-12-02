@@ -45,8 +45,12 @@ and level lists, two procedures and a classification rule. It copies the full
 that world, then uses production declarations and an attended session for every
 analysis act. The session closes even when an invocation fails.
 
-Choose a new absolute directory on certified storage and a disposable home. From
-`science/python`, after the frozen install:
+Choose a new absolute directory on certified storage and a disposable home. A world
+can only live on a volume the kernel certifies: an ext4 volume that is not on its
+allowlist is refused with `CapabilityUnavailable`, and so is a temporary filesystem.
+The write root pins coordination v4, so `project`, `project-select`, `question` and
+`include` work on it as well as the analysis commands. From `science/python`, after the
+frozen install:
 
 ```sh
 export SCIENCE_DEMO_ROOT=/absolute/certified/storage/science-demo

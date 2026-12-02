@@ -929,7 +929,7 @@ def test_mcp_declares_the_exposure_and_reservation_tools():
     protocol = {"invocation_id", "cursor"}
     for name, inputs, required in (
         ("exposure-event", {"payload"}, ["payload"]), ("reservation-assignment", {"payload"}, ["payload"]),
-        ("exposure-log", {"subject", "proposition"}, None), ("reservation-head", {"chain", "scope"}, ["chain"]),
+        ("exposure-log", {"subject", "proposition", "claimed", "project"}, None), ("reservation-head", {"chain", "scope"}, ["chain"]),
         ("reservation-statement", {"chain", "scope", "check", "as_of", "block_on", "all_considered", "project"},
          ["chain", "check"]),
     ):

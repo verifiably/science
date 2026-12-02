@@ -40,3 +40,11 @@ def test_a_query_the_kernel_rejects_is_kernel_refused(certified_work):
         with pytest.raises(Refused) as caught:
             d.invoke("project", {"name": "bad", "query": bad})
     assert caught.value.refusal.code == "kernel-refused"
+
+
+def test_the_reply_prints_the_address_and_its_pinned_form(certified_work):
+    """Later commands take `coord:<address>` or `coord:<address>@<revision>`, not the stored id."""
+    with coordination_rig(certified_work, ("project",)) as (d, _):
+        out = d.invoke("project", {"name": "health", "query": QUERY})
+    project, revision = ADDRESS.search(out.text).groups()
+    assert out.text.splitlines()[2:] == [f"address: coord:{project}", f"pinned: coord:{project}@{revision}"]

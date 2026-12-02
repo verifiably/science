@@ -73,11 +73,25 @@ def _run_detail(node) -> tuple[str, ...]:
     return tuple(f"output: {name} {digest}" for name, digest in closure.result.outputs)
 
 
+def _coordination_detail(node) -> tuple[str, ...]:
+    """The address commands take (`--address`, `--target`, a `Focus:` line) and its revision-pinned form,
+    which the stored id (`<kind>:<root>[.<local>].<revision>`) printed beside them does not spell."""
+    from beliefs.coordination import stored_id_address
+    address = stored_id_address(node.id)
+    if address is None:
+        raise RuntimeError(f"{node.id}: a {node.kind} record carries no coordination address")
+    return (f"address: {address}", f"pinned: {address.pinned(node.uid)}")
+
+
 def _detail(node) -> tuple[str, ...]:
-    """What the kernel observed, read from the stored record: an assessment's
-    outcome, a verification's scope and verdict, a run's result manifest, a
-    holdings observation's outcome, and a re-check report's entries."""
+    """What the kernel observed, read from the stored record: a coordination
+    record's address, an assessment's outcome, a verification's scope and
+    verdict, a run's result manifest, a holdings observation's outcome, and a
+    re-check report's entries."""
     from beliefs import stored
+    from beliefs.coordination import ORDINARY_COORDINATION_KINDS
+    if node.kind in ORDINARY_COORDINATION_KINDS:
+        return _coordination_detail(node)
     if node.kind == "assessment":
         return _assessment_detail(node)
     if node.kind == "verification":

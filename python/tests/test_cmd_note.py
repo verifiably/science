@@ -44,6 +44,16 @@ def test_a_note_is_minted_in_the_project(certified_work):
             f"[note] note:{project.root}.")
 
 
+def test_a_notes_reply_prints_its_subordinate_address(certified_work):
+    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+        project = selected(d)
+        out = d.invoke("note", {"name": "Discussion", "body": "Reasoning"})
+    stored = re.match(rf"\[note\] note:{project.root}\.([0-9a-f]{{32}})\.([0-9a-f]{{32}}) ", out.text)
+    local, revision = stored.groups()
+    assert out.text.splitlines()[2:] == [
+        f"address: coord:{project.root}/{local}", f"pinned: coord:{project.root}/{local}@{revision}"]
+
+
 @pytest.mark.parametrize("body", ["", "  ", "\n\n"])
 def test_a_blank_body_refuses_before_any_act(certified_work, body):
     with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, ctx):
