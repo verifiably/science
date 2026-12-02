@@ -14,6 +14,7 @@ from beliefs.session import KernelRefusalValue
 
 from science.canonical import canonicalize, input_digest
 from science.cursor import ReadCursor, WriteCursor, decode, encode
+from science.pretty import Presentation, render_pretty
 from science.refusal import INVOCATION_ID_RE, READ_REFUSALS, Refusal, Refused, kernel_refusal, mint_token
 from science.render import RenderedPage, render_page, render_terminal, report_digest
 from science.report import Report, SelectionBlock, pin_block, read_tail, serialize_block, write_tail
@@ -119,6 +120,7 @@ class Dispatcher:
         cursor: str | None = None,
         project: str | None = None,
         terminal_width: int | None = None,
+        pretty: Presentation | None = None,
     ) -> Outcome:
         valid_iid = type(invocation_id) is str and INVOCATION_ID_RE.fullmatch(invocation_id) is not None
         iid = invocation_id if valid_iid else mint_token()
@@ -156,6 +158,9 @@ class Dispatcher:
                 return self._invoke_write(decl, canonical, iid)
             report = self._read_report(decl, project, canonical)
             page = self._render(decl, canonical, report, (0, 0))
+            if pretty is not None:
+                # A person asked for the whole report: no budget, cursor or digest applies to it.
+                return Outcome(page.text, iid, terminal_text=render_pretty(report, pretty))
             if terminal_width is not None and decl.name in {"status", "next"} and page.next_position is None:
                 text = render_terminal(report, width=terminal_width)
                 if len(text.encode()) <= decl.output_budget:

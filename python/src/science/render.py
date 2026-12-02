@@ -9,6 +9,11 @@ from dataclasses import dataclass
 from science.cursor import MARKER_TEMPLATE
 from science.report import Finding, KeyVals, RecordBlock, Report, SelectionBlock, serialize_block
 
+__all__ = [
+    "AuditViolation", "RenderedPage", "audit_session_report", "audit_sharing_report", "audit_write_report",
+    "display_cells", "omitted_line", "render_full", "render_page", "render_terminal", "report_digest",
+]
+
 
 class AuditViolation(Exception):
     pass
@@ -62,20 +67,25 @@ def render_full(report: Report) -> str:
     return "".join(serialize_block(block) for block in report)
 
 
-def _cells(text: str) -> int:
+def display_cells(text: str) -> int:
     return sum(0 if unicodedata.category(char) in {"Mn", "Me", "Cf"} else
                2 if unicodedata.east_asian_width(char) in {"W", "F"} else 1 for char in text)
 
 
+def omitted_line(count: int) -> str:
+    """The fold count a limited `next` report shows with its rows."""
+    return f"… {count} more {'proposition' if count == 1 else 'propositions'}"
+
+
 def _terminal_fields(heading: str, value: str, width: int, indent: str) -> list[str]:
     joined = f"{heading} {value}"
-    if _cells(joined) <= width:
+    if display_cells(joined) <= width:
         return [joined + "\n"]
     lines = [heading + "\n"]
     pending = ""
     for word in value.split():
         joined = f"{pending} {word}" if pending else word
-        if pending and _cells(indent + joined) > width:
+        if pending and display_cells(indent + joined) > width:
             lines.append(indent + pending + "\n")
             pending = word
         else:
@@ -105,20 +115,19 @@ def render_terminal(report: Report, *, width: int = 100) -> str:
         elif isinstance(block, Finding) and block.corpus_id in placed:
             continue
         elif isinstance(block, KeyVals) and block.title.startswith("records in "):
-            label_width = max((_cells(key) for key, _ in block.pairs), default=0)
-            value_width = max((_cells(value) for _, value in block.pairs), default=0)
+            label_width = max((display_cells(key) for key, _ in block.pairs), default=0)
+            value_width = max((display_cells(value) for _, value in block.pairs), default=0)
             lines.append(f"\n{block.title}:\n")
             for key, value in block.pairs:
                 if label_width + value_width + 4 <= width:
-                    gap = 2 + label_width - _cells(key) + value_width - _cells(value)
+                    gap = 2 + label_width - display_cells(key) + value_width - display_cells(value)
                     lines.append(f"  {key}{' ' * gap}{value}\n")
                 else:
                     lines.extend(_terminal_fields(f"  {key}:", value, width, "    "))
         else:
             lines.append(serialize_block(block))
             if isinstance(block, KeyVals) and block.omitted:
-                noun = "proposition" if block.omitted == 1 else "propositions"
-                lines.append(f"  … {block.omitted} more {noun}\n")
+                lines.append(f"  {omitted_line(block.omitted)}\n")
     return "".join(lines)
 
 

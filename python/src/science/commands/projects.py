@@ -24,6 +24,6 @@ def handle(ctx) -> Report:
             text += " (selected)"
         rows.append((min((tip.title for tip in tips), default=""), str(address), text))
     rows.sort()
-    return (Heading("Projects"),
-            KeyVals("projects", tuple((address, text) for _, address, text in rows)
-                    or (("none", "no projects"),)))
+    listed = (KeyVals("projects", tuple((address, text) for _, address, text in rows), named=True)
+              if rows else KeyVals("projects", (("none", "no projects"),)))
+    return (Heading("Projects"), listed)
