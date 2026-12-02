@@ -336,6 +336,25 @@ def test_the_next_open_mounts_the_tip_only(adopted):
     assert registry.root_for(first) not in cfg.world.corpus_roots
 
 
+def test_an_unavailable_holdings_reducer_keeps_the_predecessor(adopted):
+    from beliefs.holdings.reduce import holdings_rule_bundle
+    from beliefs.root import open_world
+    from beliefs.world.rules import binding_for, remove_rule_binding
+    from helpers.world import FIXTURE_AUTHORITY
+
+    first = a_identity(adopted.a)["corpus_id"]
+    successor = publish_again(adopted, LOC_A)
+    world = open_world(adopted.b.world, authority=FIXTURE_AUTHORITY)
+    remove_rule_binding(world, binding_for(holdings_rule_bundle()))
+
+    text = _adopt(adopted, LOC_A, successor).text
+
+    assert _states(text) == ["fetched", "admitted", "mounted"]
+    assert f"retention {first}:\n  kept: dependency (provenance observations (RuleNotHeld))" in text
+    registry = SharingRegistry(adopted.b.sharing_root)
+    assert registry.pin(first).state == registry.pin(successor).state == "mounted"
+
+
 def test_a_successor_reports_configuration_retention(adopted):
     from dataclasses import replace
     cid1 = a_identity(adopted.a)["corpus_id"]

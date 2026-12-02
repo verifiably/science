@@ -89,8 +89,8 @@ Codes: `unknown-command`, `invalid-input`, `permit-exceeded`, `outcome-unknown`,
 kind/reason or permit requirement/capability in `data`; callers should use codes
 and detail instead of parsing prose. These are refusals, not evidence of a run.
 
-If a holdings read cannot resolve the world's holdings reducer, the command
-returns `kernel-refused` with `data.kind` set to `RuleNotHeld`.
+A command blocked by an unavailable holdings reducer returns `kernel-refused`
+with `data.kind` set to `RuleNotHeld`.
 
 ## Paging and cursor format
 
