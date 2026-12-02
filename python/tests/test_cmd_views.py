@@ -82,6 +82,15 @@ def test_the_unselected_read_lists_every_standing_view_from_coordination_state_a
     assert all(" — " not in value for value in listed.values())  # no reason column
 
 
+def test_the_unselected_read_says_no_project_is_selected(world):
+    text = (views.handle(read(world["ab"])),)
+    from science.report import serialize_block
+    printed = "".join(serialize_block(block) for block in text[0])
+    assert "No project is selected" in printed and "project-select" in printed
+    selected = "".join(serialize_block(block) for block in views.handle(read(world["ab"], selection=world["r"])))
+    assert "No project is selected" not in selected
+
+
 def test_the_reverse_read_examines_every_project_independently_of_the_selection(world):
     for selection in (None, world["r"]):
         report = views.handle(read(world["ab"], selection=selection), of=str(world["q1"]))

@@ -102,10 +102,22 @@ def test_project_show_renders_the_selection_in_section_order(certified_work):
     assert ": Does PHF19 track stage? @" in text and ": Use the coarse query\n" in text
 
 
-def test_a_project_with_no_records_says_so(certified_work):
-    with coordination_rig(certified_work, NAMES) as (d, _):
+def test_a_project_with_no_records_states_every_empty_section(certified_work):
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
         d.invoke("project-select", {"target": str(mint_project(d, "health"))})
-        assert d.invoke("project-show", {}).text.endswith("No questions, hypotheses, tasks, decisions, topics or notes yet.\n")
+        text = d.invoke("project-show", {}).text
+    assert text.endswith(
+        "open tasks: none\nquestions: none\nhypotheses: none\ntopics: none\nthemes: none\n"
+        "decisions: none\nnotes: none\nclosed tasks: none\n")
+
+
+def test_only_the_sections_without_rows_say_none(certified_work):
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        d.invoke("project-select", {"target": str(mint_project(d, "health"))})
+        _task(d, "hold")
+        text = d.invoke("project-show", {}).text
+    assert "open tasks:\n" in text and "open tasks: none" not in text
+    assert "closed tasks: none\n" in text and "questions: none\n" in text
 
 
 def test_project_binds_this_show_only(certified_work):
@@ -159,7 +171,7 @@ def test_a_divergent_task_renders_once_under_open_tasks_with_every_tip(certified
         twin = _twin(real, "hold it")
         _diverge(monkeypatch, "task", hold, real, twin)
         text = d.invoke("project-show", {}).text
-    assert "closed tasks:" not in text and text.count(str(hold)) == 1
+    assert "closed tasks:\n" not in text and text.count(str(hold)) == 1
     assert f"open tasks:\n  {hold}: divergent: " in text
     assert f"hold @{real.uid}" in text and f"hold it @{twin.uid}" in text
 

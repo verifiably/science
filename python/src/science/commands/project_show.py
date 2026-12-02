@@ -65,8 +65,8 @@ def _shown(ctx):
     for kind, title in _SHOWN:
         rows = tuple((str(row.address), label(row.tips)) for row in listing.rows
                      if row.kind == kind and row.pair is not None and row.pair.shows == "yes")
-        if rows:
-            by_kind.append(KeyVals(title, tuple(sorted(rows, key=lambda row: (row[1], row[0])))))
+        by_kind.append(KeyVals(title, tuple(sorted(rows, key=lambda row: (row[1], row[0])))) if rows
+                       else Text(f"{title}: none"))
     others = [section for section in sections if section.title != "shown"]
     return listing.project, by_kind + others
 
@@ -102,10 +102,11 @@ def handle(ctx) -> Report:
     for kind, title in _OWN:
         blocks += _section(title, _entries(resolver, kind, ctx.selection), _named)
     blocks += _section("closed tasks", closed_tasks, _task)
-    if len(blocks) == 2:
-        blocks.append(Text("No questions, hypotheses, tasks, decisions, topics or notes yet."))
     return tuple(blocks)
 
 
 def _section(title, entries, describe) -> list:
-    return [KeyVals(title, tuple((address, _label(tips, describe)) for _, address, tips in entries))] if entries else []
+    """The section's rows, or a line saying it has none: an empty section is stated, never omitted."""
+    if not entries:
+        return [Text(f"{title}: none")]
+    return [KeyVals(title, tuple((address, _label(tips, describe)) for _, address, tips in entries))]

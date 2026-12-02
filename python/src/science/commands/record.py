@@ -22,7 +22,8 @@ __all__ = ["handle"]
 
 
 def _yaml(value):
-    return yaml.safe_dump(value, sort_keys=True).rstrip()
+    # A bare scalar dumps with a trailing `...` document-end line, which is not part of its value.
+    return yaml.safe_dump(value, sort_keys=True).removesuffix("\n...\n").rstrip()
 
 
 def _relation_dicts(relations):
@@ -37,12 +38,21 @@ def _coord_address(node):
 
 
 def _coord_blocks(node):
+    """A coordination record's identity and one-line fields, then each multi-line field (the query,
+    a task's dependencies) and the body under a heading naming it."""
     address = _coord_address(node)
     pairs = [("address", str(address)), ("pinned", str(address.pinned(node.uid))),
              ("uid", node.uid), ("name", node.title)]
-    pairs += [(key, _yaml(value)) for key, value in sorted(content_of(node).items())
-              if key not in ("name", "body")]
-    return [KeyVals(node.kind, tuple(pairs)), Text(node.body)]
+    long_fields = []
+    for key, value in sorted(content_of(node).items()):
+        if key in ("name", "body"):
+            continue
+        rendered = _yaml(value)
+        (long_fields if "\n" in rendered else pairs).append((key, rendered))
+    blocks = [KeyVals(node.kind, tuple(pairs))]
+    for key, rendered in long_fields:
+        blocks += [Heading(key), Text(rendered)]
+    return [*blocks, Heading("body"), Text(node.body if node.body else "(empty)")]
 
 
 def _notes(ctx, node):

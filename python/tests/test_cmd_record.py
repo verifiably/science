@@ -118,7 +118,7 @@ def test_a_coordination_record_by_coord_address_and_by_stored_id(certified_work)
         for ref in (address, f"{address}@{uid}", stored_id):
             text = d.invoke("record", {"address": ref}).text
             assert f"address: {address}\n" in text
-            assert f"pinned: {address}@{uid}" in text and "Full body" in text and "query:" in text
+            assert f"pinned: {address}@{uid}" in text and "Full body" in text and "## query\n" in text
 
 
 def test_a_divergent_address_prints_every_tip(certified_work, monkeypatch):
@@ -690,7 +690,7 @@ def test_a_shared_view_reads_by_root_address_pinned_address_and_stored_id(certif
         for ref in (address, f"{address}@{uid}", stored_id):
             text = d.invoke("record", {"address": ref}).text
             assert f"address: {address}\n" in text and f"pinned: {address}@{uid}" in text
-            assert "Full body" in text and "query:" in text and "view_id" not in text
+            assert "Full body" in text and "## query\n" in text and "view_id" not in text
 
 
 def test_an_inclusion_and_a_theme_read_by_address_and_stored_id(certified_work):
@@ -737,3 +737,27 @@ def test_a_malformed_successor_is_reported_with_its_holder_never_as_the_old_tip(
     assert refusal.code == "kernel-refused" and refusal.data["kind"] == "CoordinationHistoryMalformed"
     assert refusal.data["record"] == r2.id and refusal.data["holder"] == str(cfg.write_root.resolve())
     assert "R1 wording" not in refusal.message
+
+
+def test_a_question_labels_its_query_and_body(certified_work):
+    from helpers.world import coordination_rig
+    with coordination_rig(certified_work, ("record", "question"), coordination=4) as (d, _):
+        out = d.invoke("question", {"name": "Does it hold?", "query": QUERY, "body": "Narrows nothing.\nTwo-sided."}).text
+        address = re.search(r"^address: (coord:\S+)$", out, re.M).group(1)
+        text = d.invoke("record", {"address": address}).text
+    lines = text.splitlines()
+    assert "## query" in lines and "## body" in lines
+    assert lines.index("## query") < lines.index("## body")
+    assert text.endswith("## body\nNarrows nothing.\nTwo-sided.\n")
+    assert not any(line.startswith("  query:") for line in lines)
+    assert "kinds:" in text[text.index("## query"):text.index("## body")]
+    assert not any(line == "..." for line in lines)  # a scalar field carries no document-end marker
+
+
+def test_an_empty_body_is_labelled_not_blank(certified_work):
+    from helpers.world import coordination_rig
+    with coordination_rig(certified_work, ("record", "question"), coordination=4) as (d, _):
+        out = d.invoke("question", {"name": "Bare?", "query": QUERY}).text
+        address = re.search(r"^address: (coord:\S+)$", out, re.M).group(1)
+        text = d.invoke("record", {"address": address}).text
+    assert text.endswith("## body\n(empty)\n")
