@@ -8,12 +8,13 @@ import shutil
 import socket
 import sys
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from science.config import ReadContext, load_config, resolve_config_path
 from science.dispatch import Dispatcher
 from science.loader import production_tree, resolve_handlers
+from science.pretty import COLOR_CHOICES, Presentation, color_enabled, envelope_text, render_pretty, restyle_text
 from science.refusal import (
     INVOCATION_ID_RE, SESSION_ACTOR_RE, WORLD_READ_ERRORS, Refusal, Refused, envelope, kernel_refusal, mint_token,
 )
@@ -98,8 +99,20 @@ def _add_command(
         parser.add_argument("--detached", action="store_true", help="Read without settling pending transactions.")
 
 
+def _presentation_options() -> argparse.ArgumentParser:
+    """`--pretty` and `--color`, accepted before and after a command. Their defaults are
+    suppressed so an absent option after the command keeps the one given before it."""
+    shown = argparse.ArgumentParser(add_help=False, argument_default=argparse.SUPPRESS)
+    shown.add_argument("--pretty", action="store_true",
+                       help="Print text for a person: the whole report laid out for the terminal, and a "
+                            "readable line in place of the JSON envelope.")
+    shown.add_argument("--color", choices=COLOR_CHOICES, metavar="WHEN",
+                       help="Colour pretty output: auto, always or never (default: SCIENCE_COLOR, then never).")
+    return shown
+
+
 def _command_options() -> argparse.ArgumentParser:
-    common = argparse.ArgumentParser(add_help=False)
+    common = argparse.ArgumentParser(add_help=False, parents=[_presentation_options()])
     common.add_argument("--config", type=Path)
     common.add_argument("--invocation-id", dest="invocation_id")
     common.add_argument("--continue", dest="cursor")
@@ -107,7 +120,7 @@ def _command_options() -> argparse.ArgumentParser:
 
 
 def build_parser(decls) -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="science")
+    parser = argparse.ArgumentParser(prog="science", parents=[_presentation_options()])
     parser.add_argument("-V", "--version", action="version", version="science 0.1.0")
     common = _command_options()
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="<command>")
@@ -122,6 +135,7 @@ def build_parser(decls) -> argparse.ArgumentParser:
             _add_command(subparsers, decl, common)
     export = subparsers.add_parser(
         "export-run", help="Export all held targets of a production run to a new local directory",
+        parents=[_presentation_options()],
     )
     selector = export.add_mutually_exclusive_group(required=True)
     selector.add_argument("--run", help="Production run reference.")
@@ -167,6 +181,50 @@ def build_parser(decls) -> argparse.ArgumentParser:
 
 def _json_line(value: dict[str, object]) -> None:
     sys.stderr.write(json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n")
+
+
+@dataclass(frozen=True)
+class _Shown:
+    """Pretty output was asked for: how stdout and stderr are each shown."""
+    out: Presentation
+    err: Presentation
+
+
+def _shown(parser: argparse.ArgumentParser, namespace: argparse.Namespace, declarations) -> _Shown | None:
+    """The presentation `--pretty` selects, or None for the protocol's report and envelope.
+    `--color` alone decorates nothing: protocol output keeps its bytes."""
+    pretty = getattr(namespace, "pretty", False)
+    flag = getattr(namespace, "color", None)
+    if not pretty and flag is None:
+        return None
+    if namespace.command not in {decl.name for decl in declarations} | {"export-run"}:
+        parser.error(f"--pretty and --color apply to commands that print a report; "
+                     f"{namespace.command} prints its own output")
+    if not pretty:
+        return None
+    try:
+        out = color_enabled(flag, os.environ, isatty=sys.stdout.isatty())
+        err = color_enabled(flag, os.environ, isatty=sys.stderr.isatty())
+    except ValueError as error:
+        parser.error(str(error))
+    width = shutil.get_terminal_size((100, 0)).columns if sys.stdout.isatty() else 100
+    truecolor = os.environ.get("COLORTERM") in ("truecolor", "24bit")
+    return _Shown(Presentation(width, out, truecolor), Presentation(width, err, truecolor))
+
+
+def _envelope(payload: dict[str, object], shown: _Shown | None, *, acted: bool = False) -> None:
+    """The invocation envelope on stderr: the protocol's JSON line, or under `--pretty` a
+    readable one, which names a successful invocation only when it `acted`."""
+    if shown is None:
+        _json_line(payload)
+    else:
+        sys.stderr.write(envelope_text(payload, shown.err, show_invocation=acted))
+
+
+def _report_text(report, shown: _Shown | None) -> str:
+    if shown is None:
+        return "".join(serialize_block(block) for block in report)
+    return render_pretty(report, shown.out)
 
 
 def _bind_invocation_id(value: object) -> str:
@@ -233,13 +291,19 @@ def _ambient_selection(config):
 def main(argv: list[str] | None = None) -> int:
     invocation_id = None
     prepared_environment: str | None = None
+    shown: _Shown | None = None
     try:
         declarations = production_tree()
-        namespace = build_parser(declarations).parse_args(argv)
+        parser = build_parser(declarations)
+        namespace = parser.parse_args(argv)
         if namespace.command == "help":
             build_parser(declarations).parse_args([*namespace.words, "--help"])
             return EXIT_OK
+        requested = _shown(parser, namespace, declarations)
         handle = Handle.from_env(os.environ, config=getattr(namespace, "config", None))
+        if requested is not None and handle is not None:
+            raise Refused(Refusal("handle-mode", "--pretty is unavailable in handle mode"))
+        shown = requested
         if namespace.command == "export-run":
             invocation_id = mint_token()
             if handle is not None:
@@ -250,8 +314,8 @@ def main(argv: list[str] | None = None) -> int:
             with stop_signals_exit():
                 report = export(ReadContext.open_detached(cfg), run=namespace.run,
                                 dataset=namespace.dataset, destination=namespace.to)
-            sys.stdout.write("".join(serialize_block(block) for block in report))
-            _json_line({"invocation_id": invocation_id})
+            sys.stdout.write(_report_text(report, shown))
+            _envelope({"invocation_id": invocation_id}, shown, acted=True)
             return EXIT_OK
         if namespace.command in {"acquire-start", "acquire-resume", "acquire-status", "acquire-check"}:
             if handle is not None:
@@ -275,6 +339,11 @@ def main(argv: list[str] | None = None) -> int:
             return _framework_verb(namespace)
         invocation_id = _bind_invocation_id(namespace.invocation_id)
         namespace.invocation_id = invocation_id
+        if shown is not None and namespace.cursor is not None:
+            raise Refused(
+                Refusal("invalid-input", "--pretty prints the whole report and does not combine with --continue"),
+                invocation_id,
+            )
         declaration = next(decl for decl in declarations if decl.name == namespace.command)
         inputs = {
             spec.name: value
@@ -313,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
             prepared_environment = prepare_environment(workflow_project, prepared_config.operations_root)
             inputs["workflow_environment"] = prepared_environment
         if getattr(namespace, "write_directory", None) is not None:
-            return _write_files(namespace, inputs, handle, invocation_id)
+            return _write_files(namespace, inputs, handle, invocation_id, shown)
         project = getattr(namespace, "project", None)
         detached = getattr(namespace, "detached", False)
         if handle is not None:
@@ -327,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
                 inputs,
                 prepared_environment=prepared_environment,
                 config=prepared_config,
+                shown=shown,
             )
         else:
             inputs = _from_caller(declaration, inputs)
@@ -347,8 +417,10 @@ def main(argv: list[str] | None = None) -> int:
                 ctx = ReadContext.open(config)
                 selection = None if project is not None else _ambient_selection(config)
             dispatcher = Dispatcher(declarations, resolve_handlers(declarations), ctx, selection=selection)
-        presentation = {}
-        if handle is None and sys.stdout.isatty():
+        presentation: dict[str, object] = {}
+        if shown is not None:
+            presentation["pretty"] = shown.out
+        elif handle is None and sys.stdout.isatty():
             presentation["terminal_width"] = shutil.get_terminal_size((100, 0)).columns
         output = dispatcher.invoke(
             namespace.command,
@@ -362,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
         meta: dict[str, object] = {"invocation_id": output.invocation_id}
         if prepared_environment is not None:
             meta["workflow_environment"] = prepared_environment
-        _json_line(meta)
+        _envelope(meta, shown)
         return EXIT_OK
     except Refused as error:
         payload: dict[str, object] = {"refusal": envelope(error.refusal)}
@@ -371,7 +443,7 @@ def main(argv: list[str] | None = None) -> int:
             payload["invocation_id"] = bound_id
         if prepared_environment is not None:
             payload["workflow_environment"] = prepared_environment
-        _json_line(payload)
+        _envelope(payload, shown)
         return EXIT_REFUSED
     except Exception:  # noqa: BLE001 -- CLI last resort
         payload = {"error": {"code": "internal-error", "message": "Internal error"}}
@@ -379,7 +451,7 @@ def main(argv: list[str] | None = None) -> int:
             payload["invocation_id"] = invocation_id
         if prepared_environment is not None:
             payload["workflow_environment"] = prepared_environment
-        _json_line(payload)
+        _envelope(payload, shown)
         return EXIT_INTERNAL
 
 
@@ -459,7 +531,7 @@ def _from_caller(declaration: Declaration, inputs: dict[str, object]) -> dict[st
                          for key in _CALLER_PATHS.get(declaration.name, ()) if key in inputs}}
 
 
-def _write_files(namespace, inputs: dict[str, object], handle, invocation_id: str) -> int:
+def _write_files(namespace, inputs: dict[str, object], handle, invocation_id: str, shown: _Shown | None) -> int:
     """`reservation-statement --write`: render in this process and replace the two files."""
     if handle is not None:
         raise Refused(Refusal("handle-mode", "--write is unavailable in handle mode"), invocation_id)
@@ -477,8 +549,8 @@ def _write_files(namespace, inputs: dict[str, object], handle, invocation_id: st
         report = write(replace(ctx, selection=selection), directory=namespace.write_directory.absolute(), **inputs)
     except WORLD_READ_ERRORS as caught:
         raise Refused(kernel_refusal(caught), invocation_id) from caught
-    sys.stdout.write("".join(serialize_block(block) for block in report))
-    _json_line({"invocation_id": invocation_id})
+    sys.stdout.write(_report_text(report, shown))
+    _envelope({"invocation_id": invocation_id}, shown, acted=True)
     return EXIT_OK
 
 
@@ -489,9 +561,12 @@ def _via_service(
     *,
     prepared_environment: str | None = None,
     config=None,
+    shown: _Shown | None = None,
 ) -> int:
     """Any write-class command goes over the service socket, preserving the
-    read path's public wire: text on stdout, one JSON line on stderr."""
+    read path's public wire: text on stdout, one JSON line on stderr. The reply
+    carries the report as text, not blocks, so `--pretty` keeps its layout and
+    only mutes its identifiers."""
     invocation_id = namespace.invocation_id or mint_token()
     inputs = _from_caller(declaration, inputs)
 
@@ -518,18 +593,18 @@ def _via_service(
     except (FileNotFoundError, ConnectionRefusedError):
         refusal = Refusal("permit-exceeded",
                           "no writer service; start one with: science serve")
-        _json_line(_meta({"invocation_id": invocation_id, "refusal": envelope(refusal)}))
+        _envelope(_meta({"invocation_id": invocation_id, "refusal": envelope(refusal)}), shown)
         return EXIT_REFUSED
     except Refused as error:
-        _json_line(_meta({"invocation_id": error.invocation_id or invocation_id,
-                          "refusal": envelope(error.refusal)}))
+        _envelope(_meta({"invocation_id": error.invocation_id or invocation_id,
+                         "refusal": envelope(error.refusal)}), shown)
         return EXIT_REFUSED
     if reply["ok"]:
-        sys.stdout.write(reply["text"])
-        _json_line(_meta({"invocation_id": reply["invocation_id"]}))
+        sys.stdout.write(reply["text"] if shown is None else restyle_text(reply["text"], shown.out))
+        _envelope(_meta({"invocation_id": reply["invocation_id"]}), shown, acted=True)
         return EXIT_OK
-    _json_line(_meta({"invocation_id": reply.get("invocation_id", invocation_id),
-                      "refusal": reply["refusal"]}))
+    _envelope(_meta({"invocation_id": reply.get("invocation_id", invocation_id),
+                     "refusal": reply["refusal"]}), shown)
     return EXIT_REFUSED
 
 

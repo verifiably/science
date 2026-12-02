@@ -15,9 +15,13 @@ class Heading:
 
 @dataclass(frozen=True)
 class KeyVals:
+    """`omitted` and `named` are presentation only: neither is serialized or digested.
+    `named` says each key is an address and each value leads with the name it carries,
+    so a rendering for a person may put the name first."""
     title: str
     pairs: tuple[tuple[str, str], ...]
     omitted: int = 0
+    named: bool = False
 
 
 @dataclass(frozen=True)

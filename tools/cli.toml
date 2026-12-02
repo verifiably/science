@@ -318,6 +318,7 @@ tier = "automation"
 default_output = "pretty"
 env = "SCIENCE"
 protocol = "science invocation envelope: an invocation_id line per command, exit-3 refusals"
+exception = "offers --pretty and --color auto|always|never before or after every report command although automation tier and under a protocol: --pretty prints human text with a readable envelope in place of the JSON line, and the default report, envelope and exit codes stay the protocol's; reads SCIENCE_COLOR as the colour default; no --json or SCIENCE_FORMAT until the output formats are designed"
 
 [cli.pilot]
 project = "ns"
@@ -1790,6 +1791,7 @@ options = [
   { names = ["--measurement"], value = "string" },
   { names = ["--exact"], value = "none" },
   { names = ["--native"], value = "string" },
+  { names = ["--doi"], value = "string" },
   { names = ["--allow-partial"], value = "none" },
   { shared = "since", role = "bound", value = "when" },
   { shared = "until", role = "bound", value = "when" },

@@ -11,6 +11,8 @@ Use sibling atoms, nodes and beliefs source checkouts and the README's frozen
 install. Install hooks with `git config core.hooksPath .githooks`; keep worktree
 editable dependency paths resolving to the intended sibling revisions. Never
 substitute an unrelated environment to make a failing setup appear hydrated.
+`tools/palette.toml` is a byte-identical copy of hq's `palette.toml`, version 1, from
+which pretty output reads its status roles; refresh it by copying hq main's file.
 `just install` links `bin/science` into `~/.local/bin` from the main checkout only;
 run a worktree's code as `uv run science` from its `python/` or by the explicit path
 `.worktrees/<name>/bin/science`, never by repointing that link.

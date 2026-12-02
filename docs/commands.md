@@ -104,6 +104,40 @@ under its corpus and aligns counts. A complete local `next` report gives the
 number of propositions omitted by the requested limit. The canonical report,
 digest and cursor format are shared by redirected and continued reads.
 
+### Pretty output
+
+`--pretty`, before or after a command that prints a report, prints text for a person.
+It is presentation only: the canonical report, its digest, its budget and its cursors
+are unchanged, and nothing printed under `--pretty` is evidence. Without the option
+every byte of the report and envelope is as described above.
+
+- A local read prints its whole report with no budget and no cursor, so `--pretty`
+  refuses `--continue` as `invalid-input`. Headings lose their markers, key and value
+  columns align, counts align right, a finding stays under the corpus it qualifies, and
+  a line too wide for the terminal continues beneath its label. An identifier is never
+  shortened or split; one wider than the terminal overflows whole. Width is the
+  terminal's, or 100 columns when stdout is not one.
+- A handler may mark a key-value block `named` when each key is an address and each
+  value leads with the name it carries; pretty output then puts the name first. The mark
+  is not serialized or digested.
+- A write goes through the service, whose reply carries the report as text, so its
+  layout stays canonical under `--pretty`.
+- The envelope is readable text on stderr in place of the JSON line: nothing for a
+  successful read, `invocation <id>` for a write, and for a refusal
+  `refused (<code>): <message>` followed by its `data` and the invocation id. Exit codes
+  do not change.
+- `--color auto|always|never` paints pretty output and nothing else. An explicit
+  `always` or `never` wins; otherwise a nonempty `NO_COLOR` suppresses colour; otherwise
+  `SCIENCE_COLOR` and then `never` decide, and `auto` paints only on a terminal. An
+  unknown `SCIENCE_COLOR` value is a usage error under `--pretty`. Identifiers take the
+  muted role, findings the caution role and a refusal's code the alert role, read from
+  hq's palette. Removing the colour codes leaves the unpainted text.
+- Run handles refuse `--pretty` as `handle-mode`, on the JSON envelope. Commands that
+  print no report (`build`, `epoch`, `serve`, `writer`, `mcp`, `adapters`, and the local
+  `acquire` operations) reject both options as a usage error. MCP is unaffected.
+
+There is no `SCIENCE_FORMAT` and no `--json` yet.
+
 A cursor is `scur1.` followed by unpadded URL-safe base64 JSON. The closed forms:
 
 - Read: `{f:"r", c:command, i:input_digest, r:report_digest, b:block, o:offset}`.
