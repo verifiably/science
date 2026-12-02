@@ -319,10 +319,12 @@ def archive_contract_document(work: Path) -> Path:
 
 def build_fixture_world_with_contract(work: Path, *, hold_concepts: bool = True,
                                       hold_levels: bool = True,
-                                      extra_contracts: tuple[DomainContract, ...] = ()) -> ScienceConfig:
+                                      extra_contracts: tuple[DomainContract, ...] = (),
+                                      coordination: int = COORDINATION) -> ScienceConfig:
     """A world whose profile compiles the test contract, with the concept and
-    level lists held (or not)."""
-    cfg = build_contract_world(work, fixture_contract_document(work), extra_contracts=extra_contracts)
+    level lists held (or not), on the given coordination contract version."""
+    cfg = build_contract_world(work, fixture_contract_document(work), extra_contracts=extra_contracts,
+                               coordination=coordination)
     if hold_concepts:
         hold_fixture_dataset(cfg, "concepts.txt", CONCEPTS, "concept vocabulary")
     if hold_levels:
@@ -331,14 +333,16 @@ def build_fixture_world_with_contract(work: Path, *, hold_concepts: bool = True,
 
 
 def build_contract_world(work: Path, document: Path, *, domains: tuple[str, ...] = DOMAINS,
-                         extra_contracts: tuple[DomainContract, ...] = ()) -> ScienceConfig:
-    """Initialize a disposable world for the supplied contract and operator plan."""
+                         extra_contracts: tuple[DomainContract, ...] = (),
+                         coordination: int = COORDINATION) -> ScienceConfig:
+    """Initialize a disposable world for the supplied contract and operator plan, on the given
+    coordination contract version."""
     from beliefs.profile import shipped_base_contract
     from science.contracts import load_contract_document
     base = shipped_base_contract()
     contract, plan = load_contract_document(document, base)
     profile = compile_profile(base, [shipped_domain_contract(ns) for ns in domains] + [contract, *extra_contracts],
-                              coordination=shipped_coordination(COORDINATION))
+                              coordination=shipped_coordination(coordination))
     pins = CorpusPins(
         science_contract="science:" + profile.base_contract_identity,
         domains={ns: f"{ns}:{identity}" for ns, identity in profile.activated_contracts.items()},
@@ -356,7 +360,7 @@ def build_contract_world(work: Path, document: Path, *, domains: tuple[str, ...]
     _install_holdings_reducer(world)
     return ScienceConfig(world=config, operations_root=work / "ops", profile=profile,
                          service_socket=short_socket(work), store_root=work / "store",
-                         coordination=COORDINATION, write_root=corpus_root,
+                         coordination=coordination, write_root=corpus_root,
                          plans=(plan,) if plan is not None else (),
                          available_contracts=(contract, *extra_contracts))
 

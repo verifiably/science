@@ -6,7 +6,8 @@ and runs the production dataset → claim → spec → run → assess → verify
 belief workflow. It requires a certified volume and production confinement.
 `demo.py create ROOT` builds the same world and stops before the first command, for
 a harness probe whose agent runs the commands; `demo.py readback CONFIG` prints the
-world's records at any point of the path.
+world's records at any point of the path. The write root pins coordination v4, so the
+world also supports `project`, `project-select`, `question` and `include`.
 
 Run from `python/` after `uv sync --frozen`, with `PYTHONPATH=tests`. `create` and
 `walk` take an absolute, nonexistent directory; `readback` takes that world's

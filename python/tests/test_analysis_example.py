@@ -60,6 +60,25 @@ def test_documented_example_reaches_a_verified_keyed_belief(certified_work):
     assert sum(line.startswith("run run:") for line in printed) == 2
 
 
+def test_created_world_supports_project_selection_shared_questions_and_inclusion(certified_work):
+    import re
+    example = runpy.run_path(str(ASSETS / "demo.py"))
+    world = example["create"](certified_work / "coordinated")
+    _, session, _, invoke, _ = example["_commands"](world)
+    query = '{"version": "science.view-query.v1", "clauses": []}'
+
+    def address(reply):
+        return re.search(r"^address: (coord:[0-9a-f]{32}(?:/[0-9a-f]{32})?)$", reply, re.M).group(1)
+
+    try:
+        project = address(invoke("project", {"name": "rehearsal", "query": query}))
+        invoke("project-select", {"target": project})
+        shared = address(invoke("question", {"name": "Does it hold?", "query": query}))
+        assert invoke("include", {"address": shared}).startswith("[inclusion] inclusion:")
+    finally:
+        session.close()
+
+
 def test_created_probe_world_holds_only_its_prerequisites(certified_work, tmp_path):
     example = runpy.run_path(str(ASSETS / "demo.py"))
     root = certified_work / "probe"

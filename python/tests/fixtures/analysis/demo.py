@@ -1,7 +1,7 @@
 """Disposable source-checkout example: explicit kernel bootstrap, then science commands.
 
-`create ROOT` builds a fresh world and stops before any analysis act: the world a
-harness probe hands to its agent. `walk ROOT` creates the same world and runs the
+`create ROOT` builds a fresh world, pinned to coordination v4, and stops before any
+analysis act: the world a harness probe hands to its agent. `walk ROOT` creates the same world and runs the
 production dataset -> claim -> spec -> run -> assess -> verify -> belief -> next path.
 `readback CONFIG` prints what a world's write root records, at any point of that path.
 It opens the world detached: it never settles an interrupted world transaction, and
@@ -36,7 +36,7 @@ from beliefs.root import open_corpus
 from beliefs.runrecord import decode_run_closure
 from helpers.analysis import analysis_nodes, bootstrap_analysis
 from helpers.world import (
-    FIXTURE_AUTHORITY, build_contract_world, build_fixture_world_with_contract,
+    COORDINATION_V4, FIXTURE_AUTHORITY, build_contract_world, build_fixture_world_with_contract,
     fixture_bundle, hold_fixture_dataset, write_config_for,
 )
 from science.config import ReadContext, load_config
@@ -86,11 +86,12 @@ class World:
         }
 
 
-def create(root: Path) -> World:
+def create(root: Path, *, coordination: int = COORDINATION_V4) -> World:
+    """The write root pins coordination v4, which `project`, `question` and `include` need."""
     if not root.is_absolute():
         raise ValueError("choose an absolute new directory on certified storage")
     root.mkdir()  # exclusive: never overwrite or reuse another world
-    cfg = build_fixture_world_with_contract(root)
+    cfg = build_fixture_world_with_contract(root, coordination=coordination)
     bootstrap_analysis(cfg)
     config = write_config_for(cfg)
     estimand = root / "estimand.json"
