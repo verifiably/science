@@ -29,6 +29,10 @@ cd science && git config core.hooksPath .githooks
 cd python && uv sync --frozen
 ```
 
+`just install`, from the main checkout, links `bin/science` into `~/.local/bin` so
+`science` runs from any directory with that checkout's environment. It selects no
+world: pass `--config` or set `SCIENCE_CONFIG`. Remove the link to undo it.
+
 From the repository root, `just test-one <pytest args>` runs a focused test selection,
 `just check` runs the hygiene checks, and `just test-full` forces the full test suite on
 a certified host (see `AGENTS.md` for the test execution policy and hosted CI split).
@@ -40,12 +44,12 @@ source-checkout example through its verdict, and the path for your own data and
 analysis. Writes require certified storage; runs require normal confinement.
 The example uses public fixtures and demonstrates plumbing, not a biological finding.
 
-From `python/` after installation:
+After `just install`, from any directory (or as `uv run science ...` from `python/`):
 
 ```sh
-uv run science status --config /absolute/path/science.toml
-uv run science build
-uv run science adapters build --out /absolute/path/generated-adapters
+science status --config /absolute/path/science.toml
+science build
+science adapters build --out /absolute/path/generated-adapters
 ```
 
 World commands read `--config` or `SCIENCE_CONFIG`; configuration is never

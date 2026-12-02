@@ -1,0 +1,13 @@
+#!/bin/sh
+# The science command from any directory: runs this checkout's environment entry point.
+# `just install` links it into ~/.local/bin; the link is followed to find the checkout.
+# It selects no world: pass --config or set SCIENCE_CONFIG as for `uv run science`.
+set -eu
+self=$(readlink -f "$0")
+root=$(dirname "$(dirname "$self")")
+entry="$root/python/.venv/bin/science"
+if [ ! -x "$entry" ]; then
+    echo "science: $entry not found; run uv sync --frozen in $root/python" >&2
+    exit 127
+fi
+exec "$entry" "$@"

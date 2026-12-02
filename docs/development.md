@@ -11,6 +11,9 @@ Use sibling atoms, nodes and beliefs source checkouts and the README's frozen
 install. Install hooks with `git config core.hooksPath .githooks`; keep worktree
 editable dependency paths resolving to the intended sibling revisions. Never
 substitute an unrelated environment to make a failing setup appear hydrated.
+`just install` links `bin/science` into `~/.local/bin` from the main checkout only;
+run a worktree's code as `uv run science` from its `python/` or by the explicit path
+`.worktrees/<name>/bin/science`, never by repointing that link.
 
 1. Add the parser-surface row to `tools/cli.toml` through its producer ownership
    route, then adopt the reviewed source as [tools](../tools/README.md) describes.

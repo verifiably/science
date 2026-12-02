@@ -83,6 +83,8 @@ dependency.
 - `commands/<name>/` — `command.toml` and `prompt.md` per command; `tools/cli.toml` is
   the authority for the surface.
 - `python/` — the package; tests under `python/tests/`.
+- `bin/science` — the launcher `just install` links into `~/.local/bin`; it runs
+  `python/.venv/bin/science` of the checkout the link points into.
 - `docs/` — current public references. Task records and historical working
   documents live in science's separate records home. Application use needs no
   private records; maintainer hygiene checks intentionally use the task registry.
