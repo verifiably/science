@@ -244,7 +244,14 @@ Exact current inputs, defaults and prompts are the public files under
   second (`T00:00:00Z`) is. `--subject` (a `dataset:` or `source:` address) and
   `--proposition` match the address the event stores, and intersect. A malformed
   filter refuses `invalid-input` with `data.field` before any record is read; a
-  well-formed one that matches nothing lists no events.
+  well-formed one that matches nothing lists no events. `--claimed` narrows the list
+  to the events the selected project's query claims (a clause holding one
+  `addresses` predicate that names the event; the same rule `reservation-statement`
+  attributes by), for the project selected or named with `--project`. It refuses
+  `no-current-project` without one, and a selected project alone does not narrow the
+  list. The summary's `claimed by` row names the project at the revision read, or
+  `any`. Each subject prints as its address and quoted title; a subject no configured
+  corpus holds prints `(not held)`.
 - `reservation-head` shows the head of one exact `--chain` and `--scope` (the
   program-level chain when `--scope` is omitted): its predecessor, rule, frozen input
   digests, considered events, group roles and changes from its predecessor. A chain

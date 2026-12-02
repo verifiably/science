@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from beliefs.reservation import ExposureEvent, Group, GroupChange, TermUnit, Unit
 
@@ -50,11 +50,20 @@ def group_text(group: Group) -> str:
     return text
 
 
-def event_block(event: ExposureEvent) -> KeyVals:
+def _subject_text(ref: str, titles: Mapping[str, str | None] | None) -> str:
+    if titles is None:
+        return one_line(ref)
+    title = titles[ref]
+    return f"{one_line(ref)} (not held)" if title is None else f"{one_line(ref)} {quoted(title)}"
+
+
+def event_block(event: ExposureEvent, titles: Mapping[str, str | None] | None = None) -> KeyVals:
+    """`titles` maps each subject to the title of the record holding it, or None when no corpus does;
+    without it the subjects print as bare addresses."""
     return KeyVals(event.id, (
         ("observed at", event.observed_at),
         ("channel", event.channel),
-        ("subjects", _listed(one_line(ref) for ref in event.subjects)),
+        ("subjects", _listed(_subject_text(ref, titles) for ref in event.subjects)),
         ("units", _listed(unit_text(unit) for unit in event.units)),
         ("effect", event.effect),
         ("class", one_line(event.read_class)),
