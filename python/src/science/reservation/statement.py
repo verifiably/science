@@ -13,6 +13,7 @@ from unicodedata import normalize
 
 from beliefs import stored
 from beliefs.reservation import (
+    Canonical,
     ExposureEvent,
     ReservationAssignment,
     Unit,
@@ -101,10 +102,13 @@ def _spelled(value: ReservationAssignment) -> SimpleNamespace:
                  _nfc(group.label), group.basis) for group in value.groups))
 
 
-def _history_entry(value: ReservationAssignment, predecessor: ReservationAssignment | None) -> dict:
+def _history_entry(value: ReservationAssignment, predecessor: ReservationAssignment | None,
+                   canonical: Canonical) -> dict:
+    """`changes` compares record units by the record they resolve to; `groups_removed` and `groups_added` stay
+    literal facet differences, from which the page rebuilds earlier groups."""
     facet = _nfc(value.facet())
     before = {"groups": facet["groups"], "events": [], "inputs": {}} if predecessor is None else _nfc(predecessor.facet())
-    changes = () if predecessor is None else assignment_changes(_spelled(predecessor), _spelled(value))
+    changes = () if predecessor is None else assignment_changes(_spelled(predecessor), _spelled(value), canonical=canonical)
     entry = {
         "address": value.id,
         "assigned_at": facet["assigned_at"],
@@ -124,13 +128,13 @@ def _history_entry(value: ReservationAssignment, predecessor: ReservationAssignm
     return entry
 
 
-def _content(line: tuple[ReservationAssignment, ...], events: list[ExposureEvent]) -> dict:
+def _content(line: tuple[ReservationAssignment, ...], events: list[ExposureEvent], canonical: Canonical) -> dict:
     head = line[-1]
     content = {
         "schema_version": SCHEMA_VERSION,
         "chain": head.chain,
         "head": {"address": head.id, "facet": _nfc(head.facet())},
-        "history": [_history_entry(value, predecessor)
+        "history": [_history_entry(value, predecessor, canonical)
                     for predecessor, value in zip((None, *line), line, strict=False)],
         "events": [{"address": event.id, "facet": _nfc(event.facet())} for event in events],
     }
@@ -147,7 +151,9 @@ def read_statement(records: LiveRecords, chain: str, scope: str | None, as_of: s
         raise Refused(Refusal("chain-absent", f"chain {chain!r} (scope {scope!r}) has no record in the configured "
                                               "live corpora", {"chain": chain, "scope": scope}))
     events = [stored.exposure_event_value(records.get(ref)) for ref in head.events]
-    content = _content(_line(records, head), sorted(events, key=lambda event: (event.observed_at, event.id)))
+    # A record unit no captured mount resolves refuses as an unreadable chain, never renders a false change.
+    content = _content(_line(records, head), sorted(events, key=lambda event: (event.observed_at, event.id)),
+                       lambda ref: records.get(ref).id)
     text = json.dumps(content, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     return Statement(head, text.encode(), render_page(content).encode())
 

@@ -140,7 +140,7 @@ def _world_blocks(ctx, found, incident=()):
             stored.exposure_event_value(node)
         elif node.kind == "reservation-assignment":
             records = LiveRecords.capture(ctx, "reservation-assignment")
-            derived.append(changes_block(assignment_changes_of(records, node.id)))
+            derived.append(changes_block(assignment_changes_of(records, node.id, canonical=records.live_address)))
         pairs += [("relations", _yaml(_relation_dicts(node.relations))), ("facets", _yaml(node.facets))]
     blocks = [KeyVals(node.kind, tuple(pairs)), Text(node.body), *derived, *_source_assertions(ctx, node),
               *_notes(ctx, node)]
