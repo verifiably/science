@@ -79,7 +79,7 @@ def handle(ctx, *, chain: str, check: str, scope: str | None = None, as_of: str 
         require_current(statement, directory, paths)
         claims = read_claims(ctx)
         outstanding = () if as_of is not None else unconsidered_events(
-            statement.head, exposure_events(records.of("exposure-event")), claims)
+            statement.head, exposure_events(records.of("exposure-event")), claims, records.live_address)
     gate.require(statement.head, outstanding)
     blocks = (_summary(statement, paths, as_of), _examined(records, statement, claims.project))
     return blocks if as_of is not None else (*blocks, *unconsidered_blocks(outstanding))

@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from beliefs.reservation import ExposureEvent, ReservationAssignment
+from beliefs.reservation import Canonical, ExposureEvent, ReservationAssignment
 
 from science.refusal import Refusal, Refused
 from science.report import KeyVals
@@ -57,9 +57,10 @@ def gate_of(block_on: Sequence[str], all_considered: bool) -> Gate:
     return Gate(frozenset(block_on), all_considered)
 
 
-def unconsidered_events(head: ReservationAssignment, visible: Iterable[ExposureEvent],
-                        claims: Claims) -> tuple[Unconsidered, ...]:
-    return tuple(Unconsidered(event, claims.whose(event), places(event, head))
+def unconsidered_events(head: ReservationAssignment, visible: Iterable[ExposureEvent], claims: Claims,
+                        canonical: Canonical) -> tuple[Unconsidered, ...]:
+    """`canonical` resolves record units over the same capture `visible` was read from."""
+    return tuple(Unconsidered(event, claims.whose(event), places(event, head, canonical))
                  for event in visible if event.id not in head.events)
 
 

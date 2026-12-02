@@ -8,7 +8,16 @@ from __future__ import annotations
 from collections.abc import Iterable
 from unicodedata import normalize
 
-from beliefs.reservation import OPEN, ROLES, ExposureEvent, IntervalUnit, ReservationAssignment, TermUnit
+from beliefs.reservation import (
+    OPEN,
+    ROLES,
+    Canonical,
+    ExposureEvent,
+    IntervalUnit,
+    RecordUnit,
+    ReservationAssignment,
+    TermUnit,
+)
 
 __all__ = ["OUTSIDE", "PLACES", "UNSCOPED", "places"]
 
@@ -20,15 +29,18 @@ _BEFORE, _AFTER = "", "~"
 _Span = tuple[str, str]
 
 
-def places(event: ExposureEvent, assignment: ReservationAssignment) -> tuple[str, ...]:
+def places(event: ExposureEvent, assignment: ReservationAssignment, canonical: Canonical) -> tuple[str, ...]:
     """Every place the event falls, in `PLACES` order. A unit of another shape than the groups', or a term of a
-    sort they do not use, falls nowhere."""
+    sort they do not use, falls nowhere. `canonical` resolves record units on both sides over one view, so an
+    event and a group naming one record by two spellings across a correction match."""
     if not event.units:
         return (UNSCOPED,)
     found: set[str] = set()
     for unit in event.units:
         if isinstance(unit, TermUnit):
             found |= _term_places(unit, assignment)
+        elif isinstance(unit, RecordUnit):
+            found |= _record_places(unit, assignment, canonical)
         else:
             found |= _interval_places(unit, assignment)
     return tuple(place for place in PLACES if place in found)
@@ -45,6 +57,17 @@ def _term_places(unit: TermUnit, assignment: ReservationAssignment) -> set[str]:
     if unit.sort not in {sort for (sort, _), _ in held}:
         return set()
     return {role for key, role in held if key == _key(unit)} or {OUTSIDE}
+
+
+def _record_places(unit: RecordUnit, assignment: ReservationAssignment, canonical: Canonical) -> set[str]:
+    def identity(ref: str) -> str:
+        return canonical(ref) or ref
+
+    held = [(identity(member.record), group.role) for group in assignment.groups for member in group.units
+            if isinstance(member, RecordUnit)]
+    if not held:
+        return set()
+    return {role for record, role in held if record == identity(unit.record)} or {OUTSIDE}
 
 
 def _span(unit: IntervalUnit) -> _Span:

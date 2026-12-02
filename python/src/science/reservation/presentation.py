@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping
 
-from beliefs.reservation import ExposureEvent, Group, GroupChange, TermUnit, Unit
+from beliefs.reservation import ExposureEvent, Group, GroupChange, RecordUnit, TermUnit, Unit
 
 from science.report import KeyVals
 
@@ -32,8 +32,11 @@ def one_line(text: str) -> str:
 
 
 def unit_text(unit: Unit) -> str:
+    """A unit as its record wrote it; a record unit is its reference, not the address it now resolves to."""
     if isinstance(unit, TermUnit):
         return f"{unit.sort} {quoted(unit.term)}"
+    if isinstance(unit, RecordUnit):
+        return f"record {unit.record}"
     return f"{unit.start} .. {unit.end}"
 
 

@@ -18,6 +18,7 @@ from beliefs.reservation import (
     assignment_record_refusal,
     assignment_succession_refusal,
     exposure_event_refusal,
+    record_unit_refs,
 )
 from nodes.core.node import Node
 from nodes.core.relations import Relation
@@ -43,10 +44,17 @@ def require_unoccupied(ctx, address: str, kind: str) -> None:
     raise Refused(Refusal("invalid-input", f"{found.address} is already held as a {found.node.kind}", {"occupied": entry}))
 
 
-def _refuse(check: CheckRefusal | None) -> None:
-    if check is not None:
-        raise Refused(Refusal("invalid-input", f"{check.code}: {check.detail}",
-                              {"kind": "ReservationRefused", "check": check.code}))
+def _refuse(check: CheckRefusal | None, cited: dict[str, Located] | None = None,
+            units: tuple[str, ...] = ()) -> None:
+    """A kernel check's refusal. `data.live` maps each record unit written under a superseded address to the
+    live one, so a caller can rewrite the unit."""
+    if check is None:
+        return
+    data: dict[str, object] = {"kind": "ReservationRefused", "check": check.code}
+    live = {ref: cited[ref].address for ref in units if cited and ref in cited and cited[ref].address != ref}
+    if live:
+        data["live"] = live
+    raise Refused(Refusal("invalid-input", f"{check.code}: {check.detail}", data))
 
 
 def _asked(check: Callable[[KindOf], CheckRefusal | None]) -> tuple[str, ...]:
@@ -80,17 +88,28 @@ def _citations(ctx, refs: tuple[str, ...]) -> dict[str, Located]:
     return {ref: located for ref, located in found.items() if located is not None}
 
 
-def admit_event(ctx, value: ExposureEvent, node: Node) -> None:
-    def check(kind_of: KindOf) -> CheckRefusal | None:
-        return exposure_event_refusal(value, node.relations, kind_of=kind_of, sorts=ctx.config.profile.sorts)
+def _live_address(cited: dict[str, Located]):
+    """The kernel's `Canonical` over the located citations: a record unit's identity is the live address of the
+    record it resolves to. Before the citations are located (`_asked`) nothing resolves."""
+    return lambda ref: cited[ref].address if ref in cited else None
 
-    cited = _citations(ctx, _asked(check))
-    _refuse(check(lambda ref: cited[ref].node.kind))
+
+def admit_event(ctx, value: ExposureEvent, node: Node) -> None:
+    cited: dict[str, Located] = {}
+
+    def check(kind_of: KindOf) -> CheckRefusal | None:
+        return exposure_event_refusal(value, node.relations, kind_of=kind_of, sorts=ctx.config.profile.sorts,
+                                      canonical=_live_address(cited), fresh=True)
+
+    cited.update(_citations(ctx, _asked(check)))
+    _refuse(check(lambda ref: cited[ref].node.kind), cited, record_unit_refs(value))
 
 
 def admit_assignment(ctx, value: ReservationAssignment, node: Node) -> None:
     """The record's own rules, then its chain over every live mount, then its succession. A successor's
-    predecessor is a record this act supersedes, so it must be the write root's own."""
+    predecessor is a record this act supersedes, so it must be the write root's own. The record units of both
+    assignments resolve through one citation lookup, so a successor that respells a unit after its source was
+    corrected is compared by the record, and a fresh unit must name the live address."""
     predecessor = None
     relations = list(node.relations)
     if value.predecessor is not None:
@@ -104,15 +123,19 @@ def admit_assignment(ctx, value: ReservationAssignment, node: Node) -> None:
     def check(kind_of: KindOf) -> CheckRefusal | None:
         return assignment_record_refusal(
             value, relations, kind_of=kind_of, sorts=ctx.config.profile.sorts,
-            assignment_of=lambda ref: stored.reservation_assignment_value(record(ref)))
+            assignment_of=lambda ref: stored.reservation_assignment_value(record(ref)),
+            canonical=_live_address(cited), fresh=True)
 
-    cited.update(_citations(ctx, tuple(ref for ref in _asked(check) if ref != value.predecessor)))
+    prior = () if predecessor is None else record_unit_refs(stored.reservation_assignment_value(predecessor))
+    asked = (*_asked(check), *prior)
+    cited.update(_citations(ctx, tuple(ref for ref in dict.fromkeys(asked) if ref != value.predecessor)))
     if value.predecessor is not None:
         require_citation_pins(ctx, value.predecessor)
     _require_head(ctx, value)
-    _refuse(check(lambda ref: record(ref).kind))
+    _refuse(check(lambda ref: record(ref).kind), cited, record_unit_refs(value))
     _refuse(assignment_succession_refusal(
-        value, None if predecessor is None else stored.reservation_assignment_value(predecessor)))
+        value, None if predecessor is None else stored.reservation_assignment_value(predecessor),
+        canonical=_live_address(cited)))
 
 
 def _require_head(ctx, value: ReservationAssignment) -> None:

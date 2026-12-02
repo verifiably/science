@@ -29,7 +29,7 @@ def handle(ctx, *, chain: str, scope: str | None = None) -> Report:
         if head is None:
             return (KeyVals("reservation head", (*asked, ("head", "none"))),)
         title = assignments.get(head.id).title
-        changes = assignment_changes_of(assignments, head.id)
+        changes = assignment_changes_of(assignments, head.id, canonical=assignments.live_address)
         visible = exposure_events(assignments.of("exposure-event"))
     unconsidered = [event for event in visible if event.id not in head.events]
     facts = [
