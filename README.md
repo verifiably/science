@@ -95,7 +95,9 @@ reading depth, media type and the digest of what was read; it also promotes
 statements from earlier reading notes into `source-assertion` records offline
 without re-reading (attributed readings, inert in `belief`). See
 [reading and discussing research](docs/guide.md#reading-and-discussing-research)
-for the shared-identifier limit and publication precautions.
+for the shared-identifier limit and publication precautions. See
+[reference files](docs/reference-files.md) to retain and retrieve the exact
+copy behind a reading.
 
 With the generated science plugin installed, `/science:sweep-assumptions`
 compares research questions across explicitly named permitted inputs. It preserves
