@@ -195,7 +195,7 @@ def _lines(report: Report, width: int) -> list[_Line]:
                 if heading is None or heading.casefold() != title.casefold():
                     lines += ([("", None)] if lines and heading is None else []) + [(title, "heading")]
                 lines += _keyvals(block, findings, width)
-                if title == "corpora":
+                if title == "corpora" and not block.named:  # only plain rows carry their findings
                     placed.update(key for key, _ in block.pairs)
             case Finding(text, corpus_id):
                 if corpus_id not in placed:
@@ -203,7 +203,8 @@ def _lines(report: Report, width: int) -> list[_Line]:
             case RecordBlock():
                 lines += _record(block, width)
             case Text(text):
-                lines += [(row, None) for row in _wrap(text, width, "", "  ")]
+                # Text can be a stored document: its own lines are its format, so none is reflowed.
+                lines += [(row, None) for row in text.removesuffix("\n").split("\n")]
             case SelectionBlock(None, _):
                 lines.append(("selected  none", None))
             case SelectionBlock(address, name):

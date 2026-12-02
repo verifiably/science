@@ -32,29 +32,40 @@ EVERY_BLOCK = (
 )
 
 
-@pytest.mark.parametrize(("flag", "no_color", "setting", "isatty", "expected"), [
-    ("always", None, None, False, True),
-    ("always", "1", "never", False, True),
-    ("never", None, "always", True, False),
-    ("auto", None, None, True, True),
-    ("auto", "", None, True, True),
-    ("auto", "0", None, True, False),
-    ("auto", "1", "always", True, False),
-    ("auto", None, "always", False, False),
-    (None, "1", "always", True, False),
-    (None, "0", "always", True, False),
-    (None, "", "always", False, True),
-    (None, None, "always", False, True),
-    (None, None, "auto", True, True),
-    (None, None, "auto", False, False),
-    (None, None, "never", True, False),
-    (None, None, "", True, False),
-    (None, None, None, True, False),
-])
-def test_color_follows_the_shared_precedence(flag, no_color, setting, isatty, expected):
+def _expected_color(flag, no_color, setting, isatty):
+    """The colour table in ops `docs/cli-conventions.md`, row by row."""
+    if flag == "always":
+        return True  # explicit always: a terminal or a pipe, even with nonempty NO_COLOR
+    if flag == "never":
+        return False
+    if no_color:
+        return False  # nonempty NO_COLOR, "0" included, with auto or with no flag
+    if flag == "auto":
+        return isatty
+    choice = setting or "never"  # no flag: the application setting, then the command default
+    return choice == "always" or (choice == "auto" and isatty)
+
+
+@pytest.mark.parametrize("flag", [None, "auto", "always", "never"])
+@pytest.mark.parametrize("isatty", [False, True], ids=["pipe", "terminal"])
+@pytest.mark.parametrize("no_color", [None, "", "0", "1"])
+@pytest.mark.parametrize("setting", [None, "", "auto", "always", "never"])
+def test_color_follows_the_shared_precedence(flag, isatty, no_color, setting):
     environ = {key: value for key, value in (("NO_COLOR", no_color), ("SCIENCE_COLOR", setting)) if value is not None}
 
-    assert color_enabled(flag, environ, isatty=isatty) is expected
+    assert color_enabled(flag, environ, isatty=isatty) is _expected_color(flag, no_color, setting, isatty)
+
+
+def test_the_color_rows_the_conventions_name():
+    assert color_enabled("always", {"NO_COLOR": "1", "SCIENCE_COLOR": "never"}, isatty=False) is True
+    assert color_enabled("never", {"SCIENCE_COLOR": "always"}, isatty=True) is False
+    assert color_enabled("auto", {"NO_COLOR": ""}, isatty=True) is True
+    assert color_enabled("auto", {"NO_COLOR": "0"}, isatty=True) is False
+    assert color_enabled("auto", {"SCIENCE_COLOR": "always"}, isatty=False) is False
+    assert color_enabled(None, {"NO_COLOR": "0", "SCIENCE_COLOR": "always"}, isatty=True) is False
+    assert color_enabled(None, {"NO_COLOR": "", "SCIENCE_COLOR": "always"}, isatty=False) is True
+    assert color_enabled(None, {"SCIENCE_COLOR": "auto"}, isatty=False) is False
+    assert color_enabled(None, {}, isatty=True) is False
 
 
 @pytest.mark.parametrize("flag", [None, "always", "never", "auto"])
@@ -94,6 +105,27 @@ def test_identifier_keys_alone_do_not_reorder_a_block_or_lose_its_findings():
         "    ! warning coverage: missing root\n"
         f"  {LOCAL}  known=True live=True present=True\n"
     )
+
+
+def test_a_named_corpora_block_keeps_its_findings():
+    report = (KeyVals("corpora", ((ROOT, f"primary @{REV}"),), named=True),
+              Finding("warning coverage: missing root", corpus_id=ROOT))
+
+    assert render_pretty(report, Presentation(width=120)) == (
+        "corpora\n"
+        f"  primary  {ROOT} @{REV}\n"
+        "! warning coverage: missing root\n"
+    )
+
+
+def test_text_prints_line_by_line_and_is_never_reflowed():
+    """A `Text` block can be a stored document (`run-output`): its lines are its format."""
+    document = "gene\tlog2fc\tp\nTP53\t1.2\t0.01\n\n    an indented line  with  two  spaces " + "x" * 60 + "\n"
+
+    assert render_pretty((Heading("Output"), Text(document)), Presentation(width=40)) == "Output\n" + document
+    assert render_pretty((Text("one line, no newline"),), Presentation(width=10)) == "one line, no newline\n"
+    painted = render_pretty((Text(document),), Presentation(width=40, color=True))
+    assert SGR.sub("", painted) == document
 
 
 def test_an_identifier_row_too_wide_for_the_terminal_continues_under_its_label():

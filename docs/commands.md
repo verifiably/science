@@ -112,16 +112,18 @@ are unchanged, and nothing printed under `--pretty` is evidence. Without the opt
 every byte of the report and envelope is as described above.
 
 - A local read prints its whole report with no budget and no cursor, so `--pretty`
-  refuses `--continue` as `invalid-input`. Headings lose their markers, key and value
-  columns align, counts align right, a finding stays under the corpus it qualifies, and
-  a line too wide for the terminal continues beneath its label. An identifier is never
-  shortened or split; one wider than the terminal overflows whole. Width is the
-  terminal's, or 100 columns when stdout is not one.
+  refuses `--continue` on a read as `invalid-input`. Headings lose their markers, key and
+  value columns align, counts align right, a finding stays under the corpus it qualifies,
+  and a line too wide for the terminal continues beneath its label. An identifier is
+  never shortened or split; one wider than the terminal overflows whole. A text block,
+  such as a stored file printed by `run-output`, keeps its own lines and is never
+  reflowed. Width is the terminal's, or 100 columns when stdout is not one.
 - A handler may mark a key-value block `named` when each key is an address and each
   value leads with the name it carries; pretty output then puts the name first. The mark
   is not serialized or digested.
 - A write goes through the service, whose reply carries the report as text, so its
-  layout stays canonical under `--pretty`.
+  layout stays canonical and paged under `--pretty`, and `--continue` reads its next
+  page.
 - The envelope is readable text on stderr in place of the JSON line: nothing for a
   successful read, `invocation <id>` for a write, and for a refusal
   `refused (<code>): <message>` followed by its `data` and the invocation id. Exit codes

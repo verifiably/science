@@ -9,6 +9,11 @@ from dataclasses import dataclass
 from science.cursor import MARKER_TEMPLATE
 from science.report import Finding, KeyVals, RecordBlock, Report, SelectionBlock, serialize_block
 
+__all__ = [
+    "AuditViolation", "RenderedPage", "audit_session_report", "audit_sharing_report", "audit_write_report",
+    "display_cells", "omitted_line", "render_full", "render_page", "render_terminal", "report_digest",
+]
+
 
 class AuditViolation(Exception):
     pass

@@ -43,7 +43,8 @@ def invoke(capsys, *args):
 
 
 def test_surface_equals_table():
-    live = cli_surface.argparse_rows(build_parser(production_tree()))
+    # Science is an automation CLI: its colour option is a declared row, never implied.
+    live = cli_surface.argparse_rows(build_parser(production_tree()), tier="automation")
     assert cli_surface.diff(live, cli_surface.table_rows(TABLE, "science")) == []
 
 

@@ -339,12 +339,13 @@ def main(argv: list[str] | None = None) -> int:
             return _framework_verb(namespace)
         invocation_id = _bind_invocation_id(namespace.invocation_id)
         namespace.invocation_id = invocation_id
-        if shown is not None and namespace.cursor is not None:
+        declaration = next(decl for decl in declarations if decl.name == namespace.command)
+        # A read prints whole under --pretty; a write's report stays paged, so its cursor stays usable.
+        if shown is not None and namespace.cursor is not None and declaration.write_class.kind == "read-only":
             raise Refused(
                 Refusal("invalid-input", "--pretty prints the whole report and does not combine with --continue"),
                 invocation_id,
             )
-        declaration = next(decl for decl in declarations if decl.name == namespace.command)
         inputs = {
             spec.name: value
             for spec in declaration.inputs

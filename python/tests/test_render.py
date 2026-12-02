@@ -128,3 +128,11 @@ def test_session_audit_admits_exactly_the_recorded_selection_block():
         audit_session_report((RecordBlock("u" * 32, "note:n1", "note", "t"),), address)
     with pytest.raises(AuditViolation):
         audit_session_report((), None)
+
+
+def test_the_module_declares_its_surface():
+    import science.render as render
+
+    assert set(render.__all__) == {
+        "AuditViolation", "RenderedPage", "audit_session_report", "audit_sharing_report", "audit_write_report",
+        "display_cells", "omitted_line", "render_full", "render_page", "render_terminal", "report_digest"}

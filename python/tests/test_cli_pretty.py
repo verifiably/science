@@ -93,6 +93,16 @@ def test_pretty_prints_the_whole_report_so_it_refuses_a_cursor(certified_work, c
         "  invocation caller_id\n")
 
 
+def test_a_write_keeps_its_cursor_under_pretty(certified_work, capsys):
+    """A write's report stays canonical and paged under `--pretty`, so its next page stays reachable."""
+    from science.cli import main
+
+    assert main(["note", "--name", "n", "--body", "b", "--config", str(write_cli_config(certified_work)),
+                 "--pretty", "--invocation-id", "caller_id", "--continue", "scur1.garbage"]) == 3
+    captured = capsys.readouterr()
+    assert captured.err.startswith("refused (permit-exceeded): no writer service")
+
+
 def test_a_write_without_a_service_refuses_readably_under_pretty(certified_work, capsys):
     from science.cli import main
 
