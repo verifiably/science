@@ -86,12 +86,12 @@ class World:
         }
 
 
-def create(root: Path, *, coordination: int = COORDINATION_V4) -> World:
+def create(root: Path) -> World:
     """The write root pins coordination v4, which `project`, `question` and `include` need."""
     if not root.is_absolute():
         raise ValueError("choose an absolute new directory on certified storage")
     root.mkdir()  # exclusive: never overwrite or reuse another world
-    cfg = build_fixture_world_with_contract(root, coordination=coordination)
+    cfg = build_fixture_world_with_contract(root, coordination=COORDINATION_V4)
     bootstrap_analysis(cfg)
     config = write_config_for(cfg)
     estimand = root / "estimand.json"

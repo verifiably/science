@@ -38,8 +38,8 @@ def _coord_address(node):
 
 
 def _coord_blocks(node):
-    """A coordination record's identity and one-line fields, then each multi-line field (the query,
-    a task's dependencies) and the body under a heading naming it."""
+    """A coordination record's identity and fields that render on one line, then each field that renders
+    on several (the query, a list of two or more dependencies) and the body under a heading naming it."""
     address = _coord_address(node)
     pairs = [("address", str(address)), ("pinned", str(address.pinned(node.uid))),
              ("uid", node.uid), ("name", node.title)]
