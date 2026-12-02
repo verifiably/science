@@ -26,6 +26,8 @@ def _code(value: str) -> str:
 
 
 def _unit(unit: Mapping[str, str]) -> str:
+    if "record" in unit:
+        return f"record {_code(unit['record'])}"
     if "term" in unit:
         return f"{_text(unit['sort'])} {_text(unit['term'])}"
     return f"{unit['start']} .. {unit['end']}"

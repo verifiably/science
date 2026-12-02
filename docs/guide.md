@@ -355,6 +355,17 @@ reserved, and is empty here because there were none. The last `reservation-head`
 assignment, its one suspended change, and the second look as not considered. The check
 passes: that look falls in an epoch the rule no longer reserves.
 
+Choose a unit by what identifies the data. Data a world record identifies, such as a
+deposited cohort with a `source:` record, takes record units: `{"record": "source:…"}`
+reserves the cohort that source describes and still matches after the source is
+corrected. A read that exposed a whole record lists it as a unit as well as a subject,
+so the gate can place the read. A program's own vocabulary takes term units under a
+sort its contract declares, and time takes interval units; one assignment uses one
+shape. A record unit is as coarse as its record, so splitting the donors of one series
+needs terms or intervals. The assignment records roles only. The policy behind them,
+such as why a cohort is reserved and what the roster review checked, belongs in a
+project note the assignment's `account` cites.
+
 ## Reading and discussing research
 
 With the generated science plugin installed, `/science:research-paper` reads one

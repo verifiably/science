@@ -43,7 +43,7 @@ reproduce this build.
 
 | Sibling | Git revision |
 | --- | --- |
-| beliefs | `a144dd7ddd8d87a94641894d51e30b93e359a471` |
+| beliefs | `1139f3ce07a284a5b73c0797347c9582eeb05ed3` |
 | atoms | `e79be0952afed1b2efec78acdb60d480e6346b2f` |
 | nodes | `d8c73b2321e30bc563782fbab517630bae1d631a` |
 
@@ -88,6 +88,31 @@ ignored. Before real use, run a read-only `corpus_check` of each real world with
 upgraded pair and resolve any `facet-payload-malformed` finding on a `source` facet.
 Real writes still need their own authorization and a backup with recovery shown on a
 disposable copy.
+
+## Record units
+
+A reservation or exposure unit that names a world record (`{"record": "source:…"}` or
+`{"record": "dataset:…"}`) needs a beliefs reader containing record units (beliefs
+`1139f3c`) and the science clients that resolve them (science from the commit that adds
+this section, the merge of task sci-dbd37e). Neither the base nor any pin moves, so a pin
+cannot tell an old reader from a new one. An older beliefs reader fails every
+`reservation-head`, `reservation-statement` and `exposure-log` over a corpus that holds
+one record-unit record, because it decodes every assignment or event there. Every reader
+of a world that holds one therefore runs the upgraded pair; an existing term- or
+interval-unit statement renders the same bytes under it.
+
+Before a host's first real record-unit write, qualify it once with its installed pair:
+from that host's science checkout run
+`just test-one tests/test_reservation_record_units.py
+tests/test_cmd_reservation_statement.py::test_an_exact_second_statement_keeps_its_frozen_bytes`.
+It writes and reads back disposable fixtures only: both kinds minted with a source a read mount holds, the
+refusal of a superseded spelling, an ordinary successor and one that respells a reserved
+cohort after a correction, placement across a correction in both directions, the
+statement of a respelling, retention of a source only a record unit names, and a frozen
+term-unit statement that must render the same bytes. Record
+the host, the science and beliefs revisions and the verdict; a failure keeps that host
+on the old pair. Then run a read-only `corpus_check` of the real world with the upgraded
+pair. Real writes still need their own authorization.
 
 ## Tests and mandatory checks
 

@@ -38,6 +38,12 @@ class LiveRecords:
             raise RefError(f"{ref}: no configured live corpus holds it")
         return found.node
 
+    def live_address(self, ref: str) -> str | None:
+        """The kernel's `Canonical` over this capture: the live address of the record `ref` resolves to, through
+        a deprecated address as the address map does, or None when no captured mount holds it."""
+        found = located_among(self.ctx, self.mounts, ref)
+        return None if found is None else found.address
+
     def iter_stored(self) -> Iterator[Node]:
         addresses = {node.id for mount in self.mounts for node in mount.view.iter_stored() if node.kind == self.kind}
         for ref in sorted(addresses):

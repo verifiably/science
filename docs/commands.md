@@ -426,6 +426,15 @@ and a later assignment adds `predecessor`, the current head's address:
 science reservation-assignment --payload assignment.json
 ```
 
+A unit has one of three shapes, and every unit of one assignment has the same shape: a
+term (`{"sort": …, "term": …}`), an interval (`{"start": …, "end": …}`), or a record
+(`{"record": "source:…"}` or `{"record": "dataset:…"}`), which names the world record
+that identifies the data, such as a cohort's source. A group reserving one cohort by its
+source reads `{"units": [{"record": "source:<64 hex>"}], "role": "reserved", "label":
+"GTEx v8"}`, and an event that read that cohort lists the same unit. A record unit is
+compared by the record it resolves to, so after a source correction the old and the new
+address are one unit. It adds no edge: the record, not a relation, carries it.
+
 The [guide](guide.md#recording-what-was-seen-and-what-is-held-back) walks an event, an
 assignment and its successor. An attended CLI call resolves the path in the caller's
 directory; MCP supplies an absolute path the service can read. Under a run handle the
@@ -441,7 +450,11 @@ Every check runs before the act, so a refusal writes nothing:
   session's live corpora. `data.unresolved` names the missing ones together, and
   `data.unmounted` the configured read mounts that hold them when `coordination = false`.
   A read mount holding a cited record must pin the contracts the writer activates, even
-  when another copy is acceptable. External evidence tokens pass through.
+  when another copy is acceptable. External evidence tokens pass through. Each record
+  unit is a citation of a `source` or `dataset`, and a fresh write names the record's
+  live address: an address a correction replaced refuses (`data.check` is
+  `exposure-ref-unresolved` or `assignment-ref-unresolved`), and `data.live` maps each
+  such unit to the live address to write instead. A record imported or relocated keeps the spelling it was written with.
 - **Units.** Each term unit's sort is one the configuration's profile declares.
 - **Chain.** Over every configured live corpus, a root's `chain` and `scope` have no
   assignment, and a successor's `predecessor` is the one head and is held by the write
@@ -449,7 +462,9 @@ Every check runs before the act, so a refusal writes nothing:
   cannot be extended here.
 - **Succession.** The kernel's rules, named in `data.check`: a changed, dropped or added
   group needs `evidence`; a changed or dropped `reserved` group needs `flagged`; and an
-  assignment equal to its predecessor but for its writer and time refuses.
+  assignment equal to its predecessor but for its writer and time refuses. Record units
+  of both assignments compare by the record, so a successor that respells a cohort after
+  its source was corrected changes nothing for these rules.
 
 The preflight reads a snapshot of the mounts. The kernel's final admission runs in the
 write root, so a competing local writer is refused at commit. A fork written
@@ -482,7 +497,13 @@ changes: `kind`, `unit`, `suspended`, and `previous_role` unless `added`),
 `events_added` and `events_dropped`, and `inputs_changed` (names added, removed or given
 a new digest). The kernel keys a change by its group's first unit, so `changes` alone can
 hide another unit's change of role; the group lists, applied backwards from the head's
-groups, give every earlier assignment's groups. The root lists all its events and
+groups, give every earlier assignment's groups. `changes` compares record units by the
+record they resolve to among the live corpora read, while the group lists compare facets
+as written: a successor that respells a corrected source derives no change and lists the
+group once removed and once added with the same role. A chain with a record unit no
+live corpus resolves, in any of its assignments, refuses the statement rather than
+render a change it cannot judge. Every unit
+is shown as written; a record unit reads `record <address>`. The root lists all its events and
 inputs, and no groups.
 
 The file is UTF-8 with two-space indentation, keys in code-point order at every depth,
@@ -521,8 +542,10 @@ intersects a clause's predicates. With no project selected, every visible event 
 program's.
 
 An event falls in each role (`open`, `reserved`, `unresolved`, `withheld`) of a group
-one of its units overlaps: terms by equal sort and term, intervals as half-open
-`[start, end)`. It falls `outside` when part of a unit is in no group, and is
+one of its units overlaps: terms by equal sort and term, records by the record they
+resolve to among the live corpora read (either spelling of a corrected source matches),
+intervals as half-open `[start, end)`. It falls `outside` when part of a unit is in no
+group (a record unit when no group names its record), and is
 `unscoped` with no units. A unit of another shape, or a term of a sort the groups do
 not use, falls nowhere. Two options state the program's rule, and science applies no
 default:
