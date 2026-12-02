@@ -38,11 +38,12 @@ for that paper and say so. An accessible abstract is not permission to read it.
    coverage. A candidate becomes a reference only after identity is confirmed.
    Existing world sources are references by address.
 
-   Confirm identity by the first applicable route: an existing source found by
-   `record`, then a verified quarry index record. Model memory cannot confirm
-   identity.
+   Check for an existing source with `record`. If it confirms the work's
+   identity, use that source. Otherwise use a verified quarry index record.
+   Model memory cannot confirm identity.
 
-   With a known DOI, run `quarry search --doi "$doi" --json --allow-partial`,
+   For a known DOI that still needs a cross-check, run
+   `quarry search --doi "$doi" --json --allow-partial`,
    with the DOI name or `doi:` CURIE in `doi`. Read `coverage` and use verified
    records in `results`. A failed lookup leaves coverage unresolved. Run
    `quarry show` with a returned provider ID if fuller metadata is needed.
@@ -52,8 +53,8 @@ for that paper and say so. An accessible abstract is not permission to read it.
    case, whitespace, markup and closing punctuation. A new source takes the title
    of the route that confirmed identity, without PubMed's closing full stop.
 
-   If the indexes return no verified record for a known DOI, run
-   `quarry show doi:<doi> --json`, with `doi:` prefixed once.
+   If the index lookup returns no verified record and the DOI still needs a
+   cross-check, run `quarry show doi:<doi> --json`, with `doi:` prefixed once.
 
    - Compare the registry title with the title being checked after normalising
      both. A non-empty match confirms identity. A mismatch stops work on that

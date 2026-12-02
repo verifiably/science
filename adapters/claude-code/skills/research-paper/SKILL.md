@@ -45,7 +45,8 @@ to read it.
 First check for an existing world source with `record`, then use a verified
 quarry index record. Model memory cannot confirm identity.
 
-With a known DOI, run `quarry search --doi "$doi" --json --allow-partial`
+For a known DOI that still needs a cross-check, run
+`quarry search --doi "$doi" --json --allow-partial`
 with the DOI name or `doi:` CURIE in `doi`. Read `coverage` and use the
 verified records in `results`. Run `quarry show` with a returned provider
 ID if fuller metadata is needed. Use the requested DOI and independently
@@ -53,8 +54,8 @@ confirmed identifiers for the same citable version in world lookups. Treat
 a distinct DOI in an index record's cross-references as a lead. Use it for
 identity only after independent evidence ties it to the same citable version.
 
-If the indexes return no verified record for a known DOI, run
-`quarry show doi:<doi> --json`, with `doi:` prefixed once.
+If the index lookup returns no verified record and the DOI still needs a
+cross-check, run `quarry show doi:<doi> --json`, with `doi:` prefixed once.
 
 - Compare the registry title with the title being checked after normalising both.
   A non-empty match confirms bibliographic identity. A mismatch stops work on
