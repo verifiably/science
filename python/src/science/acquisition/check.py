@@ -72,6 +72,8 @@ def _check_graph(log, root):
                         digest = copy_regular(source, discard, max_bytes=row.size)
                         size = source.stat().st_size
                     _require(size == row.size and digest == row.digest, f"member {row.member} failed verification")
+                    if log.header.origin == "fetched" and row.expected is not None:
+                        _require(digest == row.expected, f"member {row.member} differs from its expected digest")
                     if worker:
                         request = {"url": row.url, "member": row.member}
                         if row.expected is not None:

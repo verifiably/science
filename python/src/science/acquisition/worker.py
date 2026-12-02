@@ -39,7 +39,22 @@ class _Worker:
 
     def open(self, plan):
         self.send({"plan": plan})
-        self.identity_check(self.recv(), "plan seeds")
+        frame = self.recv()
+        self.identity_check(frame, "plan seeds")
+        if frame.keys() == {"identity", "drift"} and isinstance(frame["drift"], str):
+            raise Refused(Refusal("traversal-drift", f"plan seeds: expected and observed {self.identity}; {frame['drift']}"))
+        if frame.keys() != {"identity"}:
+            raise ValueError("invalid plan acknowledgement")
+
+    def _sync(self):
+        self.send({"sync": True})
+        frame = self.recv()
+        self.identity_check(frame, "reconciliation")
+        if frame.keys() != {"identity", "synced"} or frame["synced"] is not True:
+            raise ValueError("invalid reconciliation acknowledgement")
+
+    def sync(self):
+        self.exchange(self._sync, timeout=30)
 
     def batch(self, items, total, known):
         self.send({"items": items})
@@ -50,7 +65,8 @@ class _Worker:
         results = []
         for item in items:
             seq = item["seq"]
-            total -= known.get(seq, 0)
+            prior, expanded, digest = known.get(seq, ([], False, None))
+            total -= len(prior)
             children = []
             while True:
                 row = self.recv()
@@ -67,6 +83,9 @@ class _Worker:
                 if total <= self.limit:
                     children.append(row["child"])
             if total > self.limit:
+                if expanded or children[:len(prior)] != prior:
+                    raise Refused(Refusal("traversal-drift", f"response {seq} ({digest}): expected and observed "
+                                          f"{self.identity}, children differ"))
                 raise Refused(Refusal("expansion-refused", f"response {seq} proposes {total} requests, limit {self.limit}",
                                       {"seq": seq, "cause": "max_requests", "proposed": total, "limit": self.limit}))
             results.append(children)

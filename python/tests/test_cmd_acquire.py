@@ -325,3 +325,28 @@ def test_check_uses_selected_seal_when_two_logs_bind_the_same_tree(certified_wor
     log.write_bytes(log.read_bytes() + b" ")
     with pytest.raises(Refused, match="log digest"):
         check_report(ReadContext.open_detached(cfg), reports[0])
+
+
+def test_check_verifies_expected_digest_in_sealed_evidence(certified_work, monkeypatch):
+    from dataclasses import replace
+    from science.acquisition.check import check_report
+    from science.config import ReadContext
+    cfg = build_belief_world(certified_work)
+    j = ready(cfg)
+    original = Journal.acquisition_log
+    expectation = "sha256:" + hashlib.sha256(b"different").hexdigest()
+
+    def inconsistent_log(journal):
+        log = original(journal)
+        first, second = log.lines
+        plan = dict(log.header.plan)
+        resource, later = plan["resources"]
+        plan["resources"] = [dict(resource, expected=expectation), later]
+        return replace(log, header=replace(log.header, plan=plan), lines=(replace(first, expected=expectation), second))
+
+    monkeypatch.setattr(Journal, "acquisition_log", inconsistent_log)
+    with open_rig(cfg, ("acquire-seal",)) as (dispatcher, _):
+        dispatcher.invoke("acquire-seal", {"set": j.path.name, "accept_partial": True})
+        receipt = Journal.open(cfg.operations_root, j.path.name).receipt
+    with pytest.raises(Refused, match="expected digest"):
+        check_report(ReadContext.open_detached(cfg), receipt["report"])

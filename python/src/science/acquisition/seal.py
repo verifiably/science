@@ -115,7 +115,10 @@ def seal_set(ctx, writer, token, partial):
             if not journal.partial:
                 with worker_for(journal.plan.source, journal.bounds.max_requests) as worker:
                     if worker:
-                        Reconciliation(journal, worker).replay(members)
+                        expansion = Reconciliation(journal, worker)
+                        pending = expansion.replay(members)
+                if worker:
+                    expansion.commit(pending)
             if not members:
                 _refuse("an acquisition needs at least one verified fetched member")
             if any(r.state != "fetched" for r in journal.requests):

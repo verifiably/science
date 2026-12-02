@@ -53,6 +53,8 @@ def parse_request(row: object, path_field: str) -> ResourceRequest:
         location = url_locator(item["url"])
         if not location.url.startswith("https://"):
             raise ValueError("retrieval requires HTTPS")
+        if "expected" in item and not isinstance(item["expected"], str):
+            raise ValueError("expected must be a digest string")
         return ResourceRequest(name, location, expected=item.get("expected"))
     except (ValueError, MalformedRecord) as exc:
         raise ValueError(f"member {name!r}: {exc}") from exc

@@ -73,7 +73,9 @@ def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=time.sle
     with worker_for(journal.plan.source, journal.bounds.max_requests) as worker:
         expansion = Reconciliation(journal, worker) if worker else None
         if expansion:
-            expansion.replay(members)
+            pending = expansion.replay(members)
+            worker.sync()
+            expansion.commit(pending)
         clean_work_files(journal, members.values())
         _retrieve(journal, expansion, seam, monotonic, sleep, stamp)
 
@@ -142,5 +144,7 @@ def _retrieve(journal, expansion, seam, monotonic, sleep, stamp):
             else:
                 journal.append("expanded", seq=seq)
         if frontier and (len(frontier) == 128 or seq == len(journal.requests)):
-            expansion.reconcile(frontier)
+            pending = expansion.stage(frontier)
+            expansion.worker.sync()
+            expansion.commit(pending)
             frontier.clear()

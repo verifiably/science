@@ -36,19 +36,23 @@ def fetched(work, bounds=AcquisitionBounds()):
     return j
 
 
-@pytest.mark.parametrize("cut", [0, 1, 2])
+@pytest.mark.parametrize("cut", [0, 1, 2, 3])
 def test_reconcile_crash_prefix(certified_work, cut):
     j = fetched(certified_work)
     if cut:
         j.append("planned", seq=2, parent=1, **CHILD)
-    if cut == 2:
+    second = dict(CHILD, member="data2")
+    if cut >= 2:
+        j.append("planned", seq=3, parent=1, **second)
+    if cut == 3:
         j.append("expanded", seq=1)
     j = Journal.open(certified_work, j.path.name)
-    recovery = Reconciliation(j, Worker([CHILD]))
-    recovery.replay(verified_members(j))
-    assert j.requests[0].expanded and len(j.requests) == 2 and j.requests[1].parent == 1
+    recovery = Reconciliation(j, Worker([CHILD, second]))
+    recovery.commit(recovery.replay(verified_members(j)))
+    assert j.requests[0].expanded and len(j.requests) == 3 and j.requests[1].parent == 1
     j.append("partial")
     j.append("abandoned", seq=2)
+    j.append("abandoned", seq=3)
     log = j.acquisition_log()
     assert log.lines[1].parent == 1 and IDENTITY in log.header.fetched_by
 
@@ -86,7 +90,13 @@ def send(row):
     print(json.dumps(row), flush=True)
 send(dict(identity=identity if {behavior!r} != 'drift' else 'changed'))
 for line in sys.stdin:
-    items = json.loads(line)['items']
+    frame = json.loads(line)
+    if frame == {{"sync": True}}:
+        if {behavior!r} == "bad-sync":
+            sys.exit(7)
+        send(dict(identity=identity, synced=True))
+        continue
+    items = frame['items']
     assert 0 < len(items) <= 128
     with Path({str(starts)!r}).open('a') as log:
         log.write(str(len(items)) + '\\n')
@@ -102,9 +112,13 @@ for line in sys.stdin:
             if body == b'HTML':
                 send(dict(seq=seq, error='invalid provider JSON'))
                 continue
-            for _ in range(4 if body == b'many' else 1):
+            for _ in range(4 if body == b'many' or {behavior!r} == 'extra-child' else 1):
                 send(dict(seq=seq, child={CHILD!r}))
         send(dict(seq=seq, done=True))
+if {behavior!r} == "bad-exit":
+    sys.exit(3)
+if {behavior!r} == "trailing":
+    send(dict(extra=True))
 """
     path.write_text(script)
     path.chmod(0o700)
@@ -112,7 +126,7 @@ for line in sys.stdin:
     return starts
 
 
-@pytest.mark.parametrize("mode", ["truncated", "wrong-seq", "drift"])
+@pytest.mark.parametrize("mode", ["truncated", "wrong-seq", "drift", "bad-sync"])
 def test_worker_failure_before_mutation(certified_work, tmp_path, monkeypatch, mode):
     from science.acquisition.retrieve import retrieve_set
     j = fetched(certified_work)
@@ -204,3 +218,45 @@ def test_limit_reports_complete_proposed_count(certified_work, tmp_path, monkeyp
         run(j, [(200, b"many", {})], Clock())
     info = _status(certified_work, j.path.name)["expansion"]
     assert (info["limit"], info["proposed"], info["seq"]) == (2, 5, 1)
+
+
+@pytest.mark.parametrize("parents", [1, 129])
+def test_invalid_last_child_keeps_every_batch_uncommitted(certified_work, parents):
+    plan = dict(PLAN, seeds=[dict(SEED, member=f"listing-{n}") for n in range(parents)])
+    j = Journal.create(certified_work, json.dumps(plan).encode(), AcquisitionBounds(), protected=())
+    members = {}
+    for seq, row in enumerate(j.requests, 1):
+        j.append("attempt-open", seq=seq, started_at="start")
+        j.append("attempt-close", seq=seq, completed_at="end", outcome="fetched", digest=IDENTITY, size=1)
+        members[row.seed.name] = certified_work / "unused"
+    class LastBad:
+        def expand(self, items, **kwargs):
+            return [[dict(CHILD, member="child-" + str(r["seq"]))] +
+                    ([dict(CHILD, expected=None)] if r["seq"] == parents else []) for r in items]
+    before = (j.path / "journal.v1").read_bytes()
+    with pytest.raises(Refused, match="expansion-refused"):
+        Reconciliation(j, LastBad()).replay(members)
+    assert (j.path / "journal.v1").read_bytes() == before
+
+
+def test_completed_parent_drift_precedes_request_limit(certified_work, tmp_path, monkeypatch):
+    from science.acquisition.retrieve import retrieve_set
+    j = fetched(certified_work, AcquisitionBounds(max_requests=2))
+    j.append("planned", seq=2, parent=1, **CHILD)
+    j.append("expanded", seq=1)
+    _fake_worker(tmp_path, monkeypatch, "extra-child")
+    with pytest.raises(Refused, match="traversal-drift"):
+        retrieve_set(j)
+
+
+@pytest.mark.parametrize("behavior", ["bad-exit", "trailing"])
+def test_seal_refuses_invalid_worker_close_without_repair(certified_work, tmp_path, monkeypatch, behavior):
+    from types import SimpleNamespace
+    from science.acquisition.seal import seal_set
+    j = fetched(certified_work)
+    _fake_worker(tmp_path, monkeypatch, behavior)
+    ctx = SimpleNamespace(config=SimpleNamespace(acquisition_roots=lambda: (certified_work, ())))
+    before = (j.path / "journal.v1").read_bytes()
+    with pytest.raises(Refused, match="checker-unavailable"):
+        seal_set(ctx, None, j.path.name, True)
+    assert (j.path / "journal.v1").read_bytes() == before

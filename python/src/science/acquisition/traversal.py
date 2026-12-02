@@ -2,6 +2,8 @@
 from collections import defaultdict
 from itertools import islice
 
+from beliefs.identity import v1
+from beliefs.errors import IdentityError
 from science.acquisition.plan import MemberNames, parse_request
 from science.refusal import Refusal, Refused
 
@@ -32,17 +34,18 @@ class Reconciliation:
             if row.parent is not None:
                 self.children[row.parent].append(wire(row.seed))
 
-    def replay(self, members, *, persist=True):
+    def replay(self, members):
         rows = ((seq, members[r.seed.name]) for seq, r in enumerate(self.journal.requests, 1) if r.state == "fetched")
-        return self.reconcile(rows, persist=persist)
+        return self.stage(rows)
 
-    def reconcile(self, rows, *, persist=True):
+    def stage(self, rows):
         j = self.journal
         total = len(j.requests)
         pending = []
         for batch in batches(rows):
             items = [dict(seq=seq, request=wire(j.requests[seq - 1].seed), path=str(path)) for seq, path in batch]
-            known = {item["seq"]: len(self.children[item["seq"]]) for item in items}
+            known = {seq: (self.children[seq], j.requests[seq - 1].expanded, j.requests[seq - 1].digest)
+                     for seq, _ in batch}
             results = self.worker.expand(items, total=total, known=known)
             for item, children in zip(items, results, strict=True):
                 seq = item["seq"]
@@ -61,14 +64,17 @@ class Reconciliation:
                                           {"seq": seq, "cause": "max_requests", "proposed": total, "limit": j.bounds.max_requests}))
                 try:
                     for raw in suffix:
+                        v1.encode(raw)
                         self.names.add(parse_request(raw, "member").name)
-                except (ValueError, TypeError) as exc:
+                except (IdentityError, ValueError, TypeError) as exc:
                     raise Refused(Refusal("expansion-refused", f"response {seq}: {exc}", {"seq": seq})) from exc
                 pending.append((seq, suffix))
-        if persist:
-            for seq, suffix in pending:
-                for row in suffix:
-                    j.append("planned", seq=len(j.requests) + 1, parent=seq, **row)
-                j.append("expanded", seq=seq)
-                self.children[seq].extend(suffix)
-        return len(pending)
+        return pending
+
+    def commit(self, pending):
+        j = self.journal
+        for seq, suffix in pending:
+            for row in suffix:
+                j.append("planned", seq=len(j.requests) + 1, parent=seq, **row)
+            j.append("expanded", seq=seq)
+            self.children[seq].extend(suffix)

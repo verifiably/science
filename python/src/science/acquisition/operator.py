@@ -53,8 +53,8 @@ def _status(ops, token):
                 if not (j.receipt or j.binding or j.partial):
                     if any(r.state == "fetched" and not r.expanded for r in j.requests):
                         with worker_for(j.plan.source, j.bounds.max_requests) as worker:
-                            n = Reconciliation(j, worker).replay(verified_members(j), persist=False)
-                        detail["expansion"] = {"state": "recoverable", "parents": n}
+                            pending = Reconciliation(j, worker).replay(verified_members(j))
+                        detail["expansion"] = {"state": "recoverable", "parents": len(pending)}
         except Refused as exc:
             code = exc.refusal.code
             info = dict(exc.refusal.data)
