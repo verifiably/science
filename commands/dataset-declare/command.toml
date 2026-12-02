@@ -1,0 +1,28 @@
+schema_version = 1
+name = "dataset-declare"
+purpose = "Declare a dataset from pinned resource digests without holding its bytes."
+write_class = "mints:dataset"
+output_budget = 4096
+
+[inputs.title]
+type = "string"
+required = true
+doc = "The dataset's title."
+
+[inputs.resources]
+type = "list-of-string"
+required = true
+doc = "Repeat for each resource as relative-name=sha256:<64 lowercase hex digits> or relative-name=sha256-tree:<64 lowercase hex digits>."
+
+[inputs.locator]
+type = "string"
+required = false
+doc = "An empirical-observation locator, such as an accession."
+
+[inputs.facets]
+type = "list-of-string"
+required = false
+doc = "Declared local domain facets as name=key:value,key:value."
+
+[reads]
+families = ["corpus-stored"]

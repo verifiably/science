@@ -1991,6 +1991,19 @@ options = [
 ]
 
 [[cli.science.commands]]
+path = ["dataset-declare"]
+summary = "Declare a dataset from pinned resource digests without holding its bytes"
+options = [
+  { shared = "config", value = "path" },
+  { names = ["--invocation-id"], value = "string" },
+  { names = ["--continue"], value = "string" },
+  { names = ["--title"], value = "string", required = true },
+  { names = ["--resources"], value = "string", required = true, repeatable = true },
+  { names = ["--locator"], value = "string" },
+  { names = ["--facets"], value = "string", repeatable = true },
+]
+
+[[cli.science.commands]]
 path = ["claim"]
 summary = "Type a proposition under the profile and mint its record"
 options = [

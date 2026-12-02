@@ -420,3 +420,68 @@ def test_dataset_tree_resolves_to_held_tree(rig, tmp_path, locator):
     assert resource.name == "data" and resource.digest.startswith("sha256-tree:")
     refreshed = ReadContext.open(ctx.config)
     assert refreshed.held_resources(dataset_address(decl)) == {"data": HeldTree(ctx.config.store_root, resource.digest)}
+
+
+def test_declaring_a_digest_leaves_the_dataset_unheld_until_fetch(certified_work, tmp_path):
+    import json
+    from dataclasses import replace
+    from hashlib import sha256
+
+    from beliefs import stored
+    from helpers.world import build_fixture_world_with_contract
+    from science.config import FetchPolicy, ReadContext
+
+    content = b"declaration round trip\n"
+    digest = "sha256:" + sha256(content).hexdigest()
+    cfg = replace(build_fixture_world_with_contract(certified_work, coordination=4), fetch=FetchPolicy("fetch", 0))
+
+    with open_rig(cfg, ("dataset-declare", "fetch", "question")) as (d, ctx):
+        before_observations = ctx.observations()
+        before_store = set(cfg.store_root.iterdir())
+        inputs = {
+            "title": "Pinned cohort",
+            "resources": [f"matrix.tsv={digest}"],
+            "locator": "accession:GSE1",
+            "facets": ["testing/gene-axis=axis:rows,namespace:HGNC"],
+        }
+        result = d.invoke("dataset-declare", inputs, invocation_id="declare1")
+        node = next(n for n in ctx.write_view().iter_stored() if n.title == "Pinned cohort")
+        assert node.id in result.text
+        assert d.invoke("dataset-declare", inputs, invocation_id="declare1").text == result.text
+        assert node.facets["dataset"]["resources"] == [{"name": "matrix.tsv", "digest": digest}]
+        assert node.facets["testing/gene-axis"] == {"axis": "rows", "namespace": "HGNC"}
+        assert stored.is_empirical_observation(node)
+        assert not ctx.is_held(node)
+        assert ReadContext.open(cfg).observations() == before_observations
+        assert set(cfg.store_root.iterdir()) == before_store
+
+        with pytest.raises(Refused, match="already declared"):
+            d.invoke("dataset-declare", {**inputs, "title": "Duplicate"})
+
+        query = {"version": "science.view-query.v1", "clauses": [{"all": [{"addresses": [node.id]}]}]}
+        question = d.invoke("question", {"name": "Can this cohort answer the question?", "query": json.dumps(query)})
+        assert "address: coord:" in question.text
+
+        source = tmp_path / "another-name.tsv"
+        source.write_bytes(content)
+        d.invoke("fetch", {"dataset": node.id, "source": str(source)})
+        refreshed = ReadContext.open(cfg)
+        assert refreshed.held_path(node.id).read_bytes() == content
+        assert refreshed.write_view().get(node.id) == node
+
+
+@pytest.mark.parametrize("resources", [
+    [],
+    ["matrix.tsv"],
+    ["matrix.tsv=sha256:ab"],
+    ["matrix.tsv=md5:" + "a" * 32],
+    ["../matrix.tsv=sha256:" + "a" * 64],
+    ["matrix.tsv=sha256:" + "a" * 64, "matrix.tsv=sha256:" + "b" * 64],
+])
+def test_dataset_declare_refuses_an_invalid_resource_list_before_minting(certified_work, resources):
+    with open_rig(build_belief_world(certified_work), ("dataset-declare",)) as (d, ctx):
+        before = {node.id for node in ctx.write_view().iter_stored()}
+        with pytest.raises(Refused) as caught:
+            d.invoke("dataset-declare", {"title": "Invalid", "resources": resources})
+        assert caught.value.refusal.code == "invalid-input"
+        assert {node.id for node in ctx.write_view().iter_stored()} == before

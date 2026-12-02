@@ -280,6 +280,16 @@ Exact current inputs, defaults and prompts are the public files under
   already held in a configured mount refuses rather than redeclaring it locally.
   Identical titles or basenames do not define a dataset's identity or storage
   directory.
+- `dataset-declare --title TITLE --resources 'matrix.tsv=sha256:<digest>'`
+  mints the content-addressed dataset record from existing digest pins without
+  opening a source file or writing a holdings observation. Use an attended
+  session and repeat `--resources`
+  for each distinct relative name. Both `sha256` and `sha256-tree` take 64
+  lowercase hexadecimal digits. `--locator` records an empirical source, and
+  `--facets` accepts the same domain facets as `dataset`. Cite the returned
+  address in a question before the bytes are available. For a single-resource
+  declaration, `fetch --dataset REF --source SOURCE` checks and holds the
+  matching file or tree at that address.
 - `derive` executes a dataset-production workflow under confinement over a primary
   `--dataset` (`transforms` role) and optional `--reads` auxiliary datasets (`reads`
   role), with optional `KEY=VALUE` `--parameters`. It stages each input dataset's
