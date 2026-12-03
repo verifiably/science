@@ -38,19 +38,19 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: verifiably/beliefs
-          ref: 1139f3ce07a284a5b73c0797347c9582eeb05ed3
+          ref: fa4cacfd7bfd85b5497584236af1ece4cfa9dec8
           path: beliefs
       - name: Check out atoms
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: verifiably/atoms
-          ref: e79be0952afed1b2efec78acdb60d480e6346b2f
+          ref: 11410190c9d762db05eb07c743db15a8475a0beb
           path: atoms
       - name: Check out nodes
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: verifiably/nodes
-          ref: d8c73b2321e30bc563782fbab517630bae1d631a
+          ref: 5924ac1701bc16234a226fd7a9cbcce59cf2e3c1
           path: nodes
       - name: Check out the closing-check consumer for conformance tests
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
