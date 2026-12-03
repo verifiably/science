@@ -17,5 +17,10 @@ type = "string"
 required = true
 doc = "Where the bytes are: an absolute path on this host or an https:// URL."
 
+[inputs.resource]
+type = "string"
+required = false
+doc = "The declared resource name. Required when the dataset declares multiple resources."
+
 [reads]
 families = ["corpus-stored", "holdings"]

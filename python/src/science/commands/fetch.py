@@ -48,18 +48,33 @@ def _bytes_of(ctx, writer, source: str, max_bytes: int) -> bytes:
     return path.read_bytes()
 
 
-def handle(ctx, writer, *, dataset, source) -> Report:
-    policy = ctx.config.fetch
-    if policy.policy == "records-only":
+def resolve_resource(ctx, dataset: str, name: str | None) -> tuple[str, str]:
+    """Resolve one pinned resource before opening or capturing the source."""
+    if ctx.config.fetch.policy == "records-only":
         _refuse("fetch is refused: [fetch] policy is \"records-only\"", {"key": "[fetch] policy"})
     mount = ctx.cited(dataset)
     resources = stored.dataset_declaration(mount.view.get(dataset)).resources
-    if len(resources) != 1:
-        _refuse(f"{dataset} declares {len(resources)} resources; fetch holds one")
-    (resource,) = resources
-    digest, name = resource.digest, resource.name
-    if digest is None:
+    if not resources:
+        _refuse(f"{dataset} declares no resources")
+    if name is None:
+        if len(resources) != 1:
+            _refuse(f"{dataset} declares {len(resources)} resources; pass --resource NAME to select one")
+        (resource,) = resources
+    else:
+        matches = [resource for resource in resources if resource.name == name]
+        if not matches:
+            _refuse(f"{dataset} declares no resource named {name!r}")
+        if len(matches) != 1:
+            _refuse(f"{dataset} declares more than one resource named {name!r}")
+        (resource,) = matches
+    if resource.digest is None:
         _refuse(f"{dataset} declares no digest to check the bytes against")
+    return resource.digest, resource.name
+
+
+def handle(ctx, writer, *, dataset, source, resource=None) -> Report:
+    digest, name = resolve_resource(ctx, dataset, resource)
+    policy = ctx.config.fetch
     if digest.startswith("sha256-tree:"):
         path = Path(source)
         if not path.is_absolute():

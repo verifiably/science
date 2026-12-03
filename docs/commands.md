@@ -347,9 +347,13 @@ Exact current inputs, defaults and prompts are the public files under
   for each distinct relative name. Both `sha256` and `sha256-tree` take 64
   lowercase hexadecimal digits. `--locator` records an empirical source, and
   `--facets` accepts the same domain facets as `dataset`. Cite the returned
-  address in a question before the bytes are available. For a single-resource
-  declaration, `fetch --dataset REF --source SOURCE` checks and holds the
-  matching file or tree at that address.
+  address in a question before the bytes are available.
+- `fetch --dataset REF --source SOURCE --resource NAME` checks and holds one
+  file or tree at the existing dataset address. Use the exact declared resource
+  name for a dataset with multiple resources. For a single-resource declaration,
+  `fetch --dataset REF --source SOURCE` infers the name. See
+  [holding external bytes](sharing.md#holding-external-bytes-and-current-limits)
+  for source and retry rules.
 - `derive` executes a dataset-production workflow under confinement over a primary
   `--dataset` (`transforms` role) and optional `--reads` auxiliary datasets (`reads`
   role), with optional `KEY=VALUE` `--parameters`. It stages each input dataset's

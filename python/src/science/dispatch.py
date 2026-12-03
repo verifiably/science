@@ -295,10 +295,12 @@ class Dispatcher:
             if isinstance(claim, ClaimDone):
                 return Outcome(self._replay_outcome(decl, claim.outcome, iid, (0, 0)), iid)
             try:
+                ctx = self._context()
                 if self._run_inputs is not None and decl.name == "fetch":
-                    from beliefs import stored
-                    node = self._context().cited(canonical["dataset"]).view.get(canonical["dataset"])
-                    if any((r.digest or "").startswith("sha256-tree:") for r in stored.dataset_declaration(node).resources):
+                    from science.commands.fetch import resolve_resource
+
+                    digest, _ = resolve_resource(ctx, canonical["dataset"], canonical.get("resource"))
+                    if digest.startswith("sha256-tree:"):
                         raise Refused(Refusal("permit-exceeded", "Fetching a tree requires an attended session"))
                 if self._research is not None:
                     self._research.fresh(decl.name)
@@ -307,7 +309,6 @@ class Dispatcher:
                 with prepared as inputs:
                     if self._run_inputs is not None and decl.name in ("run", "derive", "verify"):
                         self._run_inputs.retain_staging(writer)
-                    ctx = self._context()
                     if self._research is not None and decl.name in ("run", "verify"):
                         self._research.prepare_job(decl.name, inputs, ctx)
                         ctx = dataclasses.replace(ctx, job_slot=self._jobs.execution(self._session, iid,

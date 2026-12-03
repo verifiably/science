@@ -181,13 +181,24 @@ close outcome, nor a cache recomputed from current state; exact replay requires 
 
 ## Holding external bytes and current limits
 
-`fetch` requires policy `fetch`, a dataset resolved through the session mounts declaring exactly one resource
-and a pinned digest. Its source is an absolute local file or HTTPS URL. It checks
-retrieved bytes against the declaration and optional byte bound before the one
-holdings write to `store_root`. URLs use a 60-second timeout and at most five
-redirects. A mismatch refuses without publishing a holding; prior URL observations
-or another store's same relative path are not superseded as this store's location.
-It does not redeclare the dataset. Multi-resource fetch is currently refused.
+`fetch` requires policy `fetch` and a dataset resolved through the session mounts.
+Each invocation holds one resource at the existing dataset address. Use
+`--resource NAME` with the exact declared name for a multi-resource dataset. A
+single-resource declaration supplies the name when omitted. Fetch checks the
+selected resource's pinned digest and the optional byte bound before writing to
+`store_root`. Its source is an absolute local file or HTTPS URL. URLs use a
+60-second timeout and at most five redirects. A tree uses an absolute local
+directory in an attended session. A missing selection or digest mismatch refuses
+before any holding is published. Earlier observations at other locations remain
+standing. The dataset reaches Held when observations cover every distinct
+declared digest.
+
+After a confirmed refusal, correct the selection or source and use a fresh
+invocation ID. If the outcome is uncertain and the original session is still
+serving, retry the same inputs with the same invocation ID to recover the
+recorded outcome. For an open invocation or an unavailable session, inspect the
+ledger and holdings before issuing a fresh request. See
+[replay and partial effects](sessions.md#replay-partial-effects-and-paging).
 
 Catalog discovery, provider-list import, automatic follow/subscription, mirror
 selection, signing and preservation workflows remain intended directions beyond

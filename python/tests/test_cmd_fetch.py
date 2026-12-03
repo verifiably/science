@@ -10,6 +10,7 @@ from helpers.world import open_rig, record_url_observation
 import science.commands.fetch as fetch_module
 from science.config import FetchPolicy, ReadContext
 from beliefs.holdings.transport import Failed, Retrieved
+from science.refusal import Refused
 
 DECLARED = "sha256:" + sha256(DATA_A).hexdigest()
 URL = "https://data.test/a.txt"
@@ -151,7 +152,6 @@ def test_fetch_leaves_another_stores_observation_of_the_same_path_standing(reope
 def test_fetch_resource_count_refusal_has_no_private_reference(monkeypatch):
     from types import SimpleNamespace
     from beliefs.dataset import DatasetDeclaration, ResourceDeclaration
-    from science.refusal import Refused
 
     dataset = "dataset:sha256:two-resources"
     declaration = DatasetDeclaration((ResourceDeclaration("a.txt", "sha256:aa"),
@@ -180,7 +180,69 @@ def test_fetch_resource_count_refusal_has_no_private_reference(monkeypatch):
     with pytest.raises(Refused) as caught:
         fetch_module.handle(ctx, UnusedWriter(), dataset=dataset, source="https://data.test/input")
     assert caught.value.refusal.code == "invalid-input"
-    assert caught.value.refusal.message == "dataset:sha256:two-resources declares 2 resources; fetch holds one"
+    assert "--resource" in caught.value.refusal.message
+    assert "https://data.test/input" not in caught.value.refusal.message
+
+
+def test_fetch_holds_named_resources_at_the_original_address(certified_work, tmp_path):
+    from helpers.world import build_belief_world
+
+    cfg = replace(build_belief_world(certified_work), fetch=FetchPolicy("fetch", 0))
+    matrix, samples = tmp_path / "first", tmp_path / "second"
+    matrix.write_bytes(b"matrix bytes")
+    samples.write_bytes(b"sample bytes")
+    matrix_digest = "sha256:" + sha256(b"matrix bytes").hexdigest()
+    samples_digest = "sha256:" + sha256(b"sample bytes").hexdigest()
+
+    with open_rig(cfg, ("dataset-declare", "fetch")) as (dispatcher, ctx):
+        dispatcher.invoke("dataset-declare", {"title": "Two files", "resources": [
+            f"matrix.tsv={matrix_digest}", f"samples.tsv={samples_digest}",
+        ]})
+        node = next(n for n in ctx.write_view().iter_stored() if n.title == "Two files")
+        reader = ReadContext.open(cfg)
+        assert not reader.is_held(node)
+        assert node.id not in reader.observations()
+        initial_store = set(cfg.store_root.iterdir())
+
+        first = {"dataset": node.id, "source": str(matrix), "resource": "matrix.tsv"}
+        wrong = {**first, "resource": "samples.tsv"}
+        for iid, args, message in (
+            ("unknown", {**first, "resource": "absent", "source": str(tmp_path / "missing")}, "absent"),
+            ("omitted", {"dataset": node.id, "source": str(matrix)}, "--resource"),
+            ("wrong-digest", wrong, samples_digest),
+        ):
+            with pytest.raises(Refused, match=message) as caught:
+                dispatcher.invoke("fetch", args, invocation_id=iid)
+            assert caught.value.refusal.code == "invalid-input"
+            assert dispatcher._session.invocation_acts(iid) == ()
+            assert set(cfg.store_root.iterdir()) == initial_store
+            assert node.id not in ReadContext.open(cfg).observations()
+
+        first_result = dispatcher.invoke("fetch", first, invocation_id="matrix")
+        first_acts = dispatcher._session.invocation_acts("matrix")
+        assert first_acts
+        reader = ReadContext.open(cfg)
+        assert not reader.is_held(node)
+        assert {o.digest for o in reader.observations()[node.id]} == {matrix_digest}
+
+        matrix.unlink()
+        assert dispatcher.invoke("fetch", first, invocation_id="matrix").text == first_result.text
+        assert dispatcher._session.invocation_acts("matrix") == first_acts
+
+        second = {**wrong, "source": str(samples)}
+        with pytest.raises(Refused) as caught:
+            dispatcher.invoke("fetch", second, invocation_id="wrong-digest")
+        assert caught.value.refusal.code == "input-mismatch"
+        dispatcher.invoke("fetch", second, invocation_id="samples")
+
+    reader = ReadContext.open(cfg)
+    assert reader.is_held(node)
+    assert reader.write_view().get(node.id) == node
+    held = reader.held_resources(node.id)
+    assert {path.name for path in held.values()} == {"matrix.tsv", "samples.tsv"}
+    assert {name: path.read_bytes() for name, path in held.items()} == {
+        "matrix.tsv": b"matrix bytes", "samples.tsv": b"sample bytes",
+    }
 
 
 def test_tree_fetch_checks_digest_before_writing(certified_work, tmp_path):
@@ -188,7 +250,6 @@ def test_tree_fetch_checks_digest_before_writing(certified_work, tmp_path):
     from beliefs.root import open_corpus
     from beliefs.tree import TreeMember, make_tree, tree_digest
     from helpers.world import FIXTURE_AUTHORITY, build_belief_world
-    from science.refusal import Refused
     cfg = replace(build_belief_world(certified_work), fetch=FetchPolicy("fetch", 16))
     tree = make_tree([TreeMember("value", "sha256:" + sha256(b"ok").hexdigest(), 2)])
     record = stored.dataset_node(title="outside", resources=[{"name":"my-input", "digest":tree_digest(tree)}])

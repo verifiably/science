@@ -104,6 +104,14 @@ def test_tool_schema_carries_inputs_and_protocol_fields():
     }
 
 
+def test_fetch_resource_is_an_optional_string_in_mcp():
+    declaration = next(d for d in production_tree() if d.name == "fetch")
+    inputs = tool_schema(declaration)["inputSchema"]
+
+    assert inputs["properties"]["resource"]["type"] == "string"
+    assert inputs["required"] == ["dataset", "source"]
+
+
 def test_tool_schema_maps_every_declared_input_type():
     from science.cursor import MIN_OUTPUT_BUDGET
     from science.schema import Declaration, InputSpec, WriteClass

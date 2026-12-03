@@ -606,6 +606,7 @@ options = [
   { shared = "project", role = "select", value = "string", repeatable = false },
   { shared = "all_projects", value = "none" },
   { names = ["--group"], value = "string" },
+  { names = ["--projects"], value = "string" },
 ]
 
 [[cli.tasks.commands]]
@@ -2578,6 +2579,7 @@ options = [
   { names = ["--continue"], value = "string" },
   { names = ["--dataset"], value = "string", required = true },
   { names = ["--source"], value = "string", required = true },
+  { names = ["--resource"], value = "string" },
 ]
 
 [[cli.science.commands]]
@@ -2763,7 +2765,8 @@ options = [
   { names = ["--sizepower-null-jittered"], value = "int", default = "512" },
   { names = ["--sizepower-other"], value = "int", default = "32" },
   { names = ["--sizepower-b"], value = "int", default = "199" },
-  { names = ["--seed-generation"], value = "string", default = "g2" },
+  { names = ["--seed-generation"], value = "string", default = "g3" },
+  { names = ["--scope"], value = "enum", values = ["full", "bicoherence"], default = "full" },
 ]
 
 [[cli.pilot.commands]]

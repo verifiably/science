@@ -73,6 +73,56 @@ def test_invalid_source_refuses_and_cleans_only_its_capture(tmp_path, kind):
     assert sentinel.read_bytes() == b"untouched"
 
 
+def test_confined_fetch_checks_the_selected_resource_before_capture(certified_work):
+    from dataclasses import replace
+    from hashlib import sha256
+
+    from beliefs import stored
+    from beliefs.permit import WritePermit
+    from beliefs.root import open_corpus
+    from beliefs.session import open_run_session
+    from helpers.world import FIXTURE_AUTHORITY, build_belief_world
+    from science.config import FetchPolicy, ReadContext
+    from science.dispatch import Dispatcher
+    from science.loader import production_tree, resolve_handlers
+    from science.run_endpoint.paths import Scratch
+
+    cfg = replace(build_belief_world(certified_work), fetch=FetchPolicy("fetch", 0))
+    file_digest = "sha256:" + sha256(b"values").hexdigest()
+    node = stored.dataset_node(title="File and tree", resources=[
+        {"name": "values", "digest": file_digest},
+        {"name": "tree", "digest": "sha256-tree:" + "a" * 64},
+    ])
+    open_corpus(cfg.write_root, authority=FIXTURE_AUTHORITY, profile=cfg.profile).add(node)
+    scratch = certified_work / "scratch"
+    scratch.mkdir()
+    source = scratch / "input"
+    decls = [decl for decl in production_tree() if decl.name == "fetch"]
+    permit = WritePermit(frozenset({"holdings-observation"}), frozenset({"holdings"}))
+    session = open_run_session(cfg.world, cfg.operations_root, write_root=cfg.write_root,
+                               profile=cfg.profile, ceiling=permit, store_root=cfg.store_root)
+    try:
+        with Scratch(scratch, cfg.operations_root, threading.Event()) as capture:
+            dispatcher = Dispatcher(decls, resolve_handlers(decls), ReadContext.open(cfg),
+                                    session=session, run_inputs=capture)
+            args = {"dataset": node.id, "source": str(source)}
+            with pytest.raises(Refused, match="undeclared") as caught:
+                dispatcher.invoke("fetch", {**args, "resource": "undeclared"}, invocation_id="unknown")
+            assert caught.value.refusal.code == "invalid-input"
+            with pytest.raises(Refused, match="requires an attended session") as caught:
+                dispatcher.invoke("fetch", {**args, "resource": "tree"}, invocation_id="tree")
+            assert caught.value.refusal.code == "permit-exceeded"
+            assert session.invocation_acts("unknown") == session.invocation_acts("tree") == ()
+            assert not capture.capture_root.exists()
+
+            source.write_bytes(b"values")
+            result = dispatcher.invoke("fetch", {**args, "resource": "values"}, invocation_id="file")
+            assert "[holdings-observation]" in result.text
+            assert {o.digest for o in ReadContext.open(cfg).observations()[node.id]} == {file_digest}
+    finally:
+        session.close()
+
+
 PAYLOAD_WRITERS = ("exposure-event", "reservation-assignment")
 
 
