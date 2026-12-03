@@ -67,15 +67,38 @@ recollection. Model memory is orientation only, never a paper's evidence. Match
 hedging to evidence: supports, suggests, is consistent with, one possibility is.
 Store no strength or confidence grade.
 
-Before writing about a published work, confirm its identity by the first route
-available: an existing source found by `record`; quarry's index record; a DOI
-registry's own metadata fetched by the harness at `doi.org`, with a matching
-title; or identifiers the person supplies and confirms, explicitly labelled not
-cross-checked. quarry has no DOI lookup: search each index using its native DOI
-query (`--native`), then `show` the returned provider id. Use every confirmed
-identifier together in world lookups. Compare titles after normalising case,
-whitespace, markup and closing punctuation. A single identifier cannot rule out
-an existing work recorded under a different identifier.
+Before writing about a published work, check for an existing source with
+`record`. If it confirms the work's identity, use that source. For a known DOI
+that still needs a cross-check, run `quarry search --doi "$doi" --json --allow-partial`
+with the DOI name or `doi:` CURIE in `doi`. Read `coverage` and use verified
+records in `results`.
+A failed lookup leaves coverage unresolved. Run `quarry show` with a returned
+provider ID if fuller metadata is needed. Use every confirmed identifier for
+the same citable version together in world lookups. Compare titles after
+normalising case, whitespace, markup and closing punctuation. A single
+identifier cannot rule out an existing work recorded under a different
+identifier.
+
+If the index lookup returns no verified record and the DOI still needs a
+cross-check, run `quarry show doi:<doi> --json`, with `doi:` prefixed once.
+
+- Compare the registry title with the title being checked after normalising both.
+  A non-empty match confirms identity. A mismatch or conflicting identifiers
+  stop work on that paper. Treat an empty normalised registry title as missing.
+- `not_found` means the DOI is unregistered. Report the supplied DOI as wrong
+  or unconfirmed and resolve the identifier before proceeding.
+- `metadata_unavailable` means the DOI is registered but usable metadata is
+  unavailable.
+- `rate_limited` or `upstream_failed` leaves identity unresolved. Report the
+  provider failure and hold work on that paper until the lookup can be retried.
+
+For `metadata_unavailable`, a missing registry title, or when no cross-check
+route applies, proceed only on identifiers supplied and confirmed by the person.
+Label identity as not cross-checked.
+
+`quarry show doi:` supplies bibliographic metadata only. To quote an abstract,
+fetch the exact representation and record its SHA-256, media type, URL and
+the name of the field quoted.
 
 ## Follow-ups and closing
 
