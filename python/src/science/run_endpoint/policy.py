@@ -2,10 +2,10 @@
 from science.refusal import Refusal, Refused
 
 ORDINARY = frozenset({
-    "assess", "belief", "claim", "decide", "exposure-log", "heads", "hypothesis", "log", "next", "note",
+    "assess", "belief", "claim", "decide", "decisions", "exposure-log", "heads", "hypothesis", "log", "next", "note", "notes",
     "project", "projects", "project-select", "project-show", "question", "recheck", "record",
     "reservation-head", "revise", "run-output", "source", "source-assertion", "source-coreference",
-    "source-correct", "status", "task", "topic", "views", "include",
+    "source-correct", "status", "task", "tasks", "topic", "views", "include",
 })
 CONFINED = frozenset({"dataset", "derive", "exposure-event", "fetch", "reservation-assignment", "run", "spec"})
 REFUSED = frozenset({

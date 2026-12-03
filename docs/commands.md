@@ -238,8 +238,9 @@ Exact current inputs, defaults and prompts are the public files under
   Rows carry the record address and title, sorted by title and then address.
   `tasks` includes both open and closed tasks and shows their statuses. A
   divergent record appears once with the title and revision of every standing
-  tip. An empty list reads `<kind>: none`. These reads use the coordination
-  records directly and do not evaluate shared views.
+  tip, including each tip's status for tasks. An empty list reads
+  `<kind>: none`. The listings read coordination records directly and are
+  available through ordinary run handles.
 - `source` mints a world source without a project selection, with a publisher
   title and at least one DOI, PMID, ISBN, accession or provider identifier.
   `--provider` takes `<registry>:<local>` for a standing product or series that no

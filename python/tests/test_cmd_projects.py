@@ -163,6 +163,7 @@ def test_a_revised_project_shows_its_new_tip_without_reselecting(certified_work)
 
 
 def test_a_divergent_task_renders_once_under_open_tasks_with_every_tip(certified_work, monkeypatch):
+    from beliefs import stored
     from beliefs.coordination import CoordinationAddress
 
     with coordination_rig(certified_work, (*NAMES, "tasks")) as (d, ctx):
@@ -170,6 +171,9 @@ def test_a_divergent_task_renders_once_under_open_tasks_with_every_tip(certified
         hold = CoordinationAddress.parse(_task(d, "hold"))
         real = ctx.coordination().resolve(hold)
         twin = _twin(real, "hold it")
+        facets = dict(twin.facets)
+        facets[stored.COORDINATION_FACET] = {**facets[stored.COORDINATION_FACET], "status": "done"}
+        twin = twin.model_copy(update={"facets": facets})
         _diverge(monkeypatch, "task", hold, real, twin)
         text = d.invoke("project-show", {}).text
         listing = d.invoke("tasks", {}).text
@@ -178,7 +182,7 @@ def test_a_divergent_task_renders_once_under_open_tasks_with_every_tip(certified
     assert f"hold @{real.uid}" in text and f"hold it @{twin.uid}" in text
     assert listing.count(str(hold)) == 1
     assert f"  {hold}: divergent: " in listing
-    assert f"hold @{real.uid}" in listing and f"hold it @{twin.uid}" in listing
+    assert f"open: hold @{real.uid}" in listing and f"done: hold it @{twin.uid}" in listing
 
 
 def test_without_coordination_project_reads_refuse_naming_the_setting(certified_work):

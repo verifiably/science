@@ -10,6 +10,14 @@ def test_every_production_name_has_an_explicit_run_decision():
     assert ORDINARY | CONFINED | REFUSED == {d.name for d in production_tree()} | {"heads", "log"}
 
 
+@pytest.mark.parametrize("command", ["notes", "decisions", "tasks"])
+def test_project_listings_are_admitted_through_an_ordinary_run_handle(command):
+    from science.run_endpoint.policy import ORDINARY, admit
+
+    assert command in ORDINARY
+    admit(command, {})
+
+
 @pytest.mark.parametrize("command,inputs", [
     ("publish", {}), ("publish-preview", {}), ("reservation-statement", {"chain": "roster", "check": "/scratch"}), ("verify", {}), ("provider-inspect", {}),
     ("adopt", {}), ("unaudited", {}), ("heads", {"resolve": True}),
