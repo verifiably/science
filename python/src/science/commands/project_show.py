@@ -8,9 +8,11 @@ from datetime import datetime, timezone
 from beliefs import stored
 from beliefs.view_query import Addresses, Closure, Kinds, ReferencesTerm, ViewQuery, stored_query
 
-from science.coordination import selected_project, tip_nodes
+from science.commands._project_records import (
+    entries, list_section, record_label, record_title, require_project, task_label, task_status,
+)
 from science.placement import CAPTURE_KINDS, forward
-from science.refusal import Refusal, Refused
+from science.refusal import Refused
 from science.report import Heading, KeyVals, Report, Text
 
 __all__ = ["handle", "query_summary"]
@@ -23,20 +25,6 @@ _RECENT = 5
 """How many record changes the overview lists, newest first (this design's choice)."""
 
 
-def _entries(resolver, kind: str, project) -> list:
-    """(sort name, address, tips) for every address of `kind` under `project`,
-    by name then address."""
-    found = []
-    for address, resolved in resolver.standing(kind, project=project).items():
-        tips = tip_nodes(resolver, resolved)
-        found.append((min((tip.title for tip in tips), default=""), str(address), tips))
-    return sorted(found, key=lambda entry: entry[:2])
-
-
-def _status(node) -> str:
-    return node.facets[stored.COORDINATION_FACET]["status"]
-
-
 def _at(node) -> datetime:
     """When the revision was recorded. The kernel admits any offset and fractions of a
     second, so the instant is parsed, never compared or cut as text."""
@@ -46,22 +34,6 @@ def _at(node) -> datetime:
 def _when(at: datetime) -> str:
     """A UTC instant to the minute, `2026-12-02 21:14`."""
     return at.strftime("%Y-%m-%d %H:%M")
-
-
-def _label(tips, describe) -> str:
-    if not tips:
-        return "no standing revision"
-    if len(tips) > 1:  # listed once, never dropped
-        return "divergent: " + "; ".join(f"{tip.title} @{tip.uid}" for tip in tips)
-    return describe(tips[0])
-
-
-def _named(node) -> str:
-    return node.title
-
-
-def _task(node) -> str:
-    return f"{_status(node)}: {node.title}"
 
 
 def query_summary(query: ViewQuery) -> str:
@@ -136,26 +108,17 @@ def _view_blocks(views, *, merge_empty: bool) -> list:
 
 
 def handle(ctx, *, full: bool | None = None) -> Report:
-    # First, before the selection is looked at: with `coordination = false`
-    # nothing can be selected, and the refusal that says so must not be
-    # pre-empted by `no-current-project`.
-    resolver = ctx.coordination()
-    project = selected_project(ctx)
-    if project is None:
-        raise Refused(Refusal(
-            "no-current-project",
-            "no project is selected; select one with `project-select`, or name one with `--project`",
-        ))
+    resolver, project = require_project(ctx)
     captured, views, attention = _shown(ctx)
     uid, name = captured if captured is not None else (project.uid, project.title)
     node = project if captured is None or uid == project.uid else resolver.revision(uid)
     open_tasks, closed_tasks = [], []
-    for entry in _entries(resolver, "task", ctx.selection):
+    for entry in entries(resolver, "task", ctx.selection):
         tips = entry[2]
         # A task with no one tip has no one status, and wants attention: open.
-        closed = len(tips) == 1 and _status(tips[0]) != "open"
+        closed = len(tips) == 1 and task_status(tips[0]) != "open"
         (closed_tasks if closed else open_tasks).append(entry)
-    own = [(kind, title, _entries(resolver, kind, ctx.selection)) for kind, title in _OWN]
+    own = [(kind, title, entries(resolver, kind, ctx.selection)) for kind, title in _OWN]
     if full is False:
         return _overview(ctx, resolver, node, name, views, attention, open_tasks, closed_tasks, own)
     query = json.dumps(stored_query(node).projection(), sort_keys=True, separators=(",", ":"))
@@ -164,11 +127,11 @@ def handle(ctx, *, full: bool | None = None) -> Report:
         KeyVals("project", (("address", str(ctx.selection)), ("revision", uid),
                             ("name", name), ("query", query))),
     ]
-    blocks += _section("open tasks", open_tasks, _task)
+    blocks += list_section("open tasks", open_tasks, task_label)
     blocks += attention if views is None else _view_blocks(views, merge_empty=False) + attention
-    for _, title, entries in own:
-        blocks += _section(title, entries, _named)
-    blocks += _section("closed tasks", closed_tasks, _task)
+    for _, title, owned in own:
+        blocks += list_section(title, owned, record_title)
+    blocks += list_section("closed tasks", closed_tasks, task_label)
     return tuple(blocks)
 
 
@@ -185,15 +148,15 @@ def _overview(ctx, resolver, node, name, views, attention, open_tasks, closed_ta
     standing = [entry for entry in open_tasks if entry[2]]
     lost = [entry for entry in open_tasks if not entry[2]]
     if standing or not lost:
-        blocks += _section("open tasks", standing, _named)
+        blocks += list_section("open tasks", standing, record_title)
     if lost:  # nothing names such a task but its address, so its row is not a named one
-        blocks.append(KeyVals("tasks wanting attention", tuple((address, _label(tips, _named))
+        blocks.append(KeyVals("tasks wanting attention", tuple((address, record_label(tips, record_title))
                                                                for _, address, tips in lost)))
     blocks += attention if views is None else _view_blocks(views, merge_empty=True) + attention
-    changes = [(max(map(_at, tips)), address, f"{kind} — {_label(tips, describe)}")
-               for kind, entries, describe in (("task", open_tasks + closed_tasks, _task),
-                                               *((kind, entries, _named) for kind, _, entries in own))
-               for _, address, tips in entries if tips]
+    changes = [(max(map(_at, tips)), address, f"{kind} — {record_label(tips, describe)}")
+               for kind, owned, describe in (("task", open_tasks + closed_tasks, task_label),
+                                             *((kind, owned, record_title) for kind, _, owned in own))
+               for _, address, tips in owned if tips]
     for kind, _, rows, _ in views or ():
         for address, tips in rows:
             name = label(tips) if len(tips) > 1 else tips[0][1]  # a divergent view lists every tip
@@ -213,10 +176,3 @@ def _overview(ctx, resolver, node, name, views, attention, open_tasks, closed_ta
                                    ("closed tasks", str(len(closed_tasks))))))
     blocks.append(Text("Set `full` (`--full`) to list every record with its address."))
     return tuple(blocks)
-
-
-def _section(title, entries, describe) -> list:
-    """The section's rows, or a line saying it has none: an empty section is stated, never omitted."""
-    if not entries:
-        return [Text(f"{title}: none")]
-    return [KeyVals(title, tuple((address, _label(tips, describe)) for _, address, tips in entries), named=True)]

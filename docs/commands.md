@@ -231,6 +231,15 @@ Exact current inputs, defaults and prompts are the public files under
   inclusions) print as in the full report. The overview omits the canonical query, the
   standing revision and the rows it counts. Without the option the report is the full
   one.
+- `notes`, `decisions` and `tasks` each list one kind of record owned by the
+  current project. Use `--project` with an exact project name or a
+  `coord:<project>` address to override the selection for that call. With
+  neither a selection nor an override, the read refuses `no-current-project`.
+  Rows carry the record address and title, sorted by title and then address.
+  `tasks` includes both open and closed tasks and shows their statuses. A
+  divergent record appears once with the title and revision of every standing
+  tip. An empty list reads `<kind>: none`. These reads use the coordination
+  records directly and do not evaluate shared views.
 - `source` mints a world source without a project selection, with a publisher
   title and at least one DOI, PMID, ISBN, accession or provider identifier.
   `--provider` takes `<registry>:<local>` for a standing product or series that no

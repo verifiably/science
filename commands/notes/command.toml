@@ -1,0 +1,9 @@
+schema_version = 1
+name = "notes"
+purpose = "List the notes of the selected project"
+write_class = "read-only"
+selects = true
+output_budget = 16384
+
+[reads]
+families = ["coordination"]

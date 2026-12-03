@@ -1,4 +1,4 @@
-"""projects and project-show."""
+"""Project overview and project-owned record listings."""
 import re
 
 import pytest
@@ -7,7 +7,8 @@ from helpers.world import QUERY, build_world_without_coordination, coordination_
 from science.refusal import Refused
 
 NAMES = ("project", "project-select", "projects", "project-show",
-         "question", "hypothesis", "task", "decide", "revise")
+         "question", "hypothesis", "task", "decide", "note", "revise")
+LISTINGS = ("notes", "decisions", "tasks")
 CANONICAL_QUERY = '{"clauses":[{"all":[{"kinds":["proposition"]}]}],"version":"science.view-query.v1"}'
 
 
@@ -164,33 +165,80 @@ def test_a_revised_project_shows_its_new_tip_without_reselecting(certified_work)
 def test_a_divergent_task_renders_once_under_open_tasks_with_every_tip(certified_work, monkeypatch):
     from beliefs.coordination import CoordinationAddress
 
-    with coordination_rig(certified_work, NAMES) as (d, ctx):
+    with coordination_rig(certified_work, (*NAMES, "tasks")) as (d, ctx):
         d.invoke("project-select", {"target": str(mint_project(d, "health"))})
         hold = CoordinationAddress.parse(_task(d, "hold"))
         real = ctx.coordination().resolve(hold)
         twin = _twin(real, "hold it")
         _diverge(monkeypatch, "task", hold, real, twin)
         text = d.invoke("project-show", {}).text
+        listing = d.invoke("tasks", {}).text
     assert "closed tasks:\n" not in text and text.count(str(hold)) == 1
     assert f"open tasks:\n  {hold}: divergent: " in text
     assert f"hold @{real.uid}" in text and f"hold it @{twin.uid}" in text
+    assert listing.count(str(hold)) == 1
+    assert f"  {hold}: divergent: " in listing
+    assert f"hold @{real.uid}" in listing and f"hold it @{twin.uid}" in listing
 
 
-def test_without_coordination_both_reads_refuse_naming_the_setting(certified_work):
+def test_without_coordination_project_reads_refuse_naming_the_setting(certified_work):
     from science.config import ReadContext
     from science.dispatch import Dispatcher
     from science.loader import production_tree, resolve_handlers
 
-    decls = tuple(decl for decl in production_tree() if decl.name in ("projects", "project-show"))
+    reads = ("projects", "project-show", *LISTINGS)
+    decls = tuple(decl for decl in production_tree() if decl.name in reads)
     d = Dispatcher(decls, resolve_handlers(decls),
                    ReadContext.open(build_world_without_coordination(certified_work)))
-    for command in ("projects", "project-show"):
+    for command in reads:
         assert "coordination = false" in _refused(lambda: d.invoke(command, {}), "invalid-input").message
+
+
+def test_listings_read_only_the_requested_kind_under_one_project(certified_work, monkeypatch):
+    from science.config import ReadContext
+
+    def unexpected_capture(*args):
+        pytest.fail("project-owned listings do not need a shared-view capture")
+
+    with coordination_rig(certified_work, (*NAMES, *LISTINGS), coordination=4) as (d, _):
+        health, cancer = mint_project(d, "health"), mint_project(d, "cancer")
+        for command in LISTINGS:
+            _refused(lambda: d.invoke(command, {}), "no-current-project")
+            _refused(lambda: d.invoke(command, {}, project="missing"), "unknown-project")
+            assert d.invoke(command, {}, project="cancer").text == f"{command}: none\n"
+        d.invoke("project-select", {"target": str(cancer)})
+        d.invoke("note", {"name": "Cancer note", "body": "Evidence"})
+        d.invoke("decide", {"name": "Cancer decision", "body": "Reason"})
+        _task(d, "Cancer task")
+        d.invoke("project-select", {"target": str(health)})
+        d.invoke("note", {"name": "Health note", "body": "Evidence"})
+        d.invoke("decide", {"name": "Health decision", "body": "Reason"})
+        open_task = _task(d, "Health open task")
+        done_task = _task(d, "Health done task")
+        d.invoke("revise", {"address": done_task, "status": "done"})
+        d.invoke("question", {"name": "Shared question", "query": QUERY})
+
+        monkeypatch.setattr(ReadContext, "coordination_capture", unexpected_capture)
+        notes = d.invoke("notes", {}).text
+        decisions = d.invoke("decisions", {}).text
+        tasks = d.invoke("tasks", {}).text
+        assert notes.startswith("notes:\n") and notes.endswith(": Health note\n")
+        assert decisions.startswith("decisions:\n") and decisions.endswith(": Health decision\n")
+        assert len(notes.splitlines()) == len(decisions.splitlines()) == 2
+        assert tasks == (
+            f"tasks:\n  {done_task}: done: Health done task\n  {open_task}: open: Health open task\n"
+        )
+
+        for command, row in zip(LISTINGS, ("Cancer note", "Cancer decision", "open: Cancer task")):
+            named = d.invoke(command, {}, project="cancer").text
+            assert named == d.invoke(command, {}, project=str(cancer)).text
+            assert named.endswith(f": {row}\n") and len(named.splitlines()) == 2
+        assert d.selection == health
 
 
 def test_the_project_reads_render_identically_through_the_cli_and_mcp(certified_work, capsys):
     """each new read, byte for byte, through both transports."""
-    from helpers.world import mint_projects, write_cli_config
+    from helpers.world import open_rig, write_cli_config
     from science.cli import main
     from science.config import ReadContext, load_config
     from science.dispatch import Dispatcher
@@ -200,18 +248,27 @@ def test_the_project_reads_render_identically_through_the_cli_and_mcp(certified_
 
     config_path = write_cli_config(certified_work)
     config = load_config(config_path)
-    (health,) = mint_projects(config, "health")
+    with open_rig(config, NAMES) as (writer, _):
+        health = mint_project(writer, "health")
+        writer.invoke("project-select", {"target": str(health)})
+        writer.invoke("note", {"name": "Health note", "body": "Evidence"})
+        writer.invoke("decide", {"name": "Health decision", "body": "Reason"})
+        _task(writer, "Health task")
     declarations = production_tree()
     dispatcher = Dispatcher(declarations, resolve_handlers(declarations), ReadContext.open(config))
-    for argv, name, arguments in (
-        (["projects"], "projects", {}),
-        (["project-show", "--project", str(health)], "project-show", {"project": str(health)}),
+    for name, arguments, expected in (
+        ("projects", {}, "health"),
+        ("project-show", {"project": str(health)}, "health"),
+        ("notes", {"project": "health"}, "Health note"),
+        ("decisions", {"project": str(health)}, "Health decision"),
+        ("tasks", {"project": "health"}, "open: Health task"),
     ):
+        argv = [name, "--project", arguments["project"]] if arguments else [name]
         assert main([*argv, "--config", str(config_path)]) == 0
         cli_text = capsys.readouterr().out
         mcp_text = handle_request(rpc("tools/call", {"name": name, "arguments": arguments}),
                                   dispatcher, declarations)["result"]["content"][0]["text"]
-        assert cli_text == mcp_text and "health" in cli_text
+        assert cli_text == mcp_text and expected in cli_text
 
 
 def test_topics_and_notes_are_listed(certified_work):
