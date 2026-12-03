@@ -18,6 +18,8 @@ from science.acquisition.tree_write import hold_tree
 from science.refusal import Refusal, Refused
 from science.report import Report, record_block
 
+__all__ = ["handle", "resolve_resource"]
+
 INSTRUMENT = "science/fetch.v1"
 URL_TIMEOUT_SECONDS = 60
 URL_MAX_REDIRECTS = 5
