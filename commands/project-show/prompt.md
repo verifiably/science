@@ -10,6 +10,8 @@ nothing selected and no project named it refuses; select one with
 With `full` false it prints the overview instead: the project's body, its address,
 when it was last revised and a one-line summary of its query; open tasks; the views
 it shows; the five newest record changes, newest first, with their UTC time; and
-counts of decisions, notes and closed tasks in place of their rows. The overview
-omits the canonical query and the standing revision. For the exposure events the
-query claims, run `exposure-log` with `claimed`.
+counts of decisions, notes and closed tasks in place of their rows. A query summary
+that starts `any of:` lists alternatives: a record any one of them selects is in the
+project. When the views could not be evaluated, `recent` says it covers the project's
+own records only. The overview omits the canonical query and the standing revision.
+For the exposure events the query claims, run `exposure-log` with `claimed`.

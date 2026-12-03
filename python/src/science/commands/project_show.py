@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from datetime import datetime, timezone
 
 from beliefs import stored
 from beliefs.view_query import Addresses, Closure, Kinds, ReferencesTerm, ViewQuery, stored_query
@@ -36,13 +37,15 @@ def _status(node) -> str:
     return node.facets[stored.COORDINATION_FACET]["status"]
 
 
-def _at(node) -> str:
-    return node.facets[stored.COORDINATION_FACET]["at"]
+def _at(node) -> datetime:
+    """When the revision was recorded. The kernel admits any offset and fractions of a
+    second, so the instant is parsed, never compared or cut as text."""
+    return datetime.fromisoformat(node.facets[stored.COORDINATION_FACET]["at"]).astimezone(timezone.utc)
 
 
-def _when(at: str) -> str:
-    """A recorded UTC instant to the minute, `2026-12-02 21:14`."""
-    return at[:16].replace("T", " ")
+def _when(at: datetime) -> str:
+    """A UTC instant to the minute, `2026-12-02 21:14`."""
+    return at.strftime("%Y-%m-%d %H:%M")
 
 
 def _label(tips, describe) -> str:
@@ -63,7 +66,10 @@ def _task(node) -> str:
 
 def query_summary(query: ViewQuery) -> str:
     """One line for a stored query: each clause's predicates, with addresses counted by
-    kind in place of the list."""
+    kind in place of the list. A record is selected by any one clause and must meet every
+    predicate of that clause, so several clauses are introduced as alternatives."""
+    if not query.clauses:
+        return "selects nothing"
     clauses = []
     for clause in query.clauses:
         terms = []
@@ -82,7 +88,7 @@ def query_summary(query: ViewQuery) -> str:
                 case _:
                     raise TypeError(f"not a query predicate: {predicate!r}")
         clauses.append(" and ".join(terms))
-    return "; ".join(clauses)
+    return clauses[0] if len(clauses) == 1 else "any of: " + "; ".join(clauses)
 
 
 def _shown(ctx):
@@ -169,12 +175,20 @@ def handle(ctx, *, full: bool | None = None) -> Report:
 def _overview(ctx, resolver, node, name, views, attention, open_tasks, closed_tasks, own) -> Report:
     """The project at a glance: what it is, what is open, what it shows and what changed
     last. The query is summarised and the secondary records are counted, not listed."""
+    from science.commands.views import label
+
     blocks: list = [Heading(f"Project: {name}")]
     if node.body:
         blocks.append(Text(node.body))
     blocks.append(KeyVals("project", (("address", str(ctx.selection)), ("revised", _when(_at(node))),
                                       ("query", query_summary(stored_query(node))))))
-    blocks += _section("open tasks", open_tasks, _named)
+    standing = [entry for entry in open_tasks if entry[2]]
+    lost = [entry for entry in open_tasks if not entry[2]]
+    if standing or not lost:
+        blocks += _section("open tasks", standing, _named)
+    if lost:  # nothing names such a task but its address, so its row is not a named one
+        blocks.append(KeyVals("tasks wanting attention", tuple((address, _label(tips, _named))
+                                                               for _, address, tips in lost)))
     blocks += attention if views is None else _view_blocks(views, merge_empty=True) + attention
     changes = [(max(map(_at, tips)), address, f"{kind} — {_label(tips, describe)}")
                for kind, entries, describe in (("task", open_tasks + closed_tasks, _task),
@@ -182,19 +196,22 @@ def _overview(ctx, resolver, node, name, views, attention, open_tasks, closed_ta
                for _, address, tips in entries if tips]
     for kind, _, rows, _ in views or ():
         for address, tips in rows:
-            names = sorted({tip_name for _, tip_name in tips})
-            changes.append((max(_at(resolver.revision(tip_uid)) for tip_uid, _ in tips), address,
-                            f"{kind} — {'; '.join(names)}"))
+            name = label(tips) if len(tips) > 1 else tips[0][1]  # a divergent view lists every tip
+            changes.append((max(_at(resolver.revision(uid)) for uid, _ in tips), address, f"{kind} — {name}"))
     changes.sort(key=lambda change: change[1])
     changes.sort(key=lambda change: change[0], reverse=True)
+    # The shared views could not be read: what is listed, or its absence, covers less than the project.
     if changes:
-        blocks.append(KeyVals("recent", tuple((address, f"{_when(at)} {text}") for at, address, text in changes[:_RECENT]),
+        blocks.append(KeyVals("recent" if views is not None else "recent, own records only",
+                              tuple((address, f"{_when(at)} {text}") for at, address, text in changes[:_RECENT]),
                               named=True))
+    elif views is None:
+        blocks.append(Text("recent: none among the project's own records; views unevaluated"))
     else:
         blocks.append(Text("recent: none"))
     blocks.append(KeyVals("more", (*((title, str(len(entries))) for _, title, entries in own),
                                    ("closed tasks", str(len(closed_tasks))))))
-    blocks.append(Text("Use `--full` to list every record with its address."))
+    blocks.append(Text("Set `full` (`--full`) to list every record with its address."))
     return tuple(blocks)
 
 

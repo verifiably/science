@@ -124,7 +124,9 @@ every byte of the report and envelope is as described above.
 - A command that declares a `full` input prints its overview under `--pretty` unless
   `--full` is given, and the overview's named rows are names alone, without their
   addresses. Only `project-show` declares one today. A row whose value carries several
-  identifiers, such as a divergent record, keeps them.
+  identifiers, such as a divergent record, keeps them, and so does every row of a
+  section that is not a list of names: the sections that want action keep their
+  addresses, which is what a person needs to act on them.
 - A write goes through the service, whose reply carries the report as text, so its
   layout stays canonical and paged under `--pretty`, and `--continue` reads its next
   page.
@@ -215,11 +217,20 @@ Exact current inputs, defaults and prompts are the public files under
   (a refused query, an incomplete capture) reads `none shown; <n> undetermined, listed below`; with no project selected it refuses
   `no-current-project`. With `full` false (`--no-full`) it prints the overview instead:
   the project's body, its address, when it was last revised and a one-line summary of
-  its query (addresses counted by kind); open tasks; the views it shows, with the kinds
-  that show nothing on one line; `recent`, the five newest record changes, newest
-  first, each with its UTC time to the minute; and `more`, the counts of decisions,
-  notes and closed tasks. The overview omits the canonical query, the standing revision
-  and the rows it counts. Without the option the report is the full one.
+  its query (addresses counted by kind; several clauses read `any of: …; …`, since a
+  record any one clause selects is in the project, and a query with no clause reads
+  `selects nothing`); open tasks, with a task that has no standing revision listed by
+  address under `tasks wanting attention`; the views it shows, with the kinds that show
+  nothing on one line; `recent`, the five newest record changes, newest first, each
+  with its time converted to UTC and cut to the minute, and ties in time ordered by
+  address; and `more`, the counts of decisions, notes and closed tasks. A divergent
+  record in `recent` lists every tip. When the shared views could not be evaluated the
+  section is titled `recent, own records only`, or says that none of the project's own
+  records changed and the views are unevaluated. The sections that want action
+  (`views`, `unevaluated`, `effect undetermined`, and the lapsed and unresolved
+  inclusions) print as in the full report. The overview omits the canonical query, the
+  standing revision and the rows it counts. Without the option the report is the full
+  one.
 - `source` mints a world source without a project selection, with a publisher
   title and at least one DOI, PMID, ISBN, accession or provider identifier.
   `--provider` takes `<registry>:<local>` for a standing product or series that no

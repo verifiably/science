@@ -126,6 +126,15 @@ def test_a_named_value_with_several_identifiers_stays_whole():
     assert render_pretty(report, Presentation(width=200)) == f"projects\n  {divergent}  coord:{ROOT}\n"
 
 
+def test_a_named_value_with_several_identifiers_keeps_them_when_identifiers_are_hidden():
+    """Each identifier tells two tips of one name apart, so hiding them would hide the divergence."""
+    divergent = f"divergent: first @{REV}; first @{UID}"
+    report = (KeyVals("questions", ((f"coord:{ROOT}", divergent), (f"coord:{LOCAL}", f"second @{REV}")), named=True),)
+
+    assert render_pretty(report, Presentation(width=200, identifiers=False)) == (
+        f"questions\n  {divergent}\n  second\n")
+
+
 def test_identifier_keys_alone_do_not_reorder_a_block_or_lose_its_findings():
     """A corpus id is 32 hex like an address; only the handler's mark moves a name forward."""
     report = (KeyVals("corpora", ((ROOT, "known=True live=True present=False"), (LOCAL, "known=True live=True present=True"))),
