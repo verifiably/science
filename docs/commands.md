@@ -675,10 +675,16 @@ admission). `--continue` refuses `--workflow-project`, and retries wanting to
 reproduce the original payload directly should pass the reported
 `--workflow-environment <key>`.
 
-Prepared environments hold Snakemake 8.11.4 and the workflow's locked runtime
-Python dependencies; confined sandboxes still expose no ambient host shell
-binaries beyond the confined mount plan, so workflows using `shell:` rules that
-depend on host executables can refuse until adapted to Python rules. Retaining
+Preparation installs the workflow project's locked runtime dependencies. Declare
+`snakemake==8.11.4` in `[project].dependencies`. Preparation skips development
+dependency groups, so a pin only in a development group is insufficient. The
+closure check refuses with `closure-unsupported` if Snakemake is missing from
+the prepared environment (`selected venv does not install snakemake`) or its
+installed version differs from 8.11.4.
+
+Confined sandboxes still expose no ambient host shell binaries beyond the
+confined mount plan, so workflows using `shell:` rules that depend on host
+executables can refuse until adapted to Python rules. Retaining
 replayability requires keeping both the prepared workflow environment entry and
 the verified kernel snapshot under `operations_root` (or restoring an identical
 candidate).
