@@ -35,10 +35,12 @@ _Line = tuple[str, str | None]
 
 @dataclass(frozen=True)
 class Presentation:
-    """How one stream is shown: its usable width in display cells and whether to paint."""
+    """How one stream is shown: its usable width in display cells, whether to paint, and
+    whether rows a handler marked `named` keep their identifiers beside the name."""
     width: int = 100
     color: bool = False
     truecolor: bool = False
+    identifiers: bool = True
 
 
 def color_enabled(flag: str | None, environ: Mapping[str, str], *, isatty: bool) -> bool:
@@ -118,10 +120,11 @@ def _labelled(label: str, value: str, width: int) -> list[str]:
     return [label.rstrip(), *_wrap(value, width, _CONTINUATION, _CONTINUATION)]
 
 
-def _named_rows(pairs: tuple[tuple[str, str], ...], width: int) -> list[str]:
+def _named_rows(pairs: tuple[tuple[str, str], ...], width: int, identifiers: bool) -> list[str]:
     """Rows a handler marked `named`: the name each value leads with comes first and the
     address follows it. A value's own identifier joins the address when it carries exactly
-    one; a value with several stays whole, so none is parted from what it qualifies."""
+    one; a value with several stays whole, so none is parted from what it qualifies.
+    Without `identifiers` a row is its name alone, and only a value with several keeps them."""
     split = []
     for key, value in pairs:
         words = value.split()
@@ -130,6 +133,8 @@ def _named_rows(pairs: tuple[tuple[str, str], ...], width: int) -> list[str]:
             split.append((" ".join(word for word in words if word != carried[0]), f"{key} {carried[0]}"))
         else:
             split.append((value, key))
+    if not identifiers:
+        return [row for label, address in split for row in _wrap(label or address, width, "  ", _CONTINUATION)]
     label_width = max(display_cells(label) for label, _ in split)
     rows = [f"  {label}{' ' * (label_width - display_cells(label))}  {identifiers}" if label else f"  {identifiers}"
             for label, identifiers in split]
@@ -139,11 +144,11 @@ def _named_rows(pairs: tuple[tuple[str, str], ...], width: int) -> list[str]:
             for line in ((f"  {label}", _CONTINUATION + identifiers) if label else (f"  {identifiers}",))]
 
 
-def _keyvals(block: KeyVals, findings: Mapping[str, list[Finding]], width: int) -> list[_Line]:
-    pairs = block.pairs
+def _keyvals(block: KeyVals, findings: Mapping[str, list[Finding]], presentation: Presentation) -> list[_Line]:
+    pairs, width = block.pairs, presentation.width
     lines: list[_Line] = []
     if block.named and pairs:
-        lines += [(row, None) for row in _named_rows(pairs, width)]
+        lines += [(row, None) for row in _named_rows(pairs, width, presentation.identifiers)]
     else:
         key_width = max((display_cells(key) for key, _ in pairs), default=0)
         value_width = max((display_cells(value) for _, value in pairs), default=0)
@@ -179,7 +184,8 @@ def _pin(block: PinBlock, width: int) -> list[_Line]:
     return lines
 
 
-def _lines(report: Report, width: int) -> list[_Line]:
+def _lines(report: Report, presentation: Presentation) -> list[_Line]:
+    width = presentation.width
     findings: dict[str, list[Finding]] = {}
     for block in report:
         if isinstance(block, Finding) and block.corpus_id is not None:
@@ -194,7 +200,7 @@ def _lines(report: Report, width: int) -> list[_Line]:
             case KeyVals(title):
                 if heading is None or heading.casefold() != title.casefold():
                     lines += ([("", None)] if lines and heading is None else []) + [(title, "heading")]
-                lines += _keyvals(block, findings, width)
+                lines += _keyvals(block, findings, presentation)
                 if title == "corpora" and not block.named:  # only plain rows carry their findings
                     placed.update(key for key, _ in block.pairs)
             case Finding(text, corpus_id):
@@ -220,7 +226,7 @@ def _lines(report: Report, width: int) -> list[_Line]:
 def render_pretty(report: Report, presentation: Presentation) -> str:
     """The whole report for a person. Stripping the decoration from a painted rendering
     gives the unpainted one, cell for cell."""
-    return "".join(_decorate(line, role, presentation) + "\n" for line, role in _lines(report, presentation.width))
+    return "".join(_decorate(line, role, presentation) + "\n" for line, role in _lines(report, presentation))
 
 
 def restyle_text(text: str, presentation: Presentation) -> str:

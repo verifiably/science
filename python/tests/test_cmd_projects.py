@@ -266,3 +266,149 @@ def test_a_question_outside_the_region_is_not_shown(certified_work):
                               "version: science.view-query.v1\nclauses:\n  - all:\n      - kinds: [dataset]\n"})
         text = d.invoke("project-show", {}).text
     assert "Elsewhere" not in text
+
+
+# --- the overview: `full` false -----------------------------------------------------------------
+
+WHEN = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}"
+
+
+def test_the_overview_distils_the_project_and_counts_what_it_leaves_out(certified_work):
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        health = mint_project(d, "health")
+        d.invoke("project-select", {"target": "health"})
+        hold, run = _task(d, "hold"), _task(d, "run")
+        d.invoke("revise", {"address": run, "status": "done"})
+        d.invoke("question", {"name": "Does PHF19 track stage?", "query": QUERY})
+        d.invoke("decide", {"name": "Use the coarse query", "body": "No disease vocabulary is bound yet."})
+        full = d.invoke("project-show", {}).text
+        assert d.invoke("project-show", {"full": True}).text == full
+        text = d.invoke("project-show", {"full": False}).text
+    assert re.match(
+        f"## Project: health\nproject:\n  address: {health}\n  revised: {WHEN}\n  query: kinds proposition\n"
+        f"open tasks:\n  {hold}: hold\n"
+        "questions:\n  coord:[0-9a-f]{32}: Does PHF19 track stage\\? @[0-9a-f]{32}\n"
+        "hypotheses, topics, themes: none\n"
+        "recent:\n", text), text
+    recent = text[text.index("recent:\n"):text.index("more:\n")].splitlines()[1:]
+    assert all(re.fullmatch(rf"  coord:\S+: {WHEN} (task|question|decision) — .+", row) for row in recent), recent
+    assert sorted(row.split(": ", 1)[1][17:] for row in recent) == [
+        "decision — Use the coarse query", "question — Does PHF19 track stage?", "task — done: run", "task — open: hold"]
+    assert text.endswith(
+        "more:\n  decisions: 1\n  notes: 0\n  closed tasks: 1\n"
+        "Set `full` (`--full`) to list every record with its address.\n")
+    assert CANONICAL_QUERY not in text and "revision:" not in text
+
+
+def test_the_overview_of_an_empty_project_says_so_in_three_lines(certified_work):
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        d.invoke("project-select", {"target": str(mint_project(d, "health"))})
+        text = d.invoke("project-show", {"full": False}).text
+    assert text.endswith(
+        "open tasks: none\nquestions, hypotheses, topics, themes: none\nrecent: none\n"
+        "more:\n  decisions: 0\n  notes: 0\n  closed tasks: 0\n"
+        "Set `full` (`--full`) to list every record with its address.\n")
+
+
+def test_the_overview_keeps_the_newest_five_changes_newest_first(certified_work, monkeypatch):
+    import science.commands.task as task
+
+    ticks = iter(f"2026-01-{day:02d}T00:00:00Z" for day in range(1, 30))
+    monkeypatch.setattr(task, "now", lambda: next(ticks))
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        d.invoke("project-select", {"target": str(mint_project(d, "health"))})
+        for name in "abcdefg":
+            _task(d, name)
+        text = d.invoke("project-show", {"full": False}).text
+    recent = text[text.index("recent:\n"):text.index("more:\n")].splitlines()[1:]
+    assert [row.split(": ", 1)[1][17:] for row in recent] == [f"task — open: {name}" for name in "gfedc"]
+    assert [row.split(": ", 1)[1][:16] for row in recent] == [f"2026-01-{day:02d} 00:00" for day in (7, 6, 5, 4, 3)]
+
+
+def test_the_overview_summarises_each_kind_of_query_predicate():
+    from beliefs.view_query import parse_view_query
+    from science.commands.project_show import query_summary
+
+    def summary(*clauses):
+        return query_summary(parse_view_query({"version": "science.view-query.v1", "clauses": list(clauses)}))
+
+    addresses = {"all": [{"addresses": ["exposure-event:" + "a" * 64, "exposure-event:" + "b" * 64,
+                                        "source:" + "c" * 64]}]}
+    typed = {"all": [{"kinds": ["proposition", "dataset"]}, {"references-term": "term:x"}]}
+    closure = {"all": [{"closure": {"anchor": "proposition:p-a", "predicates": ["supports"], "direction": "out"}}]}
+
+    assert summary(typed) == "kinds dataset, proposition and references term:x"
+    assert summary(closure) == "closure out from proposition:p-a over supports"
+    # Clauses are alternatives: a record any one of them selects is in the project.
+    assert summary(addresses, typed, closure) == (
+        "any of: 2 exposure-event addresses, 1 source address; closure out from proposition:p-a over supports; "
+        "kinds dataset, proposition and references term:x")
+    assert summary() == "selects nothing"
+
+
+def test_the_overview_orders_by_the_instant_and_prints_it_in_utc(certified_work, monkeypatch):
+    """A recorded time may carry an offset or fractions of a second: neither its text
+    order nor its local clock reading is the instant."""
+    import science.commands.task as task
+
+    ticks = iter(("2026-01-02T01:00:00Z", "2026-01-01T23:30:00.250-05:00"))
+    monkeypatch.setattr(task, "now", lambda: next(ticks))
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        d.invoke("project-select", {"target": str(mint_project(d, "health"))})
+        _task(d, "early"), _task(d, "late")
+        text = d.invoke("project-show", {"full": False}).text
+    recent = text[text.index("recent:\n"):text.index("more:\n")].splitlines()[1:]
+    assert [row.split(": ", 1)[1] for row in recent] == [
+        "2026-01-02 04:30 task — open: late", "2026-01-02 01:00 task — open: early"]
+
+
+def test_the_overview_breaks_a_tie_in_time_by_address(certified_work, monkeypatch):
+    import science.commands.task as task
+
+    monkeypatch.setattr(task, "now", lambda: "2026-01-01T00:00:00Z")
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, _):
+        d.invoke("project-select", {"target": str(mint_project(d, "health"))})
+        made = [_task(d, name) for name in "abcd"]
+        text = d.invoke("project-show", {"full": False}).text
+    recent = text[text.index("recent:\n"):text.index("more:\n")].splitlines()[1:]
+    assert [row.strip().split(": ", 1)[0] for row in recent] == sorted(made)
+
+
+def test_the_overview_says_when_recent_leaves_out_views_it_could_not_evaluate(certified_work):
+    from beliefs.corpus import _operation_lock_for
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, ctx):
+        d.invoke("project-select", {"target": str(mint_project(d, "health"))})
+        d.invoke("question", {"name": "Does PHF19 track stage?", "query": QUERY})
+        with _operation_lock_for(ctx.config.write_root):
+            empty = d.invoke("project-show", {"full": False}).text
+        hold = _task(d, "hold")
+        with _operation_lock_for(ctx.config.write_root):
+            text = d.invoke("project-show", {"full": False}).text
+    assert "views:\n  unevaluated: " in empty and "Does PHF19 track stage?" not in empty
+    assert "recent: none among the project's own records; views unevaluated\n" in empty
+    assert "recent:" not in text and re.search(
+        rf"recent, own records only:\n  {hold}: {WHEN} task — open: hold\nmore:\n", text), text
+
+
+def test_the_overview_keeps_the_address_of_a_task_with_no_standing_revision(certified_work, monkeypatch):
+    """Such a task has no name to stand for it, so its row is not one of the named ones."""
+    from dataclasses import replace
+
+    from beliefs.coordination import CoordinationAddress
+    from beliefs.corpus import CoordinationResolver
+    from science.commands import project_show
+    from science.pretty import Presentation, render_pretty
+
+    standing = CoordinationResolver.standing
+    with coordination_rig(certified_work, NAMES, coordination=4) as (d, ctx):
+        health = mint_project(d, "health")
+        d.invoke("project-select", {"target": "health"})
+        hold, lost = _task(d, "hold"), _task(d, "lost")
+        monkeypatch.setattr(CoordinationResolver, "standing", lambda self, asked, *, project=None: {
+            address: None if str(address) == lost else resolved
+            for address, resolved in standing(self, asked, project=project).items()})
+        text = d.invoke("project-show", {"full": False}).text
+        report = project_show.handle(replace(ctx, selection=CoordinationAddress.parse(str(health))), full=False)
+    assert f"open tasks:\n  {hold}: hold\ntasks wanting attention:\n  {lost}: no standing revision\n" in text
+    shown = render_pretty(report, Presentation(width=200, identifiers=False))
+    assert f"\n  {lost}  no standing revision\n" in shown and hold not in shown

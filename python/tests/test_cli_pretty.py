@@ -157,3 +157,39 @@ def test_a_pretty_read_hands_the_dispatcher_its_presentation(certified_work, cap
     monkeypatch.setattr(cli, "Dispatcher", Recording)
     assert cli.main(["status", "--config", str(write_cli_config(certified_work)), "--pretty"]) == 0
     assert capsys.readouterr() == ("for a person\n", "")
+
+
+def test_pretty_shows_the_project_overview_unless_full_is_asked(certified_work, capsys):
+    from helpers.world import mint_project, open_rig
+    from science.cli import main
+    from science.config import load_config
+
+    path = write_cli_config(certified_work)
+    with open_rig(load_config(path), ("project", "project-select", "task")) as (dispatcher, _):
+        migration = mint_project(dispatcher, "migration")
+        dispatcher.invoke("project-select", {"target": "migration"})
+        task = re.search(r"task:([0-9a-f]{32})\.([0-9a-f]{32})\.", dispatcher.invoke("task", {"name": "hold"}).text)
+    hold = f"coord:{task.group(1)}/{task.group(2)}"
+    show = ["project-show", "--project", "migration", "--config", str(path)]
+
+    assert main([*show, "--pretty"]) == 0
+    overview = capsys.readouterr().out
+    assert overview.startswith(f"Project: migration\n")
+    assert f"\nproject\n  address  {migration}\n  revised  " in overview
+    assert "\nopen tasks\n  hold\n" in overview and "\nmore\n" in overview and "revision" not in overview
+    # The project's own address is the one identifier a person is shown.
+    assert hold not in overview and re.findall(r"[0-9a-f]{32}", overview) == [str(migration).removeprefix("coord:")]
+
+    assert main([*show, "--pretty", "--full"]) == 0
+    full = capsys.readouterr().out
+    assert "\n  revision  " in full and "closed tasks: none\n" in full and "\nmore\n" not in full
+    assert f"\nopen tasks\n  open: hold  {hold}\n" in full
+
+    assert main(show) == 0
+    canonical = capsys.readouterr().out
+    assert "\n  revision: " in canonical and "more:" not in canonical
+    assert main([*show, "--full"]) == 0
+    assert capsys.readouterr().out == canonical
+
+    assert main([*show, "--no-full"]) == 0
+    assert "\nmore:\n  decisions: 0\n" in capsys.readouterr().out

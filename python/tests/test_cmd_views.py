@@ -189,6 +189,22 @@ def test_partial_tip_failure_keeps_the_witness_and_names_the_refusal(world):
     assert "divergent:" in unevaluated[str(world["q1"])]
 
 
+def test_the_project_overview_marks_a_divergent_view_among_its_recent_changes(world):
+    from science.commands import project_show
+    sibling = _fork_with_refused_tip(world["ab"], world["q1"])
+    report = project_show.handle(read(world["ab"], selection=world["p"]), full=False)
+    row = section(report, "recent")[str(world["q1"])]
+    assert " question — divergent: " in row
+    assert "Q1 partial @" in row and f"refused sibling @{sibling.uid}" in row
+
+
+def test_the_project_overview_says_an_empty_query_selects_nothing(world):
+    from science.commands import project_show
+    empty = mint(world["writer"], "project", "empty region", query(empty=True))
+    report = project_show.handle(read(world["ab"], selection=empty), full=False)
+    assert section(report, "project")["query"] == "selects nothing"
+
+
 def test_project_show_does_not_say_none_for_a_view_it_could_not_decide(world):
     from science.commands import project_show
     from science.report import serialize_block

@@ -87,11 +87,52 @@ def test_names_lead_and_addresses_follow_in_a_block_its_handler_marked_named():
     )
 
 
+def test_hidden_identifiers_leave_only_the_names_of_a_named_block():
+    report = (Heading("Project: health"),
+              KeyVals("project", (("address", f"coord:{ROOT}"), ("revised", "2026-12-01"))),
+              KeyVals("questions", ((f"coord:{LOCAL}", f"Does expression vary with age? @{REV}"),), named=True),
+              KeyVals("recent", ((f"coord:{ROOT}/{LOCAL}", "2026-12-01 note — Stage outcome"),), named=True),
+              KeyVals("unevaluated", ((f"coord:{UID}", "question Q — refused"),)))
+
+    assert render_pretty(report, Presentation(width=100, identifiers=False)) == (
+        "Project: health\n"
+        "project\n"
+        f"  address  coord:{ROOT}\n"
+        "  revised  2026-12-01\n"
+        "\n"
+        "questions\n"
+        "  Does expression vary with age?\n"
+        "\n"
+        "recent\n"
+        "  2026-12-01 note — Stage outcome\n"
+        "\n"
+        "unevaluated\n"
+        f"  coord:{UID}  question Q — refused\n"
+    )
+
+
+def test_a_hidden_identifier_row_wraps_under_its_first_line():
+    report = (KeyVals("questions", ((f"coord:{LOCAL}", "Within one tissue, does expression vary more at older ages?"),),
+                      named=True),)
+
+    assert render_pretty(report, Presentation(width=40, identifiers=False)) == (
+        "questions\n  Within one tissue, does expression\n      vary more at older ages?\n")
+
+
 def test_a_named_value_with_several_identifiers_stays_whole():
     divergent = f"divergent: first @{REV}; second @{UID}"
     report = (KeyVals("projects", ((f"coord:{ROOT}", divergent),), named=True),)
 
     assert render_pretty(report, Presentation(width=200)) == f"projects\n  {divergent}  coord:{ROOT}\n"
+
+
+def test_a_named_value_with_several_identifiers_keeps_them_when_identifiers_are_hidden():
+    """Each identifier tells two tips of one name apart, so hiding them would hide the divergence."""
+    divergent = f"divergent: first @{REV}; first @{UID}"
+    report = (KeyVals("questions", ((f"coord:{ROOT}", divergent), (f"coord:{LOCAL}", f"second @{REV}")), named=True),)
+
+    assert render_pretty(report, Presentation(width=200, identifiers=False)) == (
+        f"questions\n  {divergent}\n  second\n")
 
 
 def test_identifier_keys_alone_do_not_reorder_a_block_or_lose_its_findings():

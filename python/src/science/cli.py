@@ -340,6 +340,11 @@ def main(argv: list[str] | None = None) -> int:
         invocation_id = _bind_invocation_id(namespace.invocation_id)
         namespace.invocation_id = invocation_id
         declaration = next(decl for decl in declarations if decl.name == namespace.command)
+        if shown is not None and any(spec.name == "full" for spec in declaration.inputs):
+            # A person gets the overview unless they ask for everything; its rows are names alone.
+            if getattr(namespace, "full", None) is None:
+                namespace.full = False
+            shown = replace(shown, out=replace(shown.out, identifiers=namespace.full))
         # A read prints whole under --pretty; a write's report stays paged, so its cursor stays usable.
         if shown is not None and namespace.cursor is not None and declaration.write_class.kind == "read-only":
             raise Refused(
