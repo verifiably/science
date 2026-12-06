@@ -136,11 +136,14 @@ no act. Verify the source content by detached readback. With the original
 writer still serving, keep the original invocation ID on retry. An
 unchanged snapshot can precede the completion of an in-flight request.
 
-Use `--detached` with explicit `--config` on `record`, `status` and
-`project-show` for recovery readbacks. Detached `project-show` also requires
-an explicit `--project`. A pending or busy world can refuse these reads
-without settling transactions. Treat a busy-world refusal as a temporary
-read failure. It carries no evidence about the write's outcome.
+Use `--detached` with explicit `--config` on `record`, `status`,
+`project-show` and `reservation-statement` for recovery readbacks and
+non-recovering statement checks or renders. Detached `project-show` and
+detached current-head `reservation-statement --check` also require an
+explicit `--project` (`--as-of` and `--write` accept `--project` optionally).
+A pending or busy world can refuse these reads without settling transactions.
+Treat a busy-world refusal as a temporary read failure. It carries no evidence
+about the write's outcome.
 
 ## MCP stdio
 

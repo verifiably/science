@@ -549,6 +549,159 @@ def test_writing_a_reservation_statement_is_unavailable_through_a_run_handle(tmp
     assert json.loads(capsys.readouterr().err)["refusal"]["code"] == "handle-mode" and not (tmp_path / "kept").exists()
 
 
+def test_detached_reservation_statement_matches_attended_and_requires_explicit_inputs(
+    certified_work, tmp_path, monkeypatch, capsys,
+):
+    from helpers.reservation import assignment_facet, assignment_node, event_facet, event_node, hold_record
+    from helpers.world import build_fixture_world_with_contract, mint_projects, write_config_for
+    from science import cli
+
+    cfg = build_fixture_world_with_contract(certified_work)
+    config = write_config_for(cfg)
+    mint_projects(cfg, "mm")
+    head = hold_record(cfg.write_root, cfg.profile, assignment_node(assignment_facet(), actor="fixture")).id
+    hold_record(cfg.write_root, cfg.profile, event_node(event_facet(units=[]), actor="fixture"))
+    monkeypatch.chdir(tmp_path)
+
+    def run(code, *args):
+        assert cli.main(["reservation-statement", "--chain", "mm-roster", *args]) == code
+        captured = capsys.readouterr()
+        return captured.out, json.loads(captured.err)
+
+    attended_write, _ = run(0, "--config", str(config), "--write", "attended")
+    attended_write_proj, _ = run(0, "--config", str(config), "--write", "attended-proj", "--project", "mm")
+    attended_check, _ = run(0, "--config", str(config), "--check", "attended", "--project", "mm")
+    attended_as_of, _ = run(0, "--config", str(config), "--check", "attended", "--as-of", head)
+    attended_as_of_proj, _ = run(0, "--config", str(config), "--check", "attended", "--as-of", head, "--project", "mm")
+
+    monkeypatch.setenv("SCIENCE_CONFIG", str(config))
+    monkeypatch.setattr(cli.ReadContext, "open", lambda *_: pytest.fail("opened a resolving world"))
+    monkeypatch.setattr(cli, "_ambient_selection", lambda *_: pytest.fail("used ambient selection"))
+
+    detached_write, _ = run(0, "--detached", "--config", str(config), "--write", "detached")
+    assert detached_write == attended_write
+    assert "project: none" in detached_write
+    for name in ("mm-roster.json", "mm-roster.md"):
+        assert (tmp_path / "detached" / name).read_bytes() == (tmp_path / "attended" / name).read_bytes()
+
+    detached_write_proj, _ = run(0, "--detached", "--config", str(config), "--write", "detached-proj", "--project", "mm")
+    assert detached_write_proj == attended_write_proj
+
+    assert run(0, "--detached", "--config", str(config), "--check", "detached", "--project", "mm")[0] == attended_check
+    assert run(0, "--detached", "--config", str(config), "--check", "detached", "--as-of", head)[0] == attended_as_of
+    assert (
+        run(0, "--detached", "--config", str(config), "--check", "detached", "--as-of", head, "--project", "mm")[0]
+        == attended_as_of_proj
+    )
+
+    for missing in (
+        ["--detached", "--config", str(config), "--check", "detached"],
+        ["--detached", "--check", "detached", "--project", "mm"],
+        ["--detached", "--check", "detached", "--as-of", head],
+        ["--detached", "--write", "no-config"],
+    ):
+        assert run(3, *missing)[1]["refusal"]["code"] == "invalid-input", missing
+    assert not (tmp_path / "no-config").exists()
+
+
+def test_detached_reservation_statement_refuses_pending_world_without_settling(
+    certified_work, tmp_path, monkeypatch, capsys,
+):
+    from atoms.coordinator import commit
+    from beliefs.root import log_seam, open_world
+    from helpers.reservation import assignment_facet, assignment_node, hold_record
+    from helpers.world import FIXTURE_AUTHORITY, build_fixture_world_with_contract, mint_projects, write_config_for
+    from science.cli import main
+    from science.serve import serve
+
+    cfg = build_fixture_world_with_contract(certified_work)
+    config = write_config_for(cfg)
+    mint_projects(cfg, "mm")
+    head = hold_record(cfg.write_root, cfg.profile, assignment_node(assignment_facet(), actor="fixture")).id
+    kept = tmp_path / "kept"
+    write_out = tmp_path / "written"
+    assert main(["reservation-statement", "--config", str(config), "--chain", "mm-roster", "--write", str(kept)]) == 0
+    capsys.readouterr()
+
+    world = open_world(cfg.world, authority=FIXTURE_AUTHORITY)
+    corpus = world.registry().admissions[0].corpus_id
+    server = serve(cfg, cfg.service_socket)
+
+    def interrupt_settlement(*args, **kwargs):
+        raise OSError("test stopped before settlement")
+
+    try:
+        with monkeypatch.context() as fault:
+            fault.setattr(commit, "append_entry", interrupt_settlement)
+            with pytest.raises(Exception, match="test stopped before settlement"):
+                world.retire(corpus)
+        chain = cfg.world.world_root / ".#~chain"
+        before = {entry.name: entry.read_bytes() for entry in chain.iterdir()}
+        assert log_seam().inspect_detached(cfg.world.world_root).pending
+        for args in (
+            ["--check", str(kept), "--project", "mm"],
+            ["--check", str(kept), "--as-of", head],
+            ["--write", str(write_out)],
+        ):
+            assert main(["reservation-statement", "--chain", "mm-roster", *args, "--detached", "--config", str(config)]) == 3
+            refusal = json.loads(capsys.readouterr().err)["refusal"]
+            assert refusal["data"] == {"kind": "WorldReadUnavailable"}, args
+            assert {entry.name: entry.read_bytes() for entry in chain.iterdir()} == before
+            assert log_seam().inspect_detached(cfg.world.world_root).pending
+        assert not write_out.exists()
+    finally:
+        server.server_close()
+
+
+def test_detached_reservation_statement_cannot_settle_pending_write_corpus(
+    certified_work, tmp_path, monkeypatch, capsys,
+):
+    from atoms.coordinator import execute
+    from atoms.core.recovery import CommitDecision, TransactionState
+    from beliefs.root import log_seam, open_corpus
+    from helpers.reservation import assignment_facet, assignment_node, hold_record
+    from helpers.world import (
+        FIXTURE_AUTHORITY, build_fixture_world_with_contract, fixture_proposition_node, mint_projects, write_config_for,
+    )
+    from nodes.core.errors import ExecutionError
+    from science.cli import main
+
+    cfg = build_fixture_world_with_contract(certified_work)
+    config = write_config_for(cfg)
+    mint_projects(cfg, "mm")
+    head = hold_record(cfg.write_root, cfg.profile, assignment_node(assignment_facet(), actor="fixture")).id
+    kept = tmp_path / "kept"
+    write_out = tmp_path / "written"
+    assert main(["reservation-statement", "--config", str(config), "--chain", "mm-roster", "--write", str(kept)]) == 0
+    capsys.readouterr()
+
+    writer = open_corpus(cfg.write_root, authority=FIXTURE_AUTHORITY, profile=cfg.profile)
+
+    def interrupt_after_commit(lease, approved, table, chain_fd):
+        with lease._store.transaction() as txn:
+            txn.set_commit_decision(approved.txid, CommitDecision.COMMITTED)
+            txn.set_transaction_state(approved.txid, TransactionState.COMMITTED)
+        raise RuntimeError("test stopped before settlement")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(execute, "finalize_commit", interrupt_after_commit)
+        with pytest.raises(ExecutionError, match="test stopped before settlement"):
+            writer.add(fixture_proposition_node("interrupted"))
+    chain = cfg.write_root / ".#~chain"
+    before = {entry.name: entry.read_bytes() for entry in chain.iterdir()}
+    assert log_seam().inspect_detached(cfg.write_root).pending
+    for args in (
+        ["--check", str(kept), "--project", "mm"],
+        ["--check", str(kept), "--as-of", head],
+        ["--write", str(write_out)],
+    ):
+        assert main(["reservation-statement", "--chain", "mm-roster", *args, "--detached", "--config", str(config)]) == 0
+        out = capsys.readouterr().out
+        assert f"head: {head}" in out or f"as of: {head}" in out
+        assert {entry.name: entry.read_bytes() for entry in chain.iterdir()} == before
+        assert log_seam().inspect_detached(cfg.write_root).pending
+
+
 def test_record_answers_lits_one_lookup_argument_list(certified_work, capsys):
     """lit's `just corpus-source` execs `science record` once with every supported placement identifier,
     each as `--scheme=value` (lit tests/corpus/test_library.py pins the list). Sources held under any of them
