@@ -630,3 +630,42 @@ def test_a_mixed_head_keeps_each_spelling_and_explains_its_day_rows(shared, out)
     assert [row.split(" | ")[0] for row in rows if row.startswith("| 2026")] == [
         "| 2026-11-06", "| 2026-11-06T00:00:00Z", "| 2026-11-06T12:00:00Z"]
     _check(shared, out)
+
+
+def test_detached_read_context_matches_attended_and_refuses_pending_world(shared, out, monkeypatch):
+    from atoms.coordinator import commit
+    from beliefs.root import log_seam, open_world
+    from helpers.world import FIXTURE_AUTHORITY
+
+    head = _assignment(shared)
+    attended_write = _write(shared, out)
+    detached_dir = out.with_name("detached")
+    detached_write = write(ReadContext.open_detached(shared), chain=CHAIN, directory=detached_dir)
+    assert detached_write == attended_write
+    for name in (f"{CHAIN}.json", f"{CHAIN}.md"):
+        assert (detached_dir / name).read_bytes() == (out / name).read_bytes()
+
+    decls = tuple(decl for decl in production_tree() if decl.name == COMMAND)
+    handlers = resolve_handlers(decls)
+    given = {"chain": CHAIN, "check": str(out), "as_of": head}
+    attended_check = Dispatcher(decls, handlers, ReadContext.open(shared)).invoke(COMMAND, given).text
+    detached_check = Dispatcher(decls, handlers, ReadContext.open_detached(shared)).invoke(COMMAND, given).text
+    assert detached_check == attended_check
+
+    world = open_world(shared.world, authority=FIXTURE_AUTHORITY)
+    corpus = world.registry().admissions[0].corpus_id
+
+    def interrupt_settlement(*args, **kwargs):
+        raise OSError("test stopped before settlement")
+
+    with monkeypatch.context() as fault:
+        fault.setattr(commit, "append_entry", interrupt_settlement)
+        with pytest.raises(Exception, match="test stopped before settlement"):
+            world.retire(corpus)
+    chain = shared.world.world_root / ".#~chain"
+    before = {entry.name: entry.read_bytes() for entry in chain.iterdir()}
+    assert log_seam().inspect_detached(shared.world.world_root).pending
+    refusal = _refused(ReadContext.open_detached, shared)
+    assert refusal.data == {"kind": "WorldReadUnavailable"}
+    assert {entry.name: entry.read_bytes() for entry in chain.iterdir()} == before
+    assert log_seam().inspect_detached(shared.world.world_root).pending

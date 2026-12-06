@@ -334,8 +334,9 @@ Exact current inputs, defaults and prompts are the public files under
   as ambiguous.
 - `reservation-statement` checks the two files a program's repository holds for one
   chain against the live corpora, and reports or refuses on the exposure the head has
-  not considered. The attended CLI's `--write` renders the files. See the
-  [statement and its gate](#reservation-statements).
+  not considered. The attended CLI's `--write` renders the files, and `--detached`
+  (with explicit `--config`) opens the world without settling pending transactions.
+  See the [statement and its gate](#reservation-statements).
 
 - `claim` uses the first activated operator plan, mapping subject/object into
   named roles. Two one roles or two canonical many-role members are supported.
@@ -615,6 +616,12 @@ so it is listed.
 that assignment was the head. It resolves that record and its predecessors and does not
 look for the current head, so a chain that forked later still verifies. It does not
 combine with the gate options.
+
+`--detached` (with explicit `--config`) opens the world without settling pending
+transactions for both `--check` and `--write`, refusing a pending or busy world and
+leaving its chain bytes untouched. Detached reads never query the live service for a
+project selection: detached current-head `--check` requires an explicit `--project`,
+while `--as-of` and `--write` accept `--project` optionally.
 
 Under a selected project (`--project`, else the session's selection, else
 `default_project` when no session is live), each visible event

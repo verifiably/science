@@ -46,7 +46,7 @@ _CALLER_PATHS = {
 # A read whose directory input the attended CLI may write instead: exactly one of the two is given. The option is
 # no declared input, so MCP, run handles and cursors never carry it.
 _WRITABLE_INPUTS = {"reservation-statement": "check"}
-_DETACHED_READS = frozenset({"record", "project-show", "status"})
+_DETACHED_READS = frozenset({"record", "project-show", "status", "reservation-statement"})
 
 
 def _add_command(
@@ -406,10 +406,8 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             inputs = _from_caller(declaration, inputs)
-            if detached and (namespace.config is None or namespace.command == "project-show" and project is None):
-                raise Refused(Refusal(
-                    "invalid-input", "detached reads require --config and detached project-show requires --project",
-                ))
+            if detached:
+                _require_detached_inputs(namespace, inputs, project, invocation_id)
             config = load_config(resolve_config_path(namespace.config))
             if namespace.command in {"heads", "log"}:
                 # These handlers inspect the configured chains themselves. Opening
@@ -537,6 +535,26 @@ def _from_caller(declaration: Declaration, inputs: dict[str, object]) -> dict[st
                          for key in _CALLER_PATHS.get(declaration.name, ()) if key in inputs}}
 
 
+def _require_detached_inputs(
+    namespace,
+    inputs: dict[str, object],
+    project: str | None,
+    invocation_id: str | None = None,
+) -> None:
+    if namespace.config is None:
+        raise Refused(Refusal("invalid-input", "detached reads require --config"), invocation_id)
+    if namespace.command == "project-show" and project is None:
+        raise Refused(Refusal("invalid-input", "detached project-show requires --project"), invocation_id)
+    if (namespace.command == "reservation-statement"
+            and getattr(namespace, "write_directory", None) is None
+            and inputs.get("as_of") is None
+            and project is None):
+        raise Refused(Refusal(
+            "invalid-input",
+            "detached current-head reservation-statement --check requires --project",
+        ), invocation_id)
+
+
 def _write_files(namespace, inputs: dict[str, object], handle, invocation_id: str, shown: _Shown | None) -> int:
     """`reservation-statement --write`: render in this process and replace the two files."""
     if handle is not None:
@@ -545,12 +563,20 @@ def _write_files(namespace, inputs: dict[str, object], handle, invocation_id: st
     if namespace.cursor is not None or checked:
         refused = ", ".join("--" + name.replace("_", "-") for name in (*checked, *(("continue",) if namespace.cursor else ())))
         raise Refused(Refusal("invalid-input", f"--write does not combine with {refused}"), invocation_id)
+    detached = getattr(namespace, "detached", False)
+    if detached:
+        _require_detached_inputs(namespace, inputs, namespace.project, invocation_id)
     from science.commands.reservation_statement import write
     from science.coordination import resolve_project_ref
 
     config = load_config(resolve_config_path(namespace.config))
-    ctx = ReadContext.open(config)
-    selection = _ambient_selection(config) if namespace.project is None else resolve_project_ref(ctx, namespace.project)
+    ctx = ReadContext.open_detached(config) if detached else ReadContext.open(config)
+    if namespace.project is not None:
+        selection = resolve_project_ref(ctx, namespace.project)
+    elif detached:
+        selection = None
+    else:
+        selection = _ambient_selection(config)
     try:
         report = write(replace(ctx, selection=selection), directory=namespace.write_directory.absolute(), **inputs)
     except WORLD_READ_ERRORS as caught:
