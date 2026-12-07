@@ -6,10 +6,12 @@ transport runs git under an allowlisted environment so its credential helpers an
 while no repository-location override can aim it at another repository."""
 from __future__ import annotations
 
+import fcntl
 import os
-import stat
 import subprocess
-from collections.abc import Callable, Mapping
+import tempfile
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 
@@ -24,6 +26,13 @@ GIT_PASSTHROUGH = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "SSH_AUTH_SOCK", "X
                    "GIT_SSH", "GIT_SSH_COMMAND", "GIT_ASKPASS", "GIT_PROXY_COMMAND", "GIT_CONFIG_GLOBAL",
                    "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_COUNT", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH")
 _HEAD_SUFFIX = ".head-artifact.v1"
+_REGULAR = "100644"
+# Settings that could change the objects or commits the transport writes, or run code around them, pinned on every
+# git call (a `-c` value outranks the user's files and inherited GIT_CONFIG_COUNT pairs). Authentication settings
+# (credential helpers, ssh, proxies, url rewrites) are left to git's own configuration.
+_PINNED = ("core.hooksPath=/dev/null", "commit.gpgSign=false", "push.gpgSign=false", "core.autocrlf=false",
+           "core.safecrlf=false", "core.eol=lf", "core.fsmonitor=false", "core.symlinks=false", "i18n.commitEncoding=UTF-8", "gc.auto=0",
+           "maintenance.auto=false", "fetch.recurseSubmodules=false", "submodule.recurse=false")
 
 
 class GitTransportFault(Exception):
@@ -54,61 +63,89 @@ def _in_namespace(name: str, corpus_id: str) -> bool:
 
 
 class GitTransport:
-    fail_after_files: int | None = None  # test seam: raise GitTransportFault after copying this many files, before commit
+    """Each destination has a bare cache repository and a lock file beside it. Every operation holds the lock from
+    fetch to its last read or push, so a publish and an inspection sharing the cache never interleave, across
+    transport instances and processes. A publish writes objects with git's plumbing (no work tree, index of the
+    user's, attributes, filters, hooks or signing), keeping every remote entry it does not name and refusing a
+    named entry the remote holds as anything but a regular file."""
+    fail_after_files: int | None = None  # test seam: raise GitTransportFault after writing this many objects, before commit
     fail_after_push: bool = False        # test seam: raise GitTransportFault after a successful push, before returning
 
     def __init__(self, cache: Path, *, author: str, remote_for: Callable[[Destination], str] = identity_remote,
                  env: Mapping[str, str] | None = None, git: str = "git", branch: str = "main") -> None:
-        self._cache = Path(cache)
+        self._cache = Path(cache).absolute()  # git -C would otherwise resolve a relative path twice
         self._remote_for = remote_for
         self._env = dict(production_git_env(author) if env is None else env)
         self._git = git
         self._branch = branch
 
     def push(self, destination: Destination, files: Mapping[str, Path]) -> TransportAbandoned | None:
-        repo = self._sync(destination)
-        corpus_id = next(iter(files)).split("/")[0].removesuffix(_HEAD_SUFFIX)
-        for attempt in (1, 2):
-            if self._stage(destination, repo, files) is False:
-                return None
-            self._run(repo, "commit", "-q", "-m", f"publish {corpus_id}")
-            pushed = self._run(repo, "push", "-q", "origin", f"HEAD:refs/heads/{self._branch}", check=False)
-            if pushed.returncode == 0:
-                if self.fail_after_push:
-                    raise GitTransportFault(f"{destination.locator}: injected failure after push")
-                return None
-            if attempt == 2:
-                raise GitTransportFault(f"{destination.locator}: push rejected twice: {self._message(pushed)}")
-            self._sync(destination)  # a concurrent commit does not touch these names: fetch, reset, restage
+        with self._locked(destination) as repo:
+            self._sync(destination, repo)
+            for attempt in (1, 2):
+                commit = self._stage(destination, repo, files)
+                if commit is None:
+                    return None
+                pushed = self._run(repo, "push", "-q", "--no-verify", "origin", f"{commit}:refs/heads/{self._branch}",
+                                   check=False)
+                if pushed.returncode == 0:
+                    if self.fail_after_push:
+                        raise GitTransportFault(f"{destination.locator}: injected failure after push")
+                    return None
+                if attempt == 2:
+                    raise GitTransportFault(f"{destination.locator}: push rejected twice: {self._message(pushed)}")
+                self._sync(destination, repo)  # a concurrent commit does not touch these names: fetch and rebuild
         raise AssertionError("unreachable")
 
     def listing(self, destination: Destination, corpus_id: str) -> dict[str, str]:
-        repo = self._sync(destination)
-        return {name: sha256(self._blob(repo, name)).hexdigest() for name in self._names(repo, destination, corpus_id)}
+        with self._locked(destination) as repo:
+            commit = self._sync(destination, repo)
+            if commit is None:
+                return {}
+            return {name: sha256(self._blob(repo, commit, name)).hexdigest()
+                    for name in self._names(repo, commit, destination, corpus_id)}
 
     def fetch_corpus(self, destination: Destination, corpus_id: str, into: Path) -> tuple[Path, bytes]:
-        repo = self._sync(destination)
-        names = self._names(repo, destination, corpus_id)
-        sibling = f"{corpus_id}{_HEAD_SUFFIX}"
-        if sibling not in names or len(names) == 1:
-            raise GitTransportFault(f"{destination.locator}: corpus {corpus_id} is absent")
-        root = Path(into) / corpus_id
-        for name in names:
-            if name != sibling:
-                target = Path(into) / name
-                if not target.resolve().is_relative_to(Path(into).resolve()):
-                    raise GitTransportFault(f"{destination.locator}: {name!r} escapes the destination")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(self._blob(repo, name))
-        return root, self._blob(repo, sibling)
+        with self._locked(destination) as repo:
+            commit = self._sync(destination, repo)
+            names = self._names(repo, commit, destination, corpus_id) if commit else []
+            sibling = f"{corpus_id}{_HEAD_SUFFIX}"
+            if commit is None or sibling not in names or len(names) == 1:
+                raise GitTransportFault(f"{destination.locator}: corpus {corpus_id} is absent")
+            root = Path(into) / corpus_id
+            for name in names:
+                if name != sibling:
+                    target = Path(into) / name
+                    if not target.resolve().is_relative_to(Path(into).resolve()):
+                        raise GitTransportFault(f"{destination.locator}: {name!r} escapes the destination")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(self._blob(repo, commit, name))
+            return root, self._blob(repo, commit, sibling)
 
-    # -- local clone ---------------------------------------------------------------------------------------
+    # -- the cache -------------------------------------------------------------------------------------------
 
-    def _run(self, repo: Path, *args: str, check: bool = True, text: bool = True) -> subprocess.CompletedProcess:
-        # core.symlinks=false: a symlink entry in the remote's tree is checked out as a plain file holding the link
-        # text, so no checkout or reset of the cache clone ever plants a link that a later write would follow
-        done = subprocess.run([self._git, "-c", "core.symlinks=false", "-C", str(repo), *args], env=self._env,
-                              capture_output=True, text=text)
+    @contextmanager
+    def _locked(self, destination: Destination) -> Iterator[Path]:
+        """The destination's bare cache repository, created if absent, under its exclusive lock."""
+        key = sha256(destination.locator.encode()).hexdigest()[:16]
+        self._cache.mkdir(parents=True, exist_ok=True)
+        with open(self._cache / f"{key}.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                repo = self._cache / f"{key}.git"
+                if not (repo / "HEAD").exists():
+                    self._run(self._cache, "init", "-q", "--bare", "-b", self._branch, str(repo))
+                yield repo
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def _run(self, repo: Path, *args: str, check: bool = True, text: bool = True, input: str | bytes | None = None,
+             env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
+        pins = [arg for setting in _PINNED for arg in ("-c", setting)]
+        done = subprocess.run([self._git, *pins, "-C", str(repo), *args], env={**self._env, **(env or {})},
+                              capture_output=True, text=text, input=input, check=False,
+                              # a remote name need not be UTF-8: it survives the round trip through str unchanged
+                              encoding="utf-8" if text else None, errors="surrogateescape" if text else None)
         if check and done.returncode != 0:
             raise GitTransportFault(f"git {args[0]} failed: {self._message(done)}")
         return done
@@ -118,83 +155,91 @@ class GitTransport:
         err = done.stderr if isinstance(done.stderr, str) else done.stderr.decode(errors="replace")
         return err.strip()
 
-    def _sync(self, destination: Destination) -> Path:
-        """The cache clone for the destination, fetched, and reset to the remote branch when it has one."""
-        repo = self._cache / sha256(destination.locator.encode()).hexdigest()[:16]
+    def _sync(self, destination: Destination, repo: Path) -> str | None:
+        """Fetch the remote into the cache; the fetched branch's commit, or None when the remote has no branch."""
         remote = self._remote_for(destination)
-        if not (repo / ".git").exists():
-            repo.mkdir(parents=True, exist_ok=True)
-            self._run(repo, "init", "-q", "-b", self._branch)
-            self._run(repo, "remote", "add", "origin", remote)
-        else:
+        if self._run(repo, "remote", "get-url", "origin", check=False).returncode == 0:
             self._run(repo, "remote", "set-url", "origin", remote)
-        fetched = self._run(repo, "fetch", "-q", "--prune", "origin", check=False)
+        else:
+            self._run(repo, "remote", "add", "origin", remote)
+        # --prune: a branch the remote no longer has must not survive as a stale remote-tracking ref
+        fetched = self._run(repo, "fetch", "-q", "--prune", "--no-tags", "origin", check=False)
         if fetched.returncode != 0:
             raise GitTransportFault(f"{destination.locator}: unreachable: {self._message(fetched)}")
-        # --prune: a branch the remote no longer has must not survive as a stale remote-tracking ref
-        if self._has_branch(repo):
-            reset = self._run(repo, "reset", "-q", "--hard", f"origin/{self._branch}", check=False)
-            if reset.returncode != 0:
-                raise GitTransportFault(f"{destination.locator}: remote tree refused: {self._message(reset)}")
-        elif self._run(repo, "rev-parse", "--verify", "--quiet", "HEAD", check=False).returncode == 0:
-            # the remote has no branch: a commit left by an earlier failed push is discarded, not trusted
-            self._run(repo, "update-ref", "-d", "HEAD")
-            self._run(repo, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", ".")
-        return repo
+        return self._fetched(repo)
 
-    def _has_branch(self, repo: Path) -> bool:
-        probe = self._run(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{self._branch}", check=False)
-        return probe.returncode == 0
-
-    def _stage(self, destination: Destination, repo: Path, files: Mapping[str, Path]) -> bool:
-        """Copy and stage the named files; False when the index then equals HEAD (nothing to commit)."""
-        for copied, (name, source) in enumerate(files.items(), start=1):
-            target = self._target(destination, repo, name)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(Path(source).read_bytes())
-            if copied == self.fail_after_files:
+    def _stage(self, destination: Destination, repo: Path, files: Mapping[str, Path]) -> str | None:
+        """The commit placing the named files' bytes over the fetched remote tree, or None when that tree already
+        holds them all. A named entry the remote holds as anything but a regular file refuses."""
+        for name in files:
+            if any(part in ("", ".", "..") for part in name.split("/")):
+                raise GitTransportFault(f"{destination.locator}: refused to stage {name!r}: not a plain relative path")
+            parts = name.split("/")
+            for depth in range(1, len(parts)):
+                if "/".join(parts[:depth]) in files:
+                    raise GitTransportFault(f"{destination.locator}: refused to stage {name!r}: "
+                                            f"{'/'.join(parts[:depth])!r} is also named as a file")
+        base = self._fetched(repo)
+        entries = self._entries(repo, base) if base else {}
+        for name in files:
+            self._check_entry(destination, entries, name)
+        objects = []
+        for written, (name, source) in enumerate(files.items(), start=1):
+            blob = self._run(repo, "hash-object", "-w", "--no-filters", "--", str(Path(source).resolve()))
+            objects.append((name, blob.stdout.strip()))
+            if written == self.fail_after_files:
                 raise GitTransportFault("injected failure before commit")
-        self._run(repo, "add", "-A", "--", *files)
-        return self._run(repo, "diff", "--cached", "--quiet", check=False).returncode != 0
+        if all(entries.get(name) == (_REGULAR, "blob", oid) for name, oid in objects):
+            return None
+        with tempfile.TemporaryDirectory(dir=repo) as scratch:
+            index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+            if base:
+                self._run(repo, "read-tree", base, env=index)
+            listed = "".join(f"{_REGULAR} {oid}\t{name}\0" for name, oid in objects)
+            self._run(repo, "update-index", "-z", "--index-info", input=listed, env=index)
+            tree = self._run(repo, "write-tree", env=index).stdout.strip()
+        corpus_id = next(iter(files)).split("/")[0].removesuffix(_HEAD_SUFFIX)
+        parents = ("-p", base) if base else ()
+        return self._run(repo, "commit-tree", "--no-gpg-sign", tree, *parents, "-m", f"publish {corpus_id}").stdout.strip()
+
+    def _fetched(self, repo: Path) -> str | None:
+        """The commit of the cache's last fetch of the remote branch, or None when the remote had none."""
+        probe = self._run(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{self._branch}^{{commit}}",
+                          check=False)
+        return probe.stdout.strip() if probe.returncode == 0 else None
+
+    def _entries(self, repo: Path, commit: str) -> dict[str, tuple[str, str, str]]:
+        """Every entry of a commit's tree, directories included: name to (mode, type, object id)."""
+        listed = self._run(repo, "ls-tree", "-r", "-t", "-z", "--full-tree", commit).stdout
+        entries = {}
+        for line in filter(None, listed.split("\0")):
+            meta, name = line.split("\t", 1)
+            mode, kind, oid = meta.split()
+            entries[name] = (mode, kind, oid)
+        return entries
 
     @staticmethod
-    def _target(destination: Destination, repo: Path, name: str) -> Path:
-        """The cache path a name is written to, checked before anything is created or written: no component is
-        `..`, `.` or empty, none that exists is a symlink, every existing parent is a directory and an existing
-        target a regular file, and the path resolves inside the clone."""
+    def _check_entry(destination: Destination, entries: Mapping[str, tuple[str, str, str]], name: str) -> None:
         parts = name.split("/")
-        if any(part in ("", ".", "..") for part in parts):
-            raise GitTransportFault(f"{destination.locator}: refused to stage {name!r}: not a plain relative path")
-        path = repo
-        for depth, part in enumerate(parts, start=1):
-            path = path / part
-            try:
-                mode = path.lstat().st_mode
-            except FileNotFoundError:
-                break
-            if stat.S_ISLNK(mode):
-                raise GitTransportFault(f"{destination.locator}: refused to stage {name!r}: {path} is a symlink")
-            if depth < len(parts) and not stat.S_ISDIR(mode):
-                raise GitTransportFault(f"{destination.locator}: refused to stage {name!r}: {path} is not a directory")
-            if depth == len(parts) and not stat.S_ISREG(mode):
-                raise GitTransportFault(f"{destination.locator}: refused to stage {name!r}: {path} is not a file")
-        target = repo / name
-        if not target.resolve().is_relative_to(repo.resolve()):
-            raise GitTransportFault(f"{destination.locator}: refused to stage {name!r}: it resolves outside {repo}")
-        return target
+        for depth in range(1, len(parts)):
+            parent = "/".join(parts[:depth])
+            if parent in entries and entries[parent][1] != "tree":
+                raise GitTransportFault(f"{destination.locator}: refused to stage {name!r}: the remote holds "
+                                        f"{parent!r} as mode {entries[parent][0]}, not a directory")
+        if name in entries and entries[name][0] != _REGULAR:
+            raise GitTransportFault(f"{destination.locator}: refused to stage {name!r}: the remote holds it as mode "
+                                    f"{entries[name][0]}, not a regular file")
 
     # -- remote reads --------------------------------------------------------------------------------------
 
-    def _names(self, repo: Path, destination: Destination, corpus_id: str) -> list[str]:
-        """The remote's names in the corpus namespace; a name the remote could use to escape it refuses."""
-        if not self._has_branch(repo):
-            return []
-        tree = self._run(repo, "ls-tree", "-r", "--name-only", "-z", f"origin/{self._branch}")
+    def _names(self, repo: Path, commit: str, destination: Destination, corpus_id: str) -> list[str]:
+        """The names in the corpus namespace of the fetched commit; a name the remote could use to escape it refuses."""
+        tree = self._run(repo, "ls-tree", "-r", "--name-only", "-z", commit)
         names = [name for name in tree.stdout.split("\0") if name and _in_namespace(name, corpus_id)]
         for name in names:
             if any(part in ("", ".", "..") for part in name.split("/")):
                 raise GitTransportFault(f"{destination.locator}: hostile remote path {name!r}")
         return names
 
-    def _blob(self, repo: Path, name: str) -> bytes:
-        return self._run(repo, "cat-file", "blob", f"origin/{self._branch}:{name}", text=False).stdout
+    def _blob(self, repo: Path, commit: str, name: str) -> bytes:
+        return self._run(repo, "cat-file", "blob", f"{commit}:{name}", text=False).stdout
