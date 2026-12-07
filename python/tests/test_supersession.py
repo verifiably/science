@@ -7,7 +7,7 @@ from beliefs.coordination import CoordinationAddress
 from beliefs.intents.publish import Destination
 from beliefs.publication_arrival import CurrentPublication, DivergentPublication
 from beliefs.session.ledger import LedgerWriter, SharingLine, ledger_path
-from helpers.commons import LOC_A, a_identity
+from helpers.commons import LOC_A, a_identity, transport_with
 from science.publication import MarkerFields, marker_fields, marker_of
 from science.refusal import Refused
 from science.sharing import FetchRecord, Pin, PinSource, ProviderBinding, SharingLedgerUnreadable, SharingRegistry
@@ -230,12 +230,10 @@ def test_sharing_lines_refuses_unreadable_ledger(tmp_path):
     assert caught.value.session_id == "a" * 32
 
 
-def test_real_marker_destination_and_kernel_tip_are_wired(published):
+def test_real_marker_destination_and_kernel_tip_are_wired(published, tmp_path):
     ids = a_identity(published.a)
-    # The provider transport holds the fetched corpus at B only after adoption;
-    # the publisher's local transport cache already holds its publication root.
-    roots = list((published.a.operations_root / "transport").rglob("corpus.yaml"))
-    root = next(path.parent for path in roots if path.parent.name == ids["corpus_id"])
+    # the publication root as the remote serves it, read back through the transport
+    root, _ = transport_with(published).fetch_corpus(Destination.remote(LOC_A), ids["corpus_id"], tmp_path)
     fields = marker_fields(marker_of(root))
     assert fields.destination == Destination.remote(LOC_A)
     assert group_of(fields) == (ids["world"], str(CoordinationAddress.parse(fields.view).unpinned()), LOC_A)
