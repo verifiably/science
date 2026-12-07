@@ -16,9 +16,8 @@ Part of **[verifiably](https://github.com/verifiably/docs/blob/main/overview.md)
 
 ## Install
 
-From a checkout, with `atoms`, `nodes`, and `beliefs` checked out beside it as sibling
-repositories (`python/pyproject.toml` takes `beliefs` from `../beliefs`, which takes
-`atoms` and `nodes` from `../atoms` and `../nodes`):
+From a checkout, with `atoms`, `nodes`, and `beliefs` registered in `tasks` (or checked
+out beside it as sibling repositories without a registry):
 
 ```sh
 git clone https://github.com/verifiably/atoms
@@ -26,7 +25,7 @@ git clone https://github.com/verifiably/nodes
 git clone https://github.com/verifiably/beliefs
 git clone https://github.com/verifiably/science
 cd science && git config core.hooksPath .githooks
-cd python && uv sync --frozen
+just setup
 ```
 
 `just install`, from the main checkout, links `bin/science` into `~/.local/bin` so

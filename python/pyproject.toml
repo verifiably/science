@@ -22,8 +22,13 @@ dev = [
     "pytest-xdist>=3.6",
 ]
 
+[tool.uv]
+override-dependencies = ["verifiably-atoms", "verifiably-nodes"]
+
 [tool.uv.sources]
-verifiably-beliefs = { path = "../../beliefs/python", editable = true }
+verifiably-beliefs = { path = "../.siblings/beliefs/python", editable = true }
+verifiably-atoms = { path = "../.siblings/atoms/python", editable = true }
+verifiably-nodes = { path = "../.siblings/nodes/python", editable = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/science"]

@@ -80,6 +80,14 @@ gate:
 docs:
     {{tt}} docs -- python3 tools/ops-docs write
 
+# What a fresh checkout or worktree needs before tests run: link sibling checkouts
+# into `.siblings/` and sync the Python environment (refreshing editable sibling `.pth`
+# paths after any checkout move). Idempotent.
+setup_cmd := "python3 tools/tt link-siblings beliefs atoms nodes && (cd python && uv sync --frozen --reinstall-package verifiably-beliefs --reinstall-package verifiably-atoms --reinstall-package verifiably-nodes)"
+
+setup:
+    {{tt}} setup -- sh -c '{{setup_cmd}}'
+
 # Link bin/science to ~/.local/bin/science so `science ...` runs from any directory.
 # Idempotent. Main checkout only: a link into a worktree breaks when the worktree is
 # removed and runs unmerged code until then. Undo with `rm ~/.local/bin/science`.

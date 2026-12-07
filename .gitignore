@@ -8,3 +8,6 @@
 .testmondata*
 # Measurement work directories (worlds, corpora, stores) beside the main checkout.
 .work/
+# Sibling checkout links written by `tools/tt link-siblings` during `just setup`;
+# never committed.
+.siblings/

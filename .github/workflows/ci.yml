@@ -80,6 +80,8 @@ jobs:
             printf '\n[test modules]\n'
             find tests -maxdepth 2 -name 'test_*.py' | sort
           } > "${evidence}/module-inventory.txt"
+      - name: Link sibling checkouts
+        run: python3 ../tools/tt link-siblings beliefs atoms nodes
       - name: Install Python dependencies
         run: uv sync --frozen
       - name: Run Python hygiene and test suite

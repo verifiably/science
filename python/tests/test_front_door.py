@@ -217,6 +217,7 @@ def test_recipes_match_shared_contract(front_door: FrontDoor) -> None:
         "check",
         "gate",
         "docs",
+        "setup",
         "hook-pre-commit",
         "hook-pre-commit-docs",
         "hook-pre-push",
