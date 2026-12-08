@@ -536,8 +536,7 @@ class _PinReplay:
         if line.transition == "bound":
             self.pairs[line.world].setdefault(line.location, ProviderPair(line.location, line.at, line.at))
             return None
-        self._apply_pin(event, line)
-        return None
+        return self._apply_pin(event, line)
 
     @staticmethod
     def _observation(event: _Event) -> Observation:
@@ -551,7 +550,7 @@ class _PinReplay:
             if getattr(pin, field) != getattr(event.line, field):
                 raise event.refuse(f"sharing evidence disagrees with its pinned {field}")
 
-    def _apply_pin(self, event: _Event, line: SharingLine) -> None:
+    def _apply_pin(self, event: _Event, line: SharingLine) -> str | None:
         try:
             index = STATE_ORDER.index(line.transition)
             source = PinSource.parse(line.source)
@@ -565,17 +564,18 @@ class _PinReplay:
                       observation, line.transition)
         else:
             self._require_pin_identity(event, pin)
-            if (not fetched and line.location != pin.fetch.location
-                    and not any(item.location == line.location for item in self.fetches.get(line.corpus, ()))):
-                raise event.refuse("sharing evidence disagrees with its pinned location")
             if source is not None and pin.source is not None and source != pin.source:
                 raise event.refuse("sharing evidence disagrees with its pinned source")
+            if (not fetched and line.location != pin.fetch.location
+                    and not any(item.location == line.location for item in self.fetches.get(line.corpus, ()))):
+                return "sharing evidence disagrees with its pinned location"
             state = STATE_ORDER[max(index, STATE_ORDER.index(pin.state))]
             original_fetch = observation if fetched and not self.fetches.get(line.corpus) else pin.fetch
             pin = replace(pin, state=state, source=pin.source or source, fetch=original_fetch)
         self.pins[line.corpus] = pin
         if fetched:
             self.fetches[line.corpus].append(self._observation(event))
+        return None
 
     def write(self, registry: SharingRegistry, *, write_pins: bool) -> bool:
         root = registry._root

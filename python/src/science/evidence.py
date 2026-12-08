@@ -78,8 +78,14 @@ class EvidenceStore:
                 self.read(digest, len(data))
         finally:
             os.unlink(temporary)
-        # A competing or interrupted installer may have created any of these entries.
-        for directory in (self._directory, *self._directory.parents):
+        for directory in (self._directory, self._directory.parent, self._root):
+            _fsync_directory(directory)
+        # An installer with the same permissions could have created entries in
+        # writable ancestors. The first non-writable ancestor is provisioned
+        # outside the installer's write authority and may be search-only.
+        for directory in self._root.parents:
+            if not os.access(directory, os.W_OK, effective_ids=True):
+                break
             _fsync_directory(directory)
         return StoredObject(digest, len(data))
 

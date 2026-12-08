@@ -29,7 +29,7 @@ def test_install_then_read(tmp_path):
 def test_install_syncs_existing_and_new_directories(tmp_path, monkeypatch):
     store = EvidenceStore(tmp_path)
     parent = tmp_path / "sharing-evidence"
-    directories = [parent / "sha256", parent, tmp_path, *tmp_path.parents]
+    directories = [parent / "sha256", parent, tmp_path]
     synced = []
     real_sync = evidence._fsync_directory
 
@@ -39,15 +39,17 @@ def test_install_syncs_existing_and_new_directories(tmp_path, monkeypatch):
 
     monkeypatch.setattr(evidence, "_fsync_directory", record)
     store.install(DATA)
-    assert synced == directories
+    assert synced[:3] == directories
+    first_syncs = synced.copy()
     synced.clear()
     store.install(DATA)
-    assert synced == directories
+    assert synced == first_syncs
 
 
 def test_install_syncs_directories_created_by_stalled_installer(tmp_path, monkeypatch):
-    store = EvidenceStore(tmp_path)
-    directory = tmp_path / "sharing-evidence" / "sha256"
+    root = tmp_path / "new" / "operations"
+    first_store = EvidenceStore(root)
+    directory = root / "sharing-evidence" / "sha256"
     stalled = Event()
     resume = Event()
     real_link = os.link
@@ -67,11 +69,11 @@ def test_install_syncs_directories_created_by_stalled_installer(tmp_path, monkey
     monkeypatch.setattr(os, "link", stall_first_link)
     monkeypatch.setattr(evidence, "_fsync_directory", record)
     with ThreadPoolExecutor(max_workers=1) as worker:
-        first = worker.submit(store.install, DATA)
+        first = worker.submit(first_store.install, DATA)
         try:
             assert stalled.wait(5)
-            assert store.install(DATA) == StoredObject(DIGEST, len(DATA))
-            assert synced == [directory, *directory.parents]
+            assert EvidenceStore(root).install(DATA) == StoredObject(DIGEST, len(DATA))
+            assert synced[:5] == [directory, directory.parent, root, root.parent, tmp_path]
         finally:
             resume.set()
         assert first.result(timeout=5) == StoredObject(DIGEST, len(DATA))
@@ -185,3 +187,18 @@ def test_install_syncs_new_ancestor_entries(tmp_path, monkeypatch):
     monkeypatch.setattr(evidence, "_fsync_directory", record)
     EvidenceStore(root).install(DATA)
     assert synced[:5] == [root / "sharing-evidence" / "sha256", root / "sharing-evidence", root, root.parent, tmp_path]
+
+
+def test_install_under_a_search_only_ancestor(tmp_path):
+    ancestor = tmp_path / "search-only"
+    root = ancestor / "operations"
+    root.mkdir(parents=True)
+    store = EvidenceStore(root)
+    ancestor.chmod(0o100)
+    try:
+        if os.access(ancestor, os.R_OK, effective_ids=True):
+            pytest.skip("the effective user can override directory permissions")
+        assert store.install(DATA) == StoredObject(DIGEST, len(DATA))
+        assert store.read(DIGEST, len(DATA)) == DATA
+    finally:
+        ancestor.chmod(0o700)

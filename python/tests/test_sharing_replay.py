@@ -558,3 +558,40 @@ def test_same_second_matching_fetches_can_feed_a_lifecycle_line(tmp_path):
     pin = registry.pin(CORPUS)
     assert pin.state == "mounted" and pin.source == PinSource("catalog", SOURCE)
     assert pin.fetch.location == ORIGIN  # Equal times break by session ID.
+
+
+def test_same_second_lifecycle_can_wait_for_a_second_location_fetch(tmp_path):
+    ops = tmp_path / "ops"
+    root = tmp_path / "sharing"
+    registry = SharingRegistry(root)
+    write_session(ops, "9" * 32, old("fetched"))
+    replay(registry, ops, artifacts=False)
+    write_session(ops, "5" * 32, old("mounted"))
+    replay(registry, ops, artifacts=False)
+    assert registry.pin(CORPUS).state == "mounted"
+
+    write_session(ops, "1" * 32, old("fetched", location=ORIGIN))
+    events = replay(registry, ops, artifacts=False)
+    assert [(line.transition, line.location) for line in events] == [
+        ("fetched", ORIGIN), ("fetched", MIRROR), ("mounted", MIRROR),
+    ]
+    pin = registry.pin(CORPUS)
+    assert pin.state == "mounted" and pin.source == PinSource("catalog", SOURCE)
+    assert pin.fetch.location == ORIGIN
+    original = projection_bytes(root)
+    assert not replay(registry, ops, artifacts=False)
+    assert projection_bytes(root) == original
+
+
+@pytest.mark.parametrize("matching_at", [None, LATER])
+def test_lifecycle_refuses_without_a_matching_location_fetch_in_time(tmp_path, matching_at):
+    ops = tmp_path / "ops"
+    registry = SharingRegistry(tmp_path / "sharing")
+    write_session(ops, "1" * 32, old("fetched", location=ORIGIN))
+    mount_session = "5" * 32
+    write_session(ops, mount_session, old("mounted"), invocation="mount")
+    if matching_at is not None:
+        write_session(ops, "9" * 32, old("fetched", at=matching_at))
+    with pytest.raises(SharingReplayRefused, match="pinned location") as refused:
+        replay(registry, ops, artifacts=False)
+    assert refused.value.invocation == f"{mount_session}:mount"
