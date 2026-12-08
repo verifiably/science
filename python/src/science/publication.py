@@ -2,9 +2,8 @@
 publication records (the marker a publication corpus carries, the binding the publishing write root holds), and
 the inspection of a publication at a provider's location.
 
-`REMOTE_FOR` maps a destination to the git remote its transport pushes to, and `GIT_ENV` is the environment that
-transport's git runs under (`None`: the production one). Both are module seams: `transport_for` reads them at
-call time, so a test that reassigns them reaches every transport built after."""
+`REMOTE_FOR`, `GIT_ENV`, and `PROTOCOLS` are read by `transport_for` at call time. Tests use them to point the
+transport at fixture repositories under an isolated environment."""
 from __future__ import annotations
 
 import re
@@ -29,8 +28,16 @@ from science.refusal import Refusal, Refused
 from science.transport_git import GitTransport, GitTransportFault, identity_remote
 from science.world_belief import REMEDY
 
+__all__ = [
+    "BindingFields", "GIT_ENV", "Inspection", "MarkerFields", "PROTOCOLS", "PublishRefusedValue", "REMOTE_FOR",
+    "TransportFault", "artifact_identity", "binding_fields", "download", "inspect", "marker_fields", "marker_of",
+    "parse_destination", "provider_transport", "publication_detail", "require_id", "require_live_session",
+    "require_remote_location", "selection_detail", "transport_for",
+]
+
 REMOTE_FOR = identity_remote
 GIT_ENV: Mapping[str, str] | None = None
+PROTOCOLS = ("https",)
 
 
 @dataclass(frozen=True)
@@ -80,6 +87,16 @@ def parse_destination(text: str) -> Destination:
                           f"destination {text!r} is neither an absolute path nor an https:// URL"))
 
 
+def require_remote_location(text: str) -> Destination:
+    """A canonical HTTPS destination, as stored in immutable evidence."""
+    if isinstance(text, str) and text.startswith("https://"):
+        try:
+            return Destination("remote", text)
+        except MalformedRecord as caught:
+            raise Refused(Refusal("invalid-input", f"location {text!r}: expected a canonical https:// URL: {caught}")) from None
+    raise Refused(Refusal("invalid-input", f"location {text!r}: expected a canonical https:// URL"))
+
+
 def selection_detail(refused: SelectionRefused) -> str:
     """A kernel `SelectionRefused`'s message; a drifted corpus also names the remedy, a new epoch."""
     return f"{refused}; {REMEDY}" if refused.reason == "corpus-drifted" else str(refused)
@@ -117,7 +134,7 @@ def transport_for(config, destination: Destination) -> Transport | None:
     if destination.type == "local":
         return None
     return GitTransport(config.operations_root / "transport", author=f"science {config.world.world_id}",
-                        remote_for=REMOTE_FOR, env=GIT_ENV)
+                        remote_for=REMOTE_FOR, env=GIT_ENV, protocols=PROTOCOLS)
 
 
 def marker_of(root: Path) -> Node:

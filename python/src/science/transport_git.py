@@ -8,15 +8,21 @@ from __future__ import annotations
 
 import fcntl
 import os
+import re
 import subprocess
 import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
 from beliefs.intents.publish import Destination
 from beliefs.transport import TransportAbandoned
+
+from science.evidence import EVIDENCE_LIMIT
+
+__all__ = ["FetchedObject", "GitTransport", "GitTransportFault", "PublishedObject", "identity_remote", "production_git_env"]
 
 GIT_PASSTHROUGH = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "SSH_AUTH_SOCK", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
                    # git's authentication and configuration variables, by name (an allowlist: a repository- or
@@ -27,6 +33,7 @@ GIT_PASSTHROUGH = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "SSH_AUTH_SOCK", "X
                    "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_COUNT", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH")
 _HEAD_SUFFIX = ".head-artifact.v1"
 _REGULAR = "100644"
+_OBJECT_NAMESPACES = {"catalog": "catalog.v1", "providers": "providers.v1"}
 # Settings that could change the objects or commits the transport writes, or run code around them, pinned on every
 # git call (a `-c` value outranks the user's files and inherited GIT_CONFIG_COUNT pairs). Authentication settings
 # (credential helpers, ssh, proxies, url rewrites) are left to git's own configuration.
@@ -37,6 +44,25 @@ _PINNED = ("core.hooksPath=/dev/null", "commit.gpgSign=false", "push.gpgSign=fal
 
 class GitTransportFault(Exception):
     """A transient failure: the act or its handler sees it, and a retry may succeed."""
+
+
+@dataclass(frozen=True)
+class PublishedObject:
+    name: str
+    sha256: str
+    commit: str
+
+
+@dataclass(frozen=True)
+class FetchedObject:
+    data: bytes
+    commit: str
+
+
+def _object_name(kind: str, digest: str) -> str:
+    if kind not in _OBJECT_NAMESPACES or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+        raise GitTransportFault(f"invalid side-artifact kind or digest: {kind!r}, {digest!r}")
+    return f"{_OBJECT_NAMESPACES[kind]}/{digest}"
 
 
 def production_git_env(author: str) -> dict[str, str]:
@@ -59,6 +85,8 @@ def identity_remote(destination: Destination) -> str:
 
 
 def _in_namespace(name: str, corpus_id: str) -> bool:
+    if corpus_id in _OBJECT_NAMESPACES.values():
+        return False
     return name == f"{corpus_id}{_HEAD_SUFFIX}" or name.startswith(f"{corpus_id}/")
 
 
@@ -72,12 +100,14 @@ class GitTransport:
     fail_after_push: bool = False        # test seam: raise GitTransportFault after a successful push, before returning
 
     def __init__(self, cache: Path, *, author: str, remote_for: Callable[[Destination], str] = identity_remote,
-                 env: Mapping[str, str] | None = None, git: str = "git", branch: str = "main") -> None:
+                 env: Mapping[str, str] | None = None, git: str = "git", branch: str = "main",
+                 protocols: tuple[str, ...] = ("https",)) -> None:
         self._cache = Path(cache).absolute()  # git -C would otherwise resolve a relative path twice
         self._remote_for = remote_for
         self._env = dict(production_git_env(author) if env is None else env)
         self._git = git
         self._branch = branch
+        self._protocols = ":".join(protocols)
 
     def push(self, destination: Destination, files: Mapping[str, Path]) -> TransportAbandoned | None:
         with self._locked(destination) as repo:
@@ -122,11 +152,61 @@ class GitTransport:
                     target.write_bytes(self._blob(repo, commit, name))
             return root, self._blob(repo, commit, sibling)
 
+    def publish_object(self, destination: Destination, kind: str, data: bytes) -> PublishedObject:
+        """Add one immutable object, or verify the bytes already reachable by its name."""
+        digest = sha256(data).hexdigest()
+        name = _object_name(kind, digest)
+        if len(data) > EVIDENCE_LIMIT:
+            raise GitTransportFault(f"{destination.locator}: {name} exceeds the {EVIDENCE_LIMIT}-byte limit")
+        ref = f"refs/heads/{self._branch}"
+        with self._locked(destination) as repo:
+            for attempt in (1, 2):
+                base = self._sync(destination, repo)
+                entries = self._entries(repo, base) if base else {}
+                self._check_entry(destination, entries, name)
+                if name in entries:
+                    assert base is not None
+                    existing = self._object_data(repo, base, destination, name, digest)
+                    if existing != data:
+                        raise GitTransportFault(f"{destination.locator}: {name} disagrees with supplied bytes")
+                    return PublishedObject(name, digest, base)
+                oid = self._run(repo, "hash-object", "-w", "--stdin", input=data, text=False).stdout.decode().strip()
+                commit = self._commit_objects(repo, base, [(name, oid)], f"publish {name}")
+                pushed = self._run(repo, "push", "-q", "--no-verify", f"--force-with-lease={ref}:{base or ''}",
+                                   "origin", f"{commit}:{ref}", check=False)
+                if pushed.returncode == 0:
+                    return PublishedObject(name, digest, commit)
+                if attempt == 2:
+                    raise GitTransportFault(f"{destination.locator}: push rejected twice: {self._message(pushed)}")
+        raise AssertionError("unreachable")
+
+    def fetch_object(self, destination: Destination, kind: str, sha256: str) -> FetchedObject:
+        """Read and verify a side-artifact blob within one fetched commit."""
+        name = _object_name(kind, sha256)
+        with self._locked(destination) as repo:
+            commit = self._sync(destination, repo)
+            entries = self._entries(repo, commit) if commit else {}
+            self._check_entry(destination, entries, name)
+            if commit is None or name not in entries:
+                raise GitTransportFault(f"{destination.locator}: side artifact {name} is absent")
+            return FetchedObject(self._object_data(repo, commit, destination, name, sha256), commit)
+
+    def _object_data(self, repo: Path, commit: str, destination: Destination, name: str, digest: str) -> bytes:
+        size = int(self._run(repo, "cat-file", "-s", f"{commit}:{name}").stdout)
+        if size > EVIDENCE_LIMIT:
+            raise GitTransportFault(f"{destination.locator}: {name} exceeds the {EVIDENCE_LIMIT}-byte limit")
+        data = self._blob(repo, commit, name)
+        if sha256(data).hexdigest() != digest:
+            raise GitTransportFault(f"{destination.locator}: {name} has a mismatched digest")
+        return data
+
     # -- the cache -------------------------------------------------------------------------------------------
 
     @contextmanager
     def _locked(self, destination: Destination) -> Iterator[Path]:
         """The destination's bare cache repository, created if absent, under its exclusive lock."""
+        if destination.type != "remote" or not destination.locator.startswith("https://"):
+            raise GitTransportFault(f"{destination.locator}: expected a canonical https:// remote")
         key = sha256(destination.locator.encode()).hexdigest()[:16]
         self._cache.mkdir(parents=True, exist_ok=True)
         with open(self._cache / f"{key}.lock", "a") as lock:
@@ -142,7 +222,8 @@ class GitTransport:
     def _run(self, repo: Path, *args: str, check: bool = True, text: bool = True, input: str | bytes | None = None,
              env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
         pins = [arg for setting in _PINNED for arg in ("-c", setting)]
-        done = subprocess.run([self._git, *pins, "-C", str(repo), *args], env={**self._env, **(env or {})},
+        git_env = {**self._env, **(env or {}), "GIT_ALLOW_PROTOCOL": self._protocols}
+        done = subprocess.run([self._git, *pins, "-C", str(repo), *args], env=git_env,
                               capture_output=True, text=text, input=input, check=False,
                               # a remote name need not be UTF-8: it survives the round trip through str unchanged
                               encoding="utf-8" if text else None, errors="surrogateescape" if text else None)
@@ -191,6 +272,10 @@ class GitTransport:
                 raise GitTransportFault("injected failure before commit")
         if all(entries.get(name) == (_REGULAR, "blob", oid) for name, oid in objects):
             return None
+        corpus_id = next(iter(files)).split("/")[0].removesuffix(_HEAD_SUFFIX)
+        return self._commit_objects(repo, base, objects, f"publish {corpus_id}")
+
+    def _commit_objects(self, repo: Path, base: str | None, objects: list[tuple[str, str]], message: str) -> str:
         with tempfile.TemporaryDirectory(dir=repo) as scratch:
             index = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
             if base:
@@ -198,9 +283,8 @@ class GitTransport:
             listed = "".join(f"{_REGULAR} {oid}\t{name}\0" for name, oid in objects)
             self._run(repo, "update-index", "-z", "--index-info", input=listed, env=index)
             tree = self._run(repo, "write-tree", env=index).stdout.strip()
-        corpus_id = next(iter(files)).split("/")[0].removesuffix(_HEAD_SUFFIX)
         parents = ("-p", base) if base else ()
-        return self._run(repo, "commit-tree", "--no-gpg-sign", tree, *parents, "-m", f"publish {corpus_id}").stdout.strip()
+        return self._run(repo, "commit-tree", "--no-gpg-sign", tree, *parents, "-m", message).stdout.strip()
 
     def _fetched(self, repo: Path) -> str | None:
         """The commit of the cache's last fetch of the remote branch, or None when the remote had none."""

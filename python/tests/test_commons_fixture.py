@@ -85,15 +85,16 @@ def test_the_data_dir_holds_a_data_and_the_vocabulary_lists(fresh):
 
 
 def test_with_remotes_sets_and_restores_the_publication_seams(fresh):
-    before = (publication.REMOTE_FOR, publication.GIT_ENV)
+    before = (publication.REMOTE_FOR, publication.GIT_ENV, publication.PROTOCOLS)
     with with_remotes(fresh):
         assert publication.GIT_ENV == GIT_ENV
+        assert publication.PROTOCOLS == ("https", "file")
         assert publication.REMOTE_FOR.__self__.base == Remotes(fresh.remotes).base
-    assert (publication.REMOTE_FOR, publication.GIT_ENV) == before
+    assert (publication.REMOTE_FOR, publication.GIT_ENV, publication.PROTOCOLS) == before
 
 
 def test_with_remotes_restores_the_seams_when_its_body_raises(fresh):
-    before = (publication.REMOTE_FOR, publication.GIT_ENV)
+    before = (publication.REMOTE_FOR, publication.GIT_ENV, publication.PROTOCOLS)
     with pytest.raises(RuntimeError), with_remotes(fresh):
         raise RuntimeError("body")
-    assert (publication.REMOTE_FOR, publication.GIT_ENV) == before
+    assert (publication.REMOTE_FOR, publication.GIT_ENV, publication.PROTOCOLS) == before

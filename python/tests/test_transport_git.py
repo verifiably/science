@@ -10,7 +10,7 @@ import pytest
 from beliefs.intents.publish import Destination
 from beliefs.transport import local_listing, transport_files
 
-from helpers.commons import GIT_ENV, Remotes, commit_count
+from helpers.commons import FIXTURE_PROTOCOLS, GIT_ENV, Remotes, commit_count
 from science import transport_git
 from science.transport_git import GitTransport, GitTransportFault, production_git_env
 
@@ -40,7 +40,7 @@ def files(tmp_path: Path) -> dict[str, Path]:
 
 
 def make(tmp_path: Path, remotes: Remotes, bare: Path) -> GitTransport:
-    return GitTransport(tmp_path / "cache", author="t", remote_for=remotes.remote_for, env=GIT_ENV)
+    return GitTransport(tmp_path / "cache", author="t", remote_for=remotes.remote_for, env=GIT_ENV, protocols=FIXTURE_PROTOCOLS)
 
 
 def test_push_then_listing_equals_local_listing(tmp_path, remotes, bare, files):
@@ -59,7 +59,7 @@ def test_a_second_push_of_present_files_commits_nothing(tmp_path, remotes, bare,
 
 def test_a_fresh_cache_pushes_onto_an_existing_remote(tmp_path, remotes, bare, files):
     make(tmp_path, remotes, bare).push(DEST, files)
-    other = GitTransport(tmp_path / "cache2", author="t", remote_for=remotes.remote_for, env=GIT_ENV)
+    other = GitTransport(tmp_path / "cache2", author="t", remote_for=remotes.remote_for, env=GIT_ENV, protocols=FIXTURE_PROTOCOLS)
     assert other.push(DEST, files) is None
     assert commit_count(bare) == 1
 
@@ -153,7 +153,8 @@ def test_fetch_corpus_of_an_absent_corpus_names_the_location(tmp_path, remotes, 
 
 
 def test_fetch_corpus_of_an_unreachable_remote_names_the_location(tmp_path):
-    transport = GitTransport(tmp_path / "c", author="t", remote_for=lambda d: str(tmp_path / "nope.git"), env=GIT_ENV)
+    transport = GitTransport(tmp_path / "c", author="t", remote_for=lambda d: str(tmp_path / "nope.git"),
+                             env=GIT_ENV, protocols=FIXTURE_PROTOCOLS)
     with pytest.raises(GitTransportFault, match="https://remote.test/a"):
         transport.fetch_corpus(DEST, CID, tmp_path)
 
@@ -190,7 +191,7 @@ def test_an_injected_object_directory_never_reaches_the_transports_git(tmp_path,
     env = production_git_env("t")
     assert env["HOME"] == GIT_ENV["HOME"] and env["GIT_CONFIG_GLOBAL"] == "/dev/null"
     assert "GIT_OBJECT_DIRECTORY" not in env
-    GitTransport(tmp_path / "c", author="t", remote_for=lambda d: str(bare)).push(DEST, files)
+    GitTransport(tmp_path / "c", author="t", remote_for=lambda d: str(bare), protocols=FIXTURE_PROTOCOLS).push(DEST, files)
     assert commit_count(bare) == 1
     assert sorted(p.name for p in (other / "objects").iterdir()) == ["info", "pack"]
     assert not any((other / "objects" / "pack").iterdir())
@@ -322,7 +323,7 @@ def test_inherited_signing_hooks_filters_and_eol_settings_never_touch_the_publis
     published = transport_files(container, CID)
     env = {**GIT_ENV, "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_COUNT": "1",
            "GIT_CONFIG_KEY_0": "commit.gpgSign", "GIT_CONFIG_VALUE_0": "true"}
-    transport = GitTransport(tmp_path / "cache", author="t", remote_for=remotes.remote_for, env=env)
+    transport = GitTransport(tmp_path / "cache", author="t", remote_for=remotes.remote_for, env=env, protocols=FIXTURE_PROTOCOLS)
     assert transport.push(DEST, published) is None
     assert transport.listing(DEST, CID) == local_listing(published)
     into = tmp_path / "into"
@@ -426,7 +427,7 @@ def test_a_remote_name_that_is_not_utf8_is_kept_and_never_a_traceback(tmp_path, 
 
 def test_a_relative_cache_path_works(tmp_path, remotes, bare, files, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    transport = GitTransport(Path("cache"), author="t", remote_for=remotes.remote_for, env=GIT_ENV)
+    transport = GitTransport(Path("cache"), author="t", remote_for=remotes.remote_for, env=GIT_ENV, protocols=FIXTURE_PROTOCOLS)
     assert transport.push(DEST, files) is None
     assert transport.listing(DEST, CID) == local_listing(files)
 
@@ -453,3 +454,165 @@ def test_fetch_corpus_refuses_a_destination_whose_corpus_directory_is_a_symlink_
     with pytest.raises(GitTransportFault, match=f"https://remote.test/a.*{CID}/.*escapes the destination"):
         transport.fetch_corpus(DEST, CID, into)
     assert list(outside.iterdir()) == []
+
+
+OBJECT = b'{"kind":"catalog","version":1}'
+OBJECT_DIGEST = sha256(OBJECT).hexdigest()
+OBJECT_NAME = f"catalog.v1/{OBJECT_DIGEST}"
+
+
+def test_side_object_publish_fetch_and_repeat(tmp_path, remotes, bare, files):
+    transport = make(tmp_path, remotes, bare)
+    extra = tmp_path / "unrelated.txt"
+    extra.write_bytes(b"keep")
+    transport.push(DEST, {**files, "unrelated.txt": extra})
+    published = transport.publish_object(DEST, "catalog", OBJECT)
+    assert (published.name, published.sha256) == (OBJECT_NAME, OBJECT_DIGEST)
+    assert transport.publish_object(DEST, "catalog", OBJECT) == published
+    assert commit_count(bare) == 2
+    fetched = transport.fetch_object(DEST, "catalog", OBJECT_DIGEST)
+    assert (fetched.data, fetched.commit) == (OBJECT, published.commit)
+    assert transport.listing(DEST, CID) == local_listing(files)
+    assert transport.listing(DEST, "catalog.v1") == {}
+    (tmp_path / "into").mkdir()
+    root, sibling = transport.fetch_corpus(DEST, CID, tmp_path / "into")
+    assert root.name == CID and sibling == b"head"
+    assert sorted(item.name for item in root.parent.iterdir()) == [CID]
+    kept = subprocess.run(["git", "-C", str(bare), "show", "main:unrelated.txt"], env=GIT_ENV,
+                          check=True, capture_output=True)
+    assert kept.stdout == b"keep"
+
+
+@pytest.mark.parametrize("entry", ["tampered", "tree", "symlink", "oversize"])
+def test_side_object_refuses_an_existing_conflict(tmp_path, remotes, bare, entry, monkeypatch):
+    transport = make(tmp_path, remotes, bare)
+    source = tmp_path / "object"
+    if entry == "symlink":
+        work = tmp_path / "clone"
+        subprocess.run(["git", "clone", "-q", str(bare), str(work)], env=GIT_ENV, check=True, capture_output=True)
+
+        def git(*args):
+            return subprocess.run(["git", "-C", str(work), *args], env=GIT_ENV, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        assert git("rev-parse", "--show-toplevel") == str(work)
+        assert Path(git("rev-parse", "--absolute-git-dir")).is_relative_to(work)
+        link = work / OBJECT_NAME
+        link.parent.mkdir()
+        link.symlink_to("elsewhere")
+        git("add", OBJECT_NAME)
+        git("commit", "-qm", "side object as link")
+        git("push", "-q", "origin", "HEAD:refs/heads/main")
+    else:
+        source.write_bytes(b"x" * 4_194_305 if entry == "oversize" else b"different")
+        path = f"{OBJECT_NAME}/child" if entry == "tree" else OBJECT_NAME
+        transport.push(DEST, {path: source})
+    cause = {"tampered": "digest", "tree": "regular", "symlink": "regular", "oversize": "limit"}[entry]
+    if entry == "oversize":
+        run = transport._run
+
+        def refuse_blob_read(repo, *args, **kwargs):
+            assert args[:2] != ("cat-file", "blob")
+            return run(repo, *args, **kwargs)
+
+        monkeypatch.setattr(transport, "_run", refuse_blob_read)
+    with pytest.raises(GitTransportFault, match=cause):
+        transport.fetch_object(DEST, "catalog", OBJECT_DIGEST)
+    with pytest.raises(GitTransportFault, match=cause):
+        transport.publish_object(DEST, "catalog", OBJECT)
+    assert commit_count(bare) == 1
+
+
+def test_side_object_retries_a_ref_update_without_losing_either_object(tmp_path, remotes, bare, monkeypatch):
+    transport = make(tmp_path, remotes, bare)
+    rival = GitTransport(tmp_path / "rival-cache", author="t", remote_for=remotes.remote_for, env=GIT_ENV,
+                         protocols=FIXTURE_PROTOCOLS)
+    run = transport._run
+    other = []
+
+    def push_after_rival(repo, *args, **kwargs):
+        if args[0] == "push" and not other:
+            other.append(rival.publish_object(DEST, "providers", b"providers fixture"))
+        return run(repo, *args, **kwargs)
+
+    monkeypatch.setattr(transport, "_run", push_after_rival)
+    published = transport.publish_object(DEST, "catalog", OBJECT)
+    assert transport.fetch_object(DEST, "catalog", published.sha256).data == OBJECT
+    assert transport.fetch_object(DEST, "providers", other[0].sha256).data == b"providers fixture"
+    assert commit_count(bare) == 2
+
+
+@pytest.mark.parametrize("location", ["http://remote.test/a", "/tmp/local", "https://REMOTE.test/a"])
+def test_require_remote_location_refuses_other_spellings(location):
+    from science.publication import require_remote_location
+    from science.refusal import Refused
+
+    with pytest.raises(Refused, match="canonical https"):
+        require_remote_location(location)
+    assert require_remote_location(DEST.locator) == DEST
+
+
+@pytest.mark.parametrize("operation", ["fetch", "push"])
+def test_https_protocol_policy_refuses_git_url_rewrite(tmp_path, bare, operation, monkeypatch):
+    config = tmp_path / "gitconfig"
+    config.write_text(f'[url "{bare.as_uri()}"]\n\tinsteadOf = {DEST.locator}\n[protocol "file"]\n\tallow = always\n')
+    monkeypatch.setattr(transport_git.os, "environ", {**GIT_ENV, "GIT_CONFIG_GLOBAL": str(config),
+                                                       "GIT_ALLOW_PROTOCOL": "file:https"})
+    transport = GitTransport(tmp_path / "cache", author="t")
+    if operation == "fetch":
+        with pytest.raises(GitTransportFault, match="transport 'file' not allowed"):
+            transport.fetch_object(DEST, "catalog", OBJECT_DIGEST)
+    else:
+        local = tmp_path / "local.git"
+        subprocess.run(["git", "init", "--bare", "-b", "main", str(local)], env=GIT_ENV, check=True,
+                       capture_output=True)
+        plant_tree(local, [("100644", "file", b"no push")])
+        with pytest.raises(GitTransportFault, match="transport 'file' not allowed"):
+            transport._run(local, "push", DEST.locator, "main:refs/heads/main")
+    assert commit_count(bare) == 0
+
+
+def test_git_refuses_https_redirect_to_http(tmp_path):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import ssl
+
+    certificate = tmp_path / "cert.pem"
+    key = tmp_path / "key.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj",
+                    "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", str(key),
+                    "-out", str(certificate)], env={"PATH": GIT_ENV["PATH"], "HOME": str(tmp_path)},
+                   capture_output=True, check=True)
+    downgraded = []
+    redirects = []
+
+    class Plain(BaseHTTPRequestHandler):
+        def do_GET(self):
+            downgraded.append(self.path)
+            self.send_error(404)
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_GET(self):
+            redirects.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{plain.server_port}{self.path}")
+            self.end_headers()
+
+    with HTTPServer(("127.0.0.1", 0), Plain) as plain, HTTPServer(("127.0.0.1", 0), Redirect) as tls:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate, key)
+        tls.socket = context.wrap_socket(tls.socket, server_side=True)
+        servers = (plain, tls)
+        threads = [threading.Thread(target=server.serve_forever) for server in servers]
+        for thread in threads:
+            thread.start()
+        try:
+            transport = GitTransport(tmp_path / "cache", author="t",
+                                     env={**GIT_ENV, "GIT_SSL_CAINFO": str(certificate)})
+            destination = Destination.remote(f"https://127.0.0.1:{tls.server_port}/repo")
+            with pytest.raises(GitTransportFault, match="[Pp]rotocol.*http|[Pp]rotocol.*redirect"):
+                transport.fetch_object(destination, "catalog", OBJECT_DIGEST)
+            assert redirects and not downgraded
+        finally:
+            for server, thread in zip(servers, threads):
+                server.shutdown()
+                thread.join(timeout=5)

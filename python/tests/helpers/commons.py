@@ -70,6 +70,9 @@ GIT_ENV = {
 }
 
 
+FIXTURE_PROTOCOLS = ("https", "file")
+
+
 def commit_count(bare: Path) -> int:
     """Commits on `main` of a bare repository; 0 while the branch is unborn."""
     probe = subprocess.run(["git", "-C", str(bare), "rev-parse", "--verify", "--quiet", "refs/heads/main"],
@@ -284,15 +287,16 @@ def a_identity(a: ScienceConfig, *, binding_destination: str | None = None) -> d
 @contextmanager
 def with_remotes(installations: Installations) -> Iterator[None]:
     """Point the publication seams at the installations' bare repositories and the isolated git environment,
-    restoring both on exit."""
+    restoring the seams on exit."""
     import science.publication as publication
-    saved = publication.REMOTE_FOR, publication.GIT_ENV
+    saved = publication.REMOTE_FOR, publication.GIT_ENV, publication.PROTOCOLS
     publication.REMOTE_FOR = Remotes(installations.remotes).remote_for
     publication.GIT_ENV = GIT_ENV
+    publication.PROTOCOLS = FIXTURE_PROTOCOLS
     try:
         yield
     finally:
-        publication.REMOTE_FOR, publication.GIT_ENV = saved
+        publication.REMOTE_FOR, publication.GIT_ENV, publication.PROTOCOLS = saved
 
 
 def step_published(work: Path, value: dict) -> dict:
@@ -318,7 +322,7 @@ def transport_with(installations: Installations, **seams: object):
     from science.transport_git import GitTransport
     cache = installations.remotes.parent / "transport-cache" / secrets.token_hex(8)
     transport = GitTransport(cache, author="test", remote_for=Remotes(installations.remotes).remote_for,
-                             env=GIT_ENV)
+                             env=GIT_ENV, protocols=FIXTURE_PROTOCOLS)
     for name, value in seams.items():
         if not hasattr(GitTransport, name):
             raise AttributeError(f"GitTransport has no test seam {name!r}")
