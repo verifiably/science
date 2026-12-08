@@ -1,4 +1,6 @@
 """Assemble host catalogs from established pins and attributed evidence."""
+from science.catalog.aggregation import aggregate, followed_catalogs
 from science.catalog.evidence import capture_evidence
+from science.catalog.manifest import PinIdentity, read_manifest
 
-__all__ = ["capture_evidence"]
+__all__ = ["PinIdentity", "aggregate", "capture_evidence", "followed_catalogs", "read_manifest"]

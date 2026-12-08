@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from beliefs import stored
 from beliefs.corpus import ReadView
@@ -30,9 +30,6 @@ from nodes.core.node import Node
 from science.refusal import Refusal, Refused
 from science.transport_git import GitTransport, GitTransportFault, identity_remote
 from science.world_belief import REMEDY
-
-if TYPE_CHECKING:
-    from science.sharing import Pin
 
 __all__ = [
     "BindingFields", "GIT_ENV", "Inspection", "MarkerFields", "PROTOCOLS", "PublishRefusedValue", "REMOTE_FOR",
@@ -135,7 +132,7 @@ def publication_detail(ctx, refused: PublicationRefused) -> str:
     return f"{refused}; {remedy}"
 
 
-def transport_for(config, destination: Destination) -> Transport | None:
+def transport_for(config, destination: Destination) -> GitTransport | None:
     """None for a local destination; a git transport, cached under the operations root, for a remote one."""
     if destination.type == "local":
         return None
@@ -201,7 +198,7 @@ class Inspection:
     artifact: str
 
 
-def provider_transport(config, destination: Destination) -> Transport:
+def provider_transport(config, destination: Destination) -> GitTransport:
     """The transport a provider's location is fetched through. 1a's one provider transport is git, so a local
     directory refuses `invalid-input` naming the location."""
     transport = transport_for(config, destination)
@@ -253,8 +250,18 @@ def inspect(config, destination: Destination, corpus_id: str, scratch: Path) -> 
     return download(transport, destination, corpus_id, scratch)
 
 
+class _FullPin(Protocol):
+    @property
+    def corpus_id(self) -> str: ...
+    @property
+    def world(self) -> str: ...
+    @property
+    def marker(self) -> str: ...
+    @property
+    def artifact(self) -> str: ...
 
-def probe(config, destination: Destination, pin: Pin, scratch: Path, *, clock=utc_now) -> dict:
+
+def probe(config, destination: Destination, pin: _FullPin, scratch: Path, *, clock=utc_now) -> dict:
     """Observe a full pin at one Git revision, deleting the standalone copy on every exit."""
     require_remote_location(destination.locator)
     transport = provider_transport(config, destination)
