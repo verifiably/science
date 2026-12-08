@@ -48,9 +48,9 @@ reproduce this build.
 
 | Sibling | Git revision |
 | --- | --- |
-| beliefs | `fa4cacfd7bfd85b5497584236af1ece4cfa9dec8` |
-| atoms | `11410190c9d762db05eb07c743db15a8475a0beb` |
-| nodes | `5924ac1701bc16234a226fd7a9cbcce59cf2e3c1` |
+| beliefs | `153c28d0178ec08482dcc31458a3adb760ee1bc0` |
+| atoms | `855dbaa882a2de755d15b625822e448cba7489d5` |
+| nodes | `527a271721995f55b2311ac4957c09f4f1f3204e` |
 
 To upgrade, choose and record a replacement tuple. Verify that each exact commit
 is published and resolvable in its GitHub repository before accepting the tuple;
