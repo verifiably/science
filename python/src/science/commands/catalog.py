@@ -1,7 +1,6 @@
 """Prepare a host catalog and publish it through the sharing ledger."""
 from science import publication
-from science.catalog import PinIdentity, aggregate, capture_evidence, followed_catalogs, read_manifest
-from science.catalog.aggregation import unique
+from science.catalog import PinIdentity, aggregate, capture_evidence, distinct_rows, followed_catalogs, read_manifest
 from science.config import ReadContext
 from science.export import ExportOperation, encode_snapshot
 from science.refusal import Refusal, Refused
@@ -37,14 +36,14 @@ def handle(ctx, writer, *, location=None, manifest=None, resume=None) -> Report:
         if pin not in known:
             raise Refused(Refusal("invalid-input", f"host statement names unknown full pin {pin}"))
         entry = known[pin]
-        entry["inclusions"] = unique([*entry["inclusions"], statement.inclusion])
+        entry["inclusions"] = distinct_rows([*entry["inclusions"], statement.inclusion])
         claims = [facts.execution(pin.corpus_id, claim) for claim in statement.execution]
-        entry["execution"] = unique([*entry["execution"], *claims])
+        entry["execution"] = distinct_rows([*entry["execution"], *claims])
 
     for entry in entries.values():
-        entry["locations"] = unique(entry["locations"])
+        entry["locations"] = distinct_rows(entry["locations"])
         for dataset in entry["datasets"]:
-            dataset["locations"] = unique(dataset["locations"])
+            dataset["locations"] = distinct_rows(dataset["locations"])
     envelope = Envelope("catalog", operation.author, request.previous, tuple(entries.values()),
                         screening=screening, reproducibility=reproducibility)
     encode_snapshot(envelope)
@@ -57,7 +56,7 @@ def handle(ctx, writer, *, location=None, manifest=None, resume=None) -> Report:
             for url in statement.locations
         ]
         entry = known[statement.pin]
-        entry["locations"] = unique([*entry["locations"], *observations])
+        entry["locations"] = distinct_rows([*entry["locations"], *observations])
 
     data = encode_snapshot(envelope)
     basis = facts.basis()
@@ -68,4 +67,3 @@ def handle(ctx, writer, *, location=None, manifest=None, resume=None) -> Report:
                 and followed_catalogs(operation.registry, operation.store, request.follows) == followed)
 
     return operation.prepare(destination, envelope, data, unchanged=unchanged)
-

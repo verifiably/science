@@ -44,7 +44,7 @@ def _key(value) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def unique(rows) -> list:
+def distinct_rows(rows) -> list:
     by_key = {_key(row): row for row in rows}
     return [by_key[key] for key in sorted(by_key)]
 
@@ -73,13 +73,13 @@ def _merge_datasets(rows) -> list:
         item = merged.setdefault(row["identity"], {"identity": row["identity"], "locations": [], "redistribution": []})
         for field in ("locations", "redistribution"):
             item[field].extend(row[field])
-    return [item | {key: unique(item[key]) for key in ("locations", "redistribution")} for item in merged.values()]
+    return [item | {key: distinct_rows(item[key]) for key in ("locations", "redistribution")} for item in merged.values()]
 
 
 def _compare(left: dict, right: dict, origin: str, contributor: str) -> None:
     def immutable(entry: dict) -> dict:
         facts = {key: entry[key] for key in _IMMUTABLE}
-        facts.update(supersedes=unique(entry["supersedes"]),
+        facts.update(supersedes=distinct_rows(entry["supersedes"]),
                      datasets=sorted({dataset["identity"] for dataset in entry["datasets"]}))
         return facts
 
@@ -112,7 +112,7 @@ def aggregate(entries: tuple[dict, ...], sources: tuple[FollowedCatalog, ...],
             current = merged[cid]
             _compare(current, copied, origins[cid], source.digest)
             for field in (*_STATEMENTS, "superseded_by", "contributed_by"):
-                current[field] = unique([*current[field], *copied[field]])
+                current[field] = distinct_rows([*current[field], *copied[field]])
             current["datasets"] = _merge_datasets([*current["datasets"], *copied["datasets"]])
 
     for entry in merged.values():
@@ -120,5 +120,4 @@ def aggregate(entries: tuple[dict, ...], sources: tuple[FollowedCatalog, ...],
             predecessor = merged.get(corpus)
             if predecessor is not None and predecessor["marker"] == marker:
                 predecessor["superseded_by"] = sorted(set(predecessor["superseded_by"]) | {entry["marker"]})
-    return merged, tuple(unique(screening_rows)), tuple(unique(summaries))
-
+    return merged, tuple(distinct_rows(screening_rows)), tuple(distinct_rows(summaries))

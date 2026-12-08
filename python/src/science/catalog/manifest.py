@@ -108,4 +108,3 @@ def read_manifest(path: str | None, author: str) -> Manifest:
     screening = tuple(_object(row, {"subject", "decision", "reason", "overlap_basis", "at"}, set())
                       | {"by": author, "from": None} for row in _array(value, "screening"))
     return Manifest(previous, follows, screening, statements)
-
