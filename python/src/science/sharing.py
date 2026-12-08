@@ -244,7 +244,7 @@ class SharingRegistry:
 
 
 def apply_line(registry: SharingRegistry, line: SharingLine) -> bool:
-    """Fold one ledger sharing line into the registry; idempotent. True when it wrote."""
+    """Fold one sharing line into the registry. Reject conflicting pin evidence. True when it wrote."""
     if line.transition == "bound":
         existing = registry.bindings().get(line.world)
         if existing is not None and existing.confirmed and line.location in existing.locations:
@@ -261,6 +261,12 @@ def apply_line(registry: SharingRegistry, line: SharingLine) -> bool:
             FetchRecord(line.location, line.at, line.verdict), line.transition,  # type: ignore[arg-type]
         ))
         return True
+    for field, expected in (("marker", pin.marker), ("artifact", pin.artifact), ("world", pin.world),
+                            ("view", pin.view), ("location", pin.fetch.location)):
+        if getattr(line, field) != expected:
+            raise ValueError(f"sharing evidence for corpus {pin.corpus_id} disagrees with its pinned {field}")
+    if pin.source is not None and source is not None and source != pin.source:
+        raise ValueError(f"sharing evidence for corpus {pin.corpus_id} disagrees with its pinned source")
     state = pin.state
     if STATE_ORDER.index(line.transition) > STATE_ORDER.index(state):
         state = line.transition  # type: ignore[assignment]

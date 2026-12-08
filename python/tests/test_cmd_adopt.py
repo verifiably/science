@@ -1,6 +1,9 @@
 """`adopt`: B fetches A's publication from a bound location, verifies it, sources it, checks
 its layout and conflicts, then admits and mounts it. Every registry write follows the sharing line that is its
 evidence, and nothing survives a refusal before `fetched`."""
+import shutil
+from dataclasses import replace
+
 import pytest
 from beliefs.corpus import ReadView
 from beliefs.session.ledger import LedgerReader, read_ledger_evidence
@@ -22,6 +25,7 @@ from helpers.commons import (
 from helpers.snapshot import Derived, copy_value, materialize
 from helpers.world import hold_fixture_dataset, open_rig
 
+from science import publication
 from science.config import ReadContext
 from science.publication import binding_fields, marker_fields, marker_of
 from science.sharing import PinSource, ProviderBinding, SharingRegistry, replay
@@ -103,7 +107,6 @@ def test_adopt_unsourced_discards_the_copy_writes_no_pin_and_names_the_remedies(
 
 
 def test_adopt_ignores_an_unavailable_unadmitted_fetched_root(bound_fetched_only):
-    import shutil
     first = a_identity(bound_fetched_only.a)["corpus_id"]
     registry = SharingRegistry(bound_fetched_only.b.sharing_root)
     shutil.rmtree(registry.root_for(first))
@@ -114,6 +117,49 @@ def test_adopt_ignores_an_unavailable_unadmitted_fetched_root(bound_fetched_only
     assert _known(bound_fetched_only.b, successor)
     assert registry.pin(first).state == "fetched"
     assert registry.pin(successor).state == "mounted"
+
+
+@pytest.mark.parametrize("field", ["artifact", "marker"])
+def test_adopt_refuses_a_different_refetch_before_restore(bound_fetched_only, monkeypatch, field):
+    installations = bound_fetched_only
+    cid = a_identity(installations.a)["corpus_id"]
+    registry = SharingRegistry(installations.b.sharing_root)
+    pin = registry.pin(cid)
+    before = _sharing_lines(installations.b)
+    shutil.rmtree(registry.root_for(cid))
+    download = publication.download
+
+    def different_evidence(*args):
+        found = download(*args)
+        if field == "artifact":
+            return replace(found, artifact="0" * 64)
+        return replace(found, fields=replace(found.fields, uid="0" * 32))
+
+    def unexpected_restore(*args, **kwargs):
+        pytest.fail("replacement evidence reached restore_root")
+
+    monkeypatch.setattr(publication, "download", different_evidence)
+    monkeypatch.setattr(ScopedWriter, "restore_root", unexpected_restore)
+    refusal = refused(lambda: _adopt(installations, LOC_A, cid))
+    assert refusal.code == "invalid-input" and refusal.data["field"] == field
+    assert _no_copy(registry, cid)
+    assert registry.pin(cid) == pin
+    assert _sharing_lines(installations.b) == before
+    assert not _known(installations.b, cid)
+
+
+def test_adopt_recovers_a_vanished_copy_with_the_same_identity(bound_fetched_only, tmp_path):
+    installations = bound_fetched_only
+    cid = a_identity(installations.a)["corpus_id"]
+    registry = SharingRegistry(installations.b.sharing_root)
+    pin = registry.pin(cid)
+    shutil.rmtree(registry.root_for(cid))
+
+    assert _states(_adopt(installations, LOC_A, cid).text) == ["fetched", "admitted", "mounted"]
+    assert registry.pin(cid) == replace(pin, state="mounted") and _known(installations.b, cid)
+    rebuilt = SharingRegistry(tmp_path / "rebuilt")
+    replay(rebuilt, installations.b.operations_root)
+    assert rebuilt.pin(cid) == registry.pin(cid)
 
 
 def test_adopt_after_bind_admits_and_marks_mounted(bound):
@@ -618,15 +664,17 @@ def test_completed_departure_is_reported_once_without_retirement(adopted):
     assert not any(line.transition == "retired" for line in _sharing_lines(adopted.b))
 
 
-def test_reconcile_reports_the_doors_refusal_as_a_finding(adopted):
-    from dataclasses import replace
+def test_reconcile_reports_the_doors_refusal_as_a_finding(adopted, tmp_path):
     from beliefs.root import open_world
     from helpers.world import FIXTURE_AUTHORITY
     first = a_identity(adopted.a)["corpus_id"]
     successor = publish_again(adopted, LOC_A)
     open_world(adopted.b.world, authority=FIXTURE_AUTHORITY).retire(first)
     registry = SharingRegistry(adopted.b.sharing_root)
-    registry.write_pin(replace(registry.pin(first), artifact="0" * 64))
+    _, successor_artifact = transport_with(adopted).fetch_corpus(
+        publication.parse_destination(LOC_A), successor, tmp_path / "successor",
+    )
+    registry.head_artifact_for(first).write_bytes(successor_artifact)
     text = _adopt(adopted, LOC_A, successor).text
     findings = [line for line in text.splitlines() if line.startswith("!") and first in line]
     assert len(findings) == 1 and "sharing evidence artifact" in findings[0]

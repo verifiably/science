@@ -66,7 +66,7 @@ def handle(ctx, writer, *, location, corpus_id) -> Report:
             evidence = _evidence(pin)
             observers = _observers(registry.head_artifact_for(corpus_id).read_bytes())
         else:
-            evidence, observers = _fetch(writer, transport, destination, registry, corpus_id, record)
+            evidence, observers = _fetch(writer, transport, destination, registry, corpus_id, record, pin=pin)
         candidate = supersession.Held(corpus_id, root, publication.marker_fields(publication.marker_of(root)), "mounted")
         history = sharing_lines(config.operations_root)
         groups = supersession.groups(registry, history)
@@ -234,18 +234,31 @@ def _observers(sibling: bytes) -> ObserverSet:
     return ObserverSet((ArtifactCarrier.from_bytes(sibling),))
 
 
-def _fetch(writer, transport, destination, registry: SharingRegistry, corpus_id: str, record):
-    """Download the corpus into its registry root, source it from the location's binding, and restore it through
-    the kernel's door, which ledgers `fetched`. Any refusal deletes the copy, leaving no pin and no line."""
+def _fetch(writer, transport, destination, registry: SharingRegistry, corpus_id: str, record, *, pin: Pin | None):
+    """Download, check existing pin evidence, and restore through the kernel's `fetched` door.
+
+    A refusal deletes the replacement copy and preserves any existing pin and sharing lines.
+    """
     root = registry.root_for(corpus_id)
     _discard(registry, corpus_id)  # a stale copy from an earlier attempt
     try:
         found = publication.download(transport, destination, corpus_id, root.parent)
-        source = _source(registry, destination.locator, found.fields.world)
+        fields = found.fields
+        if pin is not None:
+            for field, actual in (("artifact", found.artifact), ("marker", fields.uid),
+                                  ("world", fields.world), ("view", fields.view)):
+                expected = getattr(pin, field)
+                if actual != expected:
+                    raise Refused(Refusal(
+                        "invalid-input", f"re-fetch of corpus {corpus_id} disagrees with its pinned {field}",
+                        {"corpus_id": corpus_id, "location": destination.locator, "field": field,
+                         "expected": expected, "actual": actual}))
+        source = pin.source if pin is not None else None
+        if source is None:
+            source = _source(registry, destination.locator, fields.world)
         # Kept beside the root, as a container lays them out: a reused `fetched` copy is admitted against it.
         registry.head_artifact_for(corpus_id).write_bytes(found.sibling)
         observers = _observers(found.sibling)
-        fields = found.fields
         evidence = SharingEvidence(corpus_id, fields.uid, found.artifact, fields.world, fields.view,
                                    source=source.render(), location=destination.locator)
         try:
