@@ -29,7 +29,7 @@ from science.refusal import Refusal, Refused
 from science.report import Finding, KeyVals, Report
 from science.overlap import conflicts
 from science.retention import live_observations, required
-from science.sharing import Pin, PinSource, SharingRegistry, apply_line, replay, sharing_lines
+from science.sharing import Pin, PinSource, SharingRegistry, replay, sharing_lines
 
 
 def handle(ctx, writer, *, location, corpus_id) -> Report:
@@ -42,13 +42,18 @@ def handle(ctx, writer, *, location, corpus_id) -> Report:
                               {"key": "sharing_root"}))
     transport = publication.provider_transport(config, destination)
     registry = SharingRegistry(config.sharing_root)
-    replay(registry, config.operations_root)
+    with registry.locked():
+        return _adopt(ctx, writer, config, destination, transport, registry, corpus_id)
+
+
+def _adopt(ctx, writer, config, destination, transport, registry, corpus_id) -> Report:
+    replay(registry, config.operations_root, artifacts=False)
     lines = []
 
     def record(line):
         """Track writes for recovery, then project the ledger evidence into the registry."""
         lines.append(line)
-        apply_line(registry, line)
+        replay(registry, config.operations_root, artifacts=False)
 
     tail = []
     _reconcile(ctx, writer, registry, record, tail)
@@ -278,9 +283,9 @@ def _source(registry: SharingRegistry, locator: str, world: str) -> PinSource:
     is consulted, and the others name the refusal when it holds no such binding."""
     bindings = registry.bindings()
     binding = bindings.get(world)
-    if binding is not None and locator in binding.locations:
+    if binding is not None and locator in binding.confirmed_locations:
         return PinSource("provider", locator)
-    bound = sorted(b.world for b in bindings.values() if locator in b.locations)
+    bound = sorted(b.world for b in bindings.values() if locator in b.confirmed_locations)
     if not bound:
         raise Refused(Refusal(
             "pin-unsourced",

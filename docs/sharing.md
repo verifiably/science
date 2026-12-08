@@ -155,27 +155,46 @@ refresh a stale session's mounts.
 
 ## Registry and replay
 
-Under `sharing_root`, science owns `pins/`, `providers/`, `scratch/` and adopted
-`roots/`; `follows/` is reserved. Adopted corpora are kernel-restored roots, not
-science-owned record formats. Each root's head artifact is retained beside it as
+Under `sharing_root`, science keeps replayable `pins/`, `pairs/`, `candidates/`,
+`history/`, `follows.json`, and `exports.json`. Adopted corpora in `roots/` are
+kernel-restored roots. Each root's head artifact is retained beside it as
 `roots/<corpus-id>.head-artifact.v1` for verification of a reused fetched copy.
+Transient copies live in `scratch/`.
 
-Pin JSON has fields `version:1`, `corpus_id`, `marker`, `artifact`, `world`, `view`,
-`source`, `fetch:{location,at,verdict}`, `state`. Corpus and world ids are 32 lower
-hex; states advance `fetched → admitted → mounted → retired`. Source is empty or
-`provider:<location>` / `catalog:<artifact>`; current adoption writes provider sources.
-Provider JSON has `version:1`, `world`, `locations` (string list), `bound_since`,
-`confirmed` (boolean), `via` (string list). Writes merge new locations/via entries,
-retain the original bound time and never unconfirm a confirmed binding. Malformed
-registry values refuse rather than silently disappear.
+The version 1 pin keeps its `corpus_id`, `marker`, `artifact`, `world`, `view`,
+`source`, `fetch:{location,at,verdict}`, and `state`. States progress through
+`fetched`, `admitted`, `mounted`, and `retired`. A pin keeps its original source
+and first fetch. `history/` records every fetch and separate confirmation
+observation with its session and ledger position.
 
-Every registry change follows its kernel ledger sharing line. Replay reads all
-session sharing lines ordered by `(time, session id, position)`, folds transitions
-idempotently, never regresses a pin, and only fills a source when absent. It
-rejects sharing lines that disagree with a pin's marker, artifact, world, view,
-fetch location, or established source. The first fetch record is preserved. Missing
-or empty interrupted ledgers carry no evidence and are skipped; unreadable ledgers
-refuse reconstruction. The ledger is authority, the JSON registry a projection.
+`pairs/` records confirmation and original binding time for each world and
+canonical location. `candidates/` records the provider-list digests that directly
+recommended a pair in `via` and attributes the lists' own `via` claims separately.
+Reading a binding joins the two projections by location. A direct bind keeps that
+location's import history, and confirmation applies only to the bound pair.
+
+The ledger is the authority. Offline replay orders its evidence by time, session ID
+and position, and folds each phase before publishing its changed files. A new event
+that needs an earlier event at the same timestamp waits for that prerequisite.
+Pin replay covers pins, pairs and history without reading side-artifact bytes.
+Artifact replay covers follows, candidate imports and prepared or completed exports.
+Default discovery hides a followed predecessor only when a followed successor has
+the same location, kind and author. Older receipts remain addressable by digest.
+
+Side artifacts are bounded to 4 MiB of canonical UTF-8 JSON. Their exact bytes are
+synced under `operations_root/sharing-evidence/sha256/<sha256>` before the ledger
+line is appended. Retain these objects with the ledger in backups. Routine replay
+checks referenced sizes and verifies the digest and schema when it reads an object.
+A missing object, corrupt materialized bytes, or contradictory evidence refuses the
+dependent replay with the invocation and subject. Interrupted empty ledgers carry
+no evidence. Unreadable ledgers refuse reconstruction and name the session.
+
+A session opening a legacy registry rebuilds pairs and history from the ledger under
+an exclusive lock. It syncs the rebuilt files and directories before publishing
+`projection.v2` and then removes the superseded `providers/` projection. Existing
+pin files stay in place during the upgrade. If the upgrade stops before the marker,
+the next open rebuilds again. Back up the ledger and sharing root before using the
+new writer on a real store.
 
 Historical sharing reports also retain presentation tails at
 `operations_root/tails/<session-id>/<invocation-id>.json`. The dispatcher rebuilds

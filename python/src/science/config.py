@@ -41,7 +41,7 @@ from beliefs.world.registry import content_identity, load_manifest
 from science.acquisition.bounds import AcquisitionBounds
 from science.refusal import WORLD_READ_ERRORS, Refusal, Refused, kernel_refusal
 from science.contracts import OperatorPlan, validate_plan, load_contract_chain, load_contract_document
-from science.sharing import SharingRegistry, SharingRegistryMalformed
+from science.sharing import SharingRegistry, SharingRegistryMalformed, SharingRegistryStale, SharingReplayRefused, rebuild_pairs
 
 _WORLD_ID_RE = re.compile(r"[0-9a-f]{32}")
 _KEYS = (
@@ -321,20 +321,24 @@ def load_config(path: Path) -> ScienceConfig:
     else:
         _refuse(f"config names {len(corpus_roots)} corpus_roots and no write_root; "
                 "name the one the session writes")
+    operations_root = located(raw["operations_root"])
     sharing_root = located(raw["sharing_root"]) if "sharing_root" in raw else None
     if sharing_root is not None:
         # The write root is decided over the configured roots above; mounts only add reads.
         try:
-            mounted = SharingRegistry(sharing_root).mounted_roots()
+            registry = SharingRegistry(sharing_root)
+            rebuild_pairs(registry, operations_root)
+            mounted = registry.mounted_roots()
         except SharingRegistryMalformed as caught:
             _refuse(f"sharing registry entry {caught.entry} is malformed: {caught.reason}")
+        except (SharingRegistryStale, SharingReplayRefused) as caught:
+            _refuse(f"sharing registry {sharing_root}: {caught}")
         for root in mounted:
             if not (root / "corpus.yaml").is_file():
                 _refuse(f"mounted pin for corpus {root.name} has no corpus at {root}")
         corpus_roots = tuple(sorted({*corpus_roots, *(root.resolve() for root in mounted)}))
         if write_root not in corpus_roots:
             _refuse(f"config write_root {write_root} is not one of the corpus roots")
-    operations_root = located(raw["operations_root"])
     # The socket defaults beside the operations root. AF_UNIX caps the path at
     # 107 bytes and a worktree checkout's operations root already exceeds it,
     # so the key exists to name a short path; both `science serve` and the

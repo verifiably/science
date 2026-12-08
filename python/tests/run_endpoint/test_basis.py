@@ -78,22 +78,25 @@ def test_wheel_members_follow_record_and_editable_members_follow_package_trees(t
 def test_basis_tracks_provider_confirmation_and_verifiers_across_an_ordinary_mint(certified_work):
     from helpers.world import add_one_more_record
     from science.run_endpoint.basis import open_basis, seal_basis
-    from science.sharing import FetchRecord, Pin, PinSource, ProviderBinding, SharingRegistry
+    from science.sharing import FetchRecord, Pin, PinSource, SharingRegistry, _write_json, rebuild_pairs
 
     config = replace(build_fixture_world(certified_work), sharing_root=certified_work / "sharing")
     registry = SharingRegistry(config.sharing_root)
     world, corpus, location = "d" * 32, "c" * 32, "https://example.test/pin"
-    binding = ProviderBinding(world, (location,), "2026-11-22T00:00:00Z", False)
+    rebuild_pairs(registry, config.operations_root)
+    at = "2026-11-22T00:00:00Z"
     registry.write_pin(Pin(corpus, "marker", "artifact", world, "view:x", PinSource("provider", location),
-                           FetchRecord(location, binding.bound_since, "validated"), "mounted"))
-    registry.write_binding(binding)
+                           FetchRecord(location, at, "validated"), "mounted"))
     opened = open_basis(config)
     add_one_more_record(config)
     assert seal_basis(opened, config) == opened.digest
     assert seal_basis(opened, replace(config, accept=(world,))) not in (None, opened.digest)
-    registry.write_binding(replace(binding, confirmed=True))
+    pair = config.sharing_root / "pairs" / f"{world}.json"
+    _write_json(pair, {"version": 1, "world": world, "pairs": [
+        {"location": location, "bound_since": at, "confirmed_at": at},
+    ]})
     assert seal_basis(opened, config) not in (None, opened.digest)
-    (config.sharing_root / "providers" / f"{world}.json").write_text("{")
+    pair.write_text("{")
     assert seal_basis(opened, config) is None
 
 
@@ -103,17 +106,17 @@ def test_registry_enumeration_failure_refuses_open_and_preserves_null_seal(certi
     from science.run_endpoint.basis import open_basis, seal_basis
 
     cfg = replace(build_fixture_world(certified_work), sharing_root=certified_work / "sharing")
-    folder = cfg.sharing_root / "providers"
+    folder = cfg.sharing_root / "pairs"
     opened = open_basis(cfg)  # No optional registry directories yet.
     folder.mkdir(parents=True)
     scan = os.scandir
 
     def denied(path):
         if path == folder or path == str(folder):
-            raise PermissionError("cannot enumerate providers")
+            raise PermissionError("cannot enumerate confirmed pairs")
         return scan(path)
 
     monkeypatch.setattr(os, "scandir", denied)
     assert seal_basis(opened, cfg) is None
-    with pytest.raises(Refused, match="enumerate providers"):
+    with pytest.raises(Refused, match="enumerate confirmed pairs"):
         open_basis(cfg)

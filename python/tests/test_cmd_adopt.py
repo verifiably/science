@@ -1,6 +1,7 @@
 """`adopt`: B fetches A's publication from a bound location, verifies it, sources it, checks
 its layout and conflicts, then admits and mounts it. Every registry write follows the sharing line that is its
 evidence, and nothing survives a refusal before `fetched`."""
+import json
 import shutil
 from dataclasses import replace
 
@@ -28,7 +29,7 @@ from helpers.world import hold_fixture_dataset, open_rig
 from science import publication
 from science.config import ReadContext
 from science.publication import binding_fields, marker_fields, marker_of
-from science.sharing import PinSource, ProviderBinding, SharingRegistry, replay
+from science.sharing import PinSource, SharingRegistry, rebuild_pairs, replay
 from science.world_belief import publish_session_epoch
 
 LOC_OTHER = "https://remote.test/other"
@@ -158,7 +159,7 @@ def test_adopt_recovers_a_vanished_copy_with_the_same_identity(bound_fetched_onl
     assert _states(_adopt(installations, LOC_A, cid).text) == ["fetched", "admitted", "mounted"]
     assert registry.pin(cid) == replace(pin, state="mounted") and _known(installations.b, cid)
     rebuilt = SharingRegistry(tmp_path / "rebuilt")
-    replay(rebuilt, installations.b.operations_root)
+    replay(rebuilt, installations.b.operations_root, artifacts=False)
     assert rebuilt.pin(cid) == registry.pin(cid)
 
 
@@ -178,12 +179,22 @@ def test_adopt_after_bind_admits_and_marks_mounted(bound):
     assert status.known and status.live
 
 
+def _fixture_pair(config):
+    rebuild_pairs(SharingRegistry(config.sharing_root), config.operations_root)
+    folder = config.sharing_root / "pairs"
+    folder.mkdir(exist_ok=True)
+    at = "2026-10-22T10:00:00Z"
+    (folder / f"{WORLD_FIRST}.json").write_text(json.dumps({"version": 1, "world": WORLD_FIRST, "pairs": [
+        {"location": LOC_A, "bound_since": at, "confirmed_at": at},
+    ]}))
+
+
 def test_a_location_bound_to_two_worlds_sources_the_publication_by_its_own_worlds_binding(bound):
     ids = a_identity(bound.a)
     cid = ids["corpus_id"]
     registry = SharingRegistry(bound.b.sharing_root)
     assert WORLD_FIRST < ids["world"]
-    registry.write_binding(ProviderBinding(WORLD_FIRST, (LOC_A,), "2026-10-22T10:00:00Z", True))
+    _fixture_pair(bound.b)
     assert _states(_adopt(bound, LOC_A, cid).text) == ["fetched", "admitted", "mounted"]
     pin = registry.pin(cid)
     assert pin.state == "mounted" and pin.source == PinSource("provider", LOC_A) and pin.fetch.location == LOC_A
@@ -193,7 +204,7 @@ def test_a_location_bound_only_to_another_world_refuses_world_mismatch_naming_it
     ids = a_identity(published.a)
     cid = ids["corpus_id"]
     registry = SharingRegistry(published.b.sharing_root)
-    registry.write_binding(ProviderBinding(WORLD_FIRST, (LOC_A,), "2026-10-22T10:00:00Z", True))
+    _fixture_pair(published.b)
     refusal = refused(lambda: _adopt(published, LOC_A, cid))
     assert refusal.code == "world-mismatch" and refusal.data == {"claimed": ids["world"], "bound": [WORLD_FIRST]}
     assert WORLD_FIRST in refusal.message and ids["world"] in refusal.message
@@ -242,7 +253,7 @@ def test_a_registry_rebuilt_from_the_ledger_alone_matches_the_live_one(adopted, 
     cid = a_identity(adopted.a)["corpus_id"]
     registry = SharingRegistry(adopted.b.sharing_root)
     rebuilt = SharingRegistry(tmp_path / "rebuilt")
-    replay(rebuilt, adopted.b.operations_root)
+    replay(rebuilt, adopted.b.operations_root, artifacts=False)
     assert rebuilt.pin(cid) == registry.pin(cid) and rebuilt.bindings() == registry.bindings()
 
 
@@ -311,7 +322,7 @@ def _crash_on_write_pin(monkeypatch, state: str) -> None:
     def crash(self, pin):
         if pin.state == state:
             raise RuntimeError(f"injected crash before the {state} pin write")
-        write_pin(self, pin)
+        return write_pin(self, pin)
 
     monkeypatch.setattr(SharingRegistry, "write_pin", crash)
 
@@ -339,7 +350,7 @@ def test_a_crash_between_the_mounted_line_and_the_pin_write_is_repaired_by_repla
         _adopt(bound, LOC_A, cid)
     monkeypatch.undo()
     assert registry.pin(cid).state == "admitted"
-    (line,) = replay(registry, bound.b.operations_root)
+    line = replay(registry, bound.b.operations_root, artifacts=False)[-1]
     assert line.transition == "mounted" and line.source == f"provider:{LOC_A}"
     assert registry.pin(cid).state == "mounted" and registry.pin(cid).source == PinSource("provider", LOC_A)
 
@@ -366,7 +377,7 @@ def test_an_unrequired_predecessor_is_retired_through_the_door_and_its_line_fold
     assert "session's mounts are fixed at open" in text
     assert "reopen the session and run science epoch" in text
     registry.write_pin(replace(registry.pin(cid1), state="mounted"))
-    replay(registry, adopted.b.operations_root)
+    replay(registry, adopted.b.operations_root, artifacts=False)
     assert registry.pin(cid1).state == "retired"
 
 

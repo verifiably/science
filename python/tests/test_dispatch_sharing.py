@@ -188,11 +188,11 @@ def test_sharing_replay_reads_the_lines_the_door_wrote(rig):
     d, session, cfg = rig
     d.invoke("share-probe", {"corpus_id": CID}, invocation_id="B" * 8)
     registry = SharingRegistry(cfg.operations_root.parent / "sharing")
-    (written,) = replay(registry, cfg.operations_root)
+    (written,) = replay(registry, cfg.operations_root, artifacts=False)
     assert written == session.invocation_sharing("B" * 8)[0]
     binding = registry.bindings()[PROBE_WORLD]
-    assert binding.locations == (PROBE_LOCATION,) and binding.confirmed and binding.bound_since == written.at
-    assert replay(registry, cfg.operations_root) == ()
+    assert binding.confirmed_locations == (PROBE_LOCATION,) and binding.pairs[0].bound_since == written.at
+    assert replay(registry, cfg.operations_root, artifacts=False) == ()
 
 
 def _tail_handler(d, *, count=2, text="historical retention " * 120):

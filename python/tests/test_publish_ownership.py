@@ -17,7 +17,7 @@ from helpers.world import (FIXTURE_AUTHORITY, QUERY, build_fixture_world,
 
 from science.publication import binding_fields, marker_fields, marker_of
 from science.config import ReadContext
-from science.sharing import FetchRecord, Pin, SharingRegistry
+from science.sharing import FetchRecord, Pin, SharingRegistry, rebuild_pairs
 from science.world_belief import publish_session_epoch
 
 
@@ -71,7 +71,9 @@ def test_configured_markerless_replica_preview_matches_publication(own_replica):
 
 def test_hand_listed_markerless_registry_root_is_never_declared_own(own_replica):
     cfg, cid, _, destination = own_replica
-    SharingRegistry(cfg.sharing_root).write_pin(Pin(
+    registry = SharingRegistry(cfg.sharing_root)
+    rebuild_pairs(registry, cfg.operations_root)
+    registry.write_pin(Pin(
         cid, "a" * 32, "b" * 64, cfg.world.world_id, "coord:findings", None,
         FetchRecord("https://remote.test/source", "2026-10-27T00:00:00Z", "validated"), "retired"))
     params = {"target": "findings", "to": str(destination)}

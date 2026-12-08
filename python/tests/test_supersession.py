@@ -10,7 +10,7 @@ from beliefs.session.ledger import LedgerWriter, SharingLine, ledger_path
 from helpers.commons import LOC_A, a_identity, transport_with
 from science.publication import MarkerFields, marker_fields, marker_of
 from science.refusal import Refused
-from science.sharing import FetchRecord, Pin, PinSource, ProviderBinding, SharingLedgerUnreadable, SharingRegistry
+from science.sharing import FetchRecord, Pin, PinSource, ProviderBinding, ProviderPair, SharingLedgerUnreadable, SharingRegistry
 from science.supersession import Held, Outcome, ancestry, authorized, chain, classify, current, established, group_of, sharing_lines
 
 W = "a" * 32
@@ -169,7 +169,7 @@ def test_established_refuses_a_mounted_pin_whose_root_is_missing(tmp_path):
 def test_authorized_requires_confirmed_origin_and_the_markers_whole_group(tmp_path, monkeypatch):
     registry = SharingRegistry(tmp_path)
     p1 = held(1)
-    binding = ProviderBinding(W, (DEST.locator,), AT, True)
+    binding = ProviderBinding(W, (ProviderPair(DEST.locator, AT, AT),))
     fields = {registry.root_for(f"p{n}"): p1.marker for n in range(1, 8)}
     fields[registry.root_for("p5")] = replace(p1.marker, destination=Destination.local("/elsewhere"))
     fields[registry.root_for("p6")] = replace(p1.marker, view=f"coord:{'d' * 32}@{'c' * 32}")
@@ -180,8 +180,8 @@ def test_authorized_requires_confirmed_origin_and_the_markers_whole_group(tmp_pa
             pin(held(4), world="d" * 32), pin(held(5)), pin(held(6)), pin(held(7)))
     expected = (replace(p1, root=registry.root_for("p1")),)
     assert authorized(pins, {W: binding}, registry, group_of(p1.marker)) == expected
-    assert authorized(pins, {W: replace(binding, confirmed=False)}, registry, group_of(p1.marker)) == ()
-    assert authorized(pins, {W: replace(binding, locations=())}, registry, group_of(p1.marker)) == ()
+    assert authorized(pins, {W: ProviderBinding(W, (ProviderPair(DEST.locator, None, None),))}, registry, group_of(p1.marker)) == ()
+    assert authorized(pins, {W: replace(binding, pairs=())}, registry, group_of(p1.marker)) == ()
 
 
 def write_ledger(root, session, items):

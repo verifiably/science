@@ -20,7 +20,7 @@ from science.acceptance import AcceptanceInputs, Carrier, acceptance_inputs, cou
 from science.commands.next import classify
 from science.config import ReadContext, corpus_id_at
 from science.refusal import Refused
-from science.sharing import FetchRecord, Pin, PinSource, ProviderBinding, SharingRegistry
+from science.sharing import FetchRecord, Pin, PinSource, ProviderBinding, ProviderPair, SharingRegistry
 
 W_SELF, W_A, W_B, W_H = "1" * 32, "a" * 32, "b" * 32, "c" * 32
 CID_SELF, CID_LOCAL, CID_A, CID_B, CID_H, CID_BACK, CID_FAKE = (f"{n}" * 32 for n in "0123456")
@@ -40,7 +40,7 @@ def pin(corpus: str, world: str, marker: str, location: str, *, source: PinSourc
 
 
 def binding(world: str, location: str, *, confirmed: bool = True) -> ProviderBinding:
-    return ProviderBinding(world, (location,), AT, confirmed)
+    return ProviderBinding(world, (ProviderPair(location, AT if confirmed else None, AT if confirmed else None),))
 
 
 PIN_A, PIN_B = pin(CID_A, W_A, MARKER_A, LOC_A), pin(CID_B, W_B, MARKER_B, LOC_B)

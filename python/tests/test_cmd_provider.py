@@ -6,6 +6,7 @@ import pytest
 
 from helpers.commons import LOC_A, a_identity, read_rig, refused, with_remotes
 from helpers.world import open_rig
+from science import sharing
 from science.sharing import SharingRegistry, replay
 from science.transport_git import GitTransport
 
@@ -78,9 +79,9 @@ def test_bind_with_the_claimed_world_records_the_line_then_the_binding(published
     registry = SharingRegistry(published.b.sharing_root)
     assert list(registry.bindings()) == [world]
     binding = registry.bindings()[world]
-    assert binding.confirmed and binding.locations == (LOC_A,)
+    assert binding.confirmed_locations == (LOC_A,)
     # The line is the binding's evidence: a replay over B's ledgers finds the registry already holding it.
-    assert replay(registry, published.b.operations_root) == ()
+    assert replay(registry, published.b.operations_root, artifacts=False) == ()
     assert _no_scratch_under(published.b.sharing_root / "scratch")
 
 
@@ -90,7 +91,7 @@ def test_bind_with_another_world_refuses_world_mismatch_and_writes_nothing(publi
     r = refused(lambda: _bind(published, {"location": LOC_A, "corpus_id": cid, "world": other}))
     assert r.code == "world-mismatch" and r.data == {"claimed": world, "given": other}
     registry = SharingRegistry(published.b.sharing_root)
-    assert replay(registry, published.b.operations_root) == ()  # no sharing line
+    assert replay(registry, published.b.operations_root, artifacts=False) == ()  # no sharing line
     assert registry.bindings() == {}
     assert _no_scratch_under(published.b.sharing_root / "scratch")
 
@@ -127,21 +128,25 @@ def test_bind_without_sharing_root_refuses_naming_the_key(published, monkeypatch
 def test_a_crash_between_the_line_and_the_binding_is_repaired_by_replay(published, monkeypatch):
     cid, world = _ids(published)
 
-    def crash(self, binding):
-        raise RuntimeError("injected crash before the registry write")
+    write_json = sharing._write_json
 
-    monkeypatch.setattr(SharingRegistry, "write_binding", crash)
+    def crash(path, value):
+        if path.parent.name == "pairs":
+            raise RuntimeError("injected crash before the registry write")
+        return write_json(path, value)
+
+    monkeypatch.setattr(sharing, "_write_json", crash)
     with pytest.raises(RuntimeError, match="injected crash"):
         _bind(published, {"location": LOC_A, "corpus_id": cid, "world": world})
     monkeypatch.undo()
     registry = SharingRegistry(published.b.sharing_root)
     assert registry.bindings() == {}
-    (line,) = replay(registry, published.b.operations_root)
+    (line,) = replay(registry, published.b.operations_root, artifacts=False)
     assert line.transition == "bound" and line.world == world
     binding = registry.bindings()[world]
-    assert binding.locations == (LOC_A,) and binding.confirmed and binding.bound_since == line.at
+    assert binding.confirmed_locations == (LOC_A,) and binding.pairs[0].bound_since == line.at
 
 
 def test_the_bound_fixture_holds_a_confirmed_binding_of_a_location_to_a_world(bound):
     binding = SharingRegistry(bound.b.sharing_root).bindings()[bound.a.world.world_id]
-    assert LOC_A in binding.locations and binding.confirmed
+    assert LOC_A in binding.confirmed_locations

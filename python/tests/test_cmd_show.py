@@ -99,7 +99,7 @@ def test_show_counts_equal_verifications_once_through_any_eligible_holder(
     from science.acceptance import AcceptanceInputs, Carrier
     from science.commands.show import _evidence
     from science.config import Mount
-    from science.sharing import FetchRecord, Pin, PinSource, ProviderBinding
+    from science.sharing import FetchRecord, Pin, PinSource, ProviderBinding, ProviderPair
 
     assessment = "assessment:target"
     node = stored.verification_node("shared", title="verification", assessment="identity",
@@ -116,7 +116,7 @@ def test_show_counts_equal_verifications_once_through_any_eligible_holder(
         pins[corpus] = Pin(corpus, marker, f"artifact-{index}", world, "view:x",
                            PinSource("provider", location), FetchRecord(location, "now", "validated"), "mounted")
         carriers[corpus] = Carrier(corpus, world, marker, frozenset({node.id}), {}, {node.id: content_identity(held)})
-        bindings[world] = ProviderBinding(world, (location,), "now", True)
+        bindings[world] = ProviderBinding(world, (ProviderPair(location, "now", "now"),))
     inputs = AcceptanceInputs("0" * 32, frozenset(),
                               frozenset(world for world, accepted in zip(worlds, eligible) if accepted),
                               pins, bindings, frozenset(), carriers)
@@ -270,7 +270,7 @@ def test_show_an_intermediate_reports_configuration_and_chain(adopted):
 def test_show_omits_supersession_without_an_authorized_established_group(adopted):
     registry = SharingRegistry(adopted.b.sharing_root)
     ids = a_identity(adopted.a)
-    (adopted.b.sharing_root / "providers" / f"{ids['world']}.json").unlink()
+    (adopted.b.sharing_root / "pairs" / f"{ids['world']}.json").unlink()
     text = _show(adopted.b, ids["corpus_id"])
     assert "confirmation: unsourced" in text
     assert "supersession:" not in text and "retention:" not in text

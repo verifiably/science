@@ -14,10 +14,13 @@ from science.sharing import (
     Pin,
     PinSource,
     ProviderBinding,
+    ProviderPair,
     SharingRegistry,
     SharingLedgerUnreadable,
     SharingRegistryMalformed,
-    apply_line,
+    _Event,
+    _PinReplay,
+    rebuild_pairs,
     replay,
 )
 
@@ -29,7 +32,7 @@ L1 = "https://example.org/one"
 L2 = "https://example.org/two"
 AT = "2026-10-22T10:00:00Z"
 LATER = "2026-10-22T11:00:00Z"
-BINDING = ProviderBinding(W, (L1,), AT, True)
+BINDING = ProviderBinding(W, (ProviderPair(L1, AT, AT),))
 
 
 def line(transition: str, *, source: str = "", at: str = AT, corpus: str = CID,
@@ -43,6 +46,7 @@ def make_pin(corpus_id: str = CID, *, state: str = "fetched", source=None, world
 
 def test_pin_round_trips_and_sorts(tmp_path):
     registry = SharingRegistry(tmp_path)
+    rebuild_pairs(registry, tmp_path / "operations")
     registry.write_pin(make_pin(CID_B))
     registry.write_pin(make_pin(CID, source=PinSource("catalog", "art1"), state="mounted"))
     pins = registry.pins()
@@ -53,6 +57,7 @@ def test_pin_round_trips_and_sorts(tmp_path):
 
 def test_a_pin_file_with_a_keep_key_still_parses_and_is_rewritten_without_it(tmp_path):
     registry = SharingRegistry(tmp_path)
+    rebuild_pairs(registry, tmp_path / "operations")
     pin = make_pin()
     registry.write_pin(pin)
     path = tmp_path / "pins" / f"{pin.corpus_id}.json"
@@ -68,6 +73,7 @@ def test_a_pin_file_with_a_keep_key_still_parses_and_is_rewritten_without_it(tmp
 
 def test_mounted_roots_are_exactly_the_mounted_pins(tmp_path):
     registry = SharingRegistry(tmp_path)
+    rebuild_pairs(registry, tmp_path / "operations")
     registry.write_pin(make_pin(CID, state="mounted"))
     registry.write_pin(make_pin(CID_B, state="admitted"))
     assert registry.mounted_roots() == (tmp_path / "roots" / CID,)
@@ -75,20 +81,13 @@ def test_mounted_roots_are_exactly_the_mounted_pins(tmp_path):
     assert registry.scratch("tok") == tmp_path / "scratch" / "tok"
 
 
-def test_write_binding_merges_locations_for_one_world(tmp_path):
-    registry = SharingRegistry(tmp_path)
-    registry.write_binding(ProviderBinding(W, (L1,), AT, True))
-    registry.write_binding(ProviderBinding(W, (L2,), AT, True))
-    assert registry.bindings()[W].locations == (L1, L2)
-
-
 def test_origin_confirmed_needs_a_confirmed_binding_to_the_markers_world():
     sourced = make_pin(source=PinSource("provider", L1))
     assert sourced.origin_confirmed({W: BINDING})
     assert not sourced.origin_confirmed({})
-    assert not sourced.origin_confirmed({W: ProviderBinding(W, (L1,), AT, False)})
-    assert not sourced.origin_confirmed({W: ProviderBinding(W, (L2,), AT, True)})
-    assert not sourced.origin_confirmed({W_OTHER: ProviderBinding(W_OTHER, (L1,), AT, True)})
+    assert not sourced.origin_confirmed({W: ProviderBinding(W, (ProviderPair(L1, None, None),))})
+    assert not sourced.origin_confirmed({W: ProviderBinding(W, (ProviderPair(L2, AT, AT),))})
+    assert not sourced.origin_confirmed({W_OTHER: ProviderBinding(W_OTHER, (ProviderPair(L1, AT, AT),))})
     assert not make_pin(source=PinSource("catalog", L1)).origin_confirmed({W: BINDING})
     assert not make_pin(source=None).origin_confirmed({W: BINDING})
 
@@ -103,6 +102,7 @@ def test_pin_source_parse_and_render():
 
 @pytest.mark.parametrize("damage", ["{", '{"version": 1, "corpus_id": "short"}', '{"version": 2}'])
 def test_malformed_pin_names_its_file(tmp_path, damage):
+    rebuild_pairs(SharingRegistry(tmp_path), tmp_path / "operations")
     (tmp_path / "pins").mkdir()
     (tmp_path / "pins" / f"{CID}.json").write_text(damage)
     with pytest.raises(SharingRegistryMalformed) as caught:
@@ -112,19 +112,19 @@ def test_malformed_pin_names_its_file(tmp_path, damage):
 
 
 def test_malformed_binding_names_its_file(tmp_path):
-    (tmp_path / "providers").mkdir()
-    (tmp_path / "providers" / f"{W}.json").write_text('{"version": 2}')
+    rebuild_pairs(SharingRegistry(tmp_path), tmp_path / "operations")
+    (tmp_path / "pairs").mkdir()
+    (tmp_path / "pairs" / f"{W}.json").write_text('{"version": 2}')
     with pytest.raises(SharingRegistryMalformed) as caught:
         SharingRegistry(tmp_path).bindings()
-    assert caught.value.entry == f"providers/{W}.json"
+    assert caught.value.entry == f"pairs/{W}.json"
 
 
 def test_write_is_atomic_and_leaves_no_temp_file(tmp_path, monkeypatch):
     registry = SharingRegistry(tmp_path)
+    rebuild_pairs(registry, tmp_path / "operations")
     registry.write_pin(make_pin())
-    registry.write_binding(BINDING)
     assert sorted(p.name for p in (tmp_path / "pins").iterdir()) == [f"{CID}.json"]
-    assert sorted(p.name for p in (tmp_path / "providers").iterdir()) == [f"{W}.json"]
     before = (tmp_path / "pins" / f"{CID}.json").read_text()
 
     def boom(src, dst):
@@ -143,12 +143,18 @@ def test_an_absent_root_reads_as_empty(tmp_path):
     assert SharingRegistry(tmp_path / "none").mounted_roots() == ()
 
 
-def test_apply_line_is_idempotent_and_never_lowers_a_state(tmp_path):
-    registry = SharingRegistry(tmp_path)
-    assert apply_line(registry, line("fetched")) and not apply_line(registry, line("fetched"))
-    assert apply_line(registry, line("mounted")) and registry.pin(CID).state == "mounted"
-    assert not apply_line(registry, line("admitted")) and registry.pin(CID).state == "mounted"
-    assert apply_line(registry, line("retired")) and registry.pin(CID).state == "retired"
+def apply_pin(state: _PinReplay, line: SharingLine) -> None:
+    state.apply(_Event("1" * 32, 0, line))
+
+
+def test_replay_does_not_lower_a_pin_state():
+    state = _PinReplay()
+    apply_pin(state, line("fetched"))
+    apply_pin(state, line("mounted"))
+    apply_pin(state, line("admitted"))
+    assert state.pins[CID].state == "mounted"
+    apply_pin(state, line("retired"))
+    assert state.pins[CID].state == "retired"
 
 
 @pytest.mark.parametrize("transition", ["mounted", "fetched"])
@@ -156,52 +162,41 @@ def test_apply_line_is_idempotent_and_never_lowers_a_state(tmp_path):
     ("artifact", "art2"), ("marker", "m2"), ("world", W_OTHER), ("view", "view2"),
     ("location", L2), ("source", f"provider:{L2}"),
 ])
-def test_apply_line_refuses_conflicting_evidence_before_a_noop(tmp_path, transition, field, value):
-    registry = SharingRegistry(tmp_path)
+def test_replay_refuses_conflicting_evidence_before_a_noop(transition, field, value):
+    state = _PinReplay()
     source = f"provider:{L1}"
-    apply_line(registry, line("fetched", source=source))
-    apply_line(registry, line("mounted", source=source))
-    pin = registry.pin(CID)
-
+    apply_pin(state, line("fetched", source=source))
+    apply_pin(state, line("mounted", source=source))
+    pin = state.pins[CID]
     with pytest.raises(ValueError, match=field):
-        apply_line(registry, replace(line(transition, source=source, at=LATER), **{field: value}))
-
-    assert registry.pin(CID) == pin
-
-
-def test_apply_line_binds_idempotently(tmp_path):
-    registry = SharingRegistry(tmp_path)
-    assert apply_line(registry, line("bound"))
-    assert registry.bindings()[W] == ProviderBinding(W, (L1,), AT, True)
-    assert not apply_line(registry, line("bound", at=LATER))
-    assert registry.bindings()[W].bound_since == AT
+        apply_pin(state, replace(line(transition, source=source, at=LATER), **{field: value}))
+    assert state.pins[CID] == pin
 
 
-def test_a_state_line_without_a_pin_creates_it(tmp_path):
-    registry = SharingRegistry(tmp_path)
-    assert apply_line(registry, line("admitted", source=f"provider:{L1}"))
-    assert registry.pin(CID) == Pin(
+def test_replay_keeps_the_first_binding_time():
+    state = _PinReplay()
+    apply_pin(state, line("bound"))
+    apply_pin(state, line("bound", at=LATER))
+    assert state.pairs[W][L1] == ProviderPair(L1, AT, AT)
+
+
+def test_a_state_line_without_a_pin_creates_it():
+    state = _PinReplay()
+    apply_pin(state, line("admitted", source=f"provider:{L1}"))
+    assert state.pins[CID] == Pin(
         CID, "m1", "art1", W, "view1", PinSource("provider", L1),
         FetchRecord(L1, AT, "ok"), "admitted",
     )
 
 
-def test_a_rebuilt_registry_keeps_the_source(tmp_path):
-    registry = SharingRegistry(tmp_path)
-    for each in (line("fetched", source=f"provider:{L1}"), line("admitted"), line("mounted")):
-        apply_line(registry, each)
-    assert registry.pin(CID).source == PinSource("provider", L1)
-    assert registry.pin(CID).origin_confirmed({W: BINDING})
-
-
-def test_a_source_is_set_late_but_never_cleared(tmp_path):
-    registry = SharingRegistry(tmp_path)
-    apply_line(registry, line("fetched"))
-    assert registry.pin(CID).source is None
-    assert apply_line(registry, line("admitted", source="catalog:art1"))
-    assert registry.pin(CID).source == PinSource("catalog", "art1")
-    apply_line(registry, line("mounted"))
-    assert registry.pin(CID).source == PinSource("catalog", "art1")
+def test_a_source_is_set_late_but_never_cleared():
+    state = _PinReplay()
+    apply_pin(state, line("fetched"))
+    assert state.pins[CID].source is None
+    apply_pin(state, line("admitted", source="catalog:art1"))
+    assert state.pins[CID].source == PinSource("catalog", "art1")
+    apply_pin(state, line("mounted"))
+    assert state.pins[CID].source == PinSource("catalog", "art1")
 
 
 VIEW = f"coord:{'1' * 32}@{'2' * 32}"
@@ -252,16 +247,16 @@ def operations_root(tmp_path: Path) -> Path:
 
 def test_replay_applies_lines_in_time_order_across_sessions(tmp_path, operations_root):
     registry = SharingRegistry(tmp_path / "sharing")
-    written = replay(registry, operations_root)
+    written = replay(registry, operations_root, artifacts=False)
     assert [l.transition for l in written] == ["bound", "fetched", "admitted", "mounted"]
     assert registry.bindings()[W].locations == (L1,) and registry.pin(CID).state == "mounted"
     assert registry.pin(CID).source == PinSource("provider", L1)
-    assert replay(registry, operations_root) == ()
+    assert replay(registry, operations_root, artifacts=False) == ()
 
 
 def test_replay_of_no_sessions_writes_nothing(tmp_path):
     registry = SharingRegistry(tmp_path / "sharing")
-    assert replay(registry, tmp_path / "operations") == ()
+    assert replay(registry, tmp_path / "operations", artifacts=False) == ()
     assert registry.pins() == () and registry.bindings() == {}
 
 
@@ -274,7 +269,7 @@ def test_replay_skips_a_session_whose_creation_was_interrupted(tmp_path, operati
     if ledger is not None:
         interrupted.write_bytes(ledger)
     registry = SharingRegistry(tmp_path / "sharing")
-    assert [l.transition for l in replay(registry, operations_root)] == ["bound", "fetched", "admitted", "mounted"]
+    assert [l.transition for l in replay(registry, operations_root, artifacts=False)] == ["bound", "fetched", "admitted", "mounted"]
 
 
 def test_replay_refuses_an_unreadable_ledger_naming_its_session(tmp_path, operations_root):
@@ -283,6 +278,6 @@ def test_replay_refuses_an_unreadable_ledger_naming_its_session(tmp_path, operat
     damaged.write_bytes(b'{"line": "act"}\n')
     registry = SharingRegistry(tmp_path / "sharing")
     with pytest.raises(SharingLedgerUnreadable) as caught:
-        replay(registry, operations_root)
+        replay(registry, operations_root, artifacts=False)
     assert caught.value.session_id == "0" * 32 and "0" * 32 in str(caught.value)
     assert registry.pins() == () and registry.bindings() == {}
