@@ -171,8 +171,10 @@ def build_installation(work: Path, name: str, *, hold_vocabulary: bool) -> Scien
     return cfg
 
 
-def _add_a_evidence(a: ScienceConfig, work: Path) -> None:
-    """proposition:p1, the observed dataset DATA_A, a spec on p1 over it, one run and its assessment."""
+def _add_a_evidence(a: ScienceConfig, work: Path, *, confined: bool = False) -> None:
+    """proposition:p1, the observed dataset DATA_A, a spec on p1 over it, one run and its assessment. The run is
+    minted under MINIMAL_POLICY (`mint_fixture_run`), or, when `confined`, executed by the `run` command under
+    its confinement policy, which refuses on a host that cannot confine."""
     from helpers.analysis import bootstrap_analysis
     bootstrap_analysis(a)
     with open_rig(a, ("claim", "spec")) as (d, _):
@@ -182,18 +184,25 @@ def _add_a_evidence(a: ScienceConfig, work: Path) -> None:
         data = hold_fixture_dataset(a, "data.txt", DATA_A, "expression", **OBSERVED)
         spec = _minted_ref(d.invoke("spec", spec_inputs(a, target="proposition:p1", dataset=data)).text,
                            "analysis-spec")
-    run = mint_fixture_run(a, spec, data, fixture_bundle(work))
+    bundle = fixture_bundle(work)
+    if confined:
+        code, entrypoint, targets = bundle
+        with open_rig(a, ("run",)) as (d, _):
+            run = _minted_ref(d.invoke("run", {"spec": spec, "dataset": data, "code": str(code),
+                                               "entrypoint": entrypoint, "targets": list(targets)}).text, "run")
+    else:
+        run = mint_fixture_run(a, spec, data, bundle)
     with open_rig(a, ("assess",)) as (d, _):
         d.invoke("assess", {"run": run})
 
 
-def build_fresh(work: Path, *, epoch: bool = True) -> dict:
-    """A with reproducible evidence (and its epoch published when `epoch`), B empty, the remotes' directory and
-    the data directory B fetches from. Every session it opens is closed."""
+def build_fresh(work: Path, *, epoch: bool = True, confined: bool = False) -> dict:
+    """A with reproducible evidence (its run confined when `confined`, and its epoch published when `epoch`), B
+    empty, the remotes' directory and the data directory B fetches from. Every session it opens is closed."""
     from science.world_belief import publish_session_epoch
     a = build_installation(work, "a", hold_vocabulary=True)
     b = build_installation(work, "b", hold_vocabulary=False)
-    _add_a_evidence(a, work / "a")
+    _add_a_evidence(a, work / "a", confined=confined)
     if epoch:
         publish_session_epoch(a)
     remotes, data = work / "remotes", work / "data"
@@ -207,6 +216,11 @@ def build_fresh(work: Path, *, epoch: bool = True) -> dict:
 def build_fresh_no_epoch(work: Path) -> dict:
     """`build_fresh` without A's epoch, as a snapshot builder."""
     return build_fresh(work, epoch=False)
+
+
+def build_fresh_confined(work: Path) -> dict:
+    """`build_fresh` with A's run executed under confinement, as a snapshot builder."""
+    return build_fresh(work, confined=True)
 
 
 def write_commons_config(cfg: ScienceConfig) -> Path:
@@ -670,3 +684,11 @@ LATE_LINK = Derived("commons-1b-late-link", LATE_CHAIN, step_late_link)
 EQUAL_HOLDERS = Derived("commons-1b-equal-holders", VERIFIED, step_equal_holders)
 SPEC_DROP = Derived("commons-1b-spec-drop", VERIFIED, step_spec_drop)
 SPEC_ONLY = Derived("commons-1b-spec-only", REOPENED, step_spec_only)
+# A's original run confined, so B's replay of it can certify clean-environment: the lineage up to `VERIFIED`
+# again, from its own root. Only hosts that can confine build it.
+FRESH_CONFINED = Root("commons-1a-fresh-confined", build_fresh_confined)
+PUBLISHED_CONFINED = Derived("commons-1a-published-confined", FRESH_CONFINED, step_published)
+BOUND_CONFINED = Derived("commons-1a-bound-confined", PUBLISHED_CONFINED, step_bound)
+ADOPTED_CONFINED = Derived("commons-1a-adopted-confined", BOUND_CONFINED, step_adopted)
+REOPENED_CONFINED = Derived("commons-1a-reopened-confined", ADOPTED_CONFINED, step_reopened)
+VERIFIED_CONFINED = Derived("commons-1a-verified-confined", REOPENED_CONFINED, step_verified)

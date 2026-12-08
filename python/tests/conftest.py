@@ -183,6 +183,21 @@ def verified(certified_worker_work):
 
 
 @pytest.fixture
+def verified_confined(certified_worker_work):
+    """`verified` built from A's run executed under confinement, so B's verification of A's assessment is
+    clean-environment. Skipped where the host cannot confine."""
+    from beliefs.confinement import host_prerequisites
+    reason = host_prerequisites()
+    if reason is not None:
+        pytest.skip(f"confinement unavailable: {reason}")
+    from helpers.commons import Installations, VERIFIED_CONFINED
+    from helpers.snapshot import copy_value, materialize
+    snap = materialize(certified_worker_work, VERIFIED_CONFINED)
+    snap.restore()
+    return Installations.of(copy_value(snap.value))
+
+
+@pytest.fixture
 def derived(certified_worker_work):
     """`verified`, once B has derived its changed analysis over A's mounted records: a spec, run and assessment
     of its own (`helpers.commons.b_derivation` reads them)."""

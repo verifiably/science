@@ -127,6 +127,40 @@ def test_belief_excludes_a_under_empty_accept_and_includes_it_under_accept_a(der
     assert (answer["kind"], answer["reason"]) == ("NoBelief", "no-eligible-assessment")
 
 
+def test_accept_turns_bs_clean_verification_of_a_into_a_belief(verified_confined):
+    """A's original run executed under confinement, so B's replay of it certifies `clean-environment`, and B holds
+    no assessment of its own. The same `accept` distinction as above then changes the answer: under `accept = []`
+    A's assessment and the verification depending on it leave the inputs and the answer is NoBelief; under
+    `accept = [A]` both enter and the answer is the Belief their one supported outcome gives."""
+    b = verified_confined.b
+    ids = a_identity(verified_confined.a)
+    a_assessment = _identity(b, ids["assessment"])
+    stored_b = list(ReadContext.open(b).write_view().iter_stored())
+    assert not [node for node in stored_b if node.kind == "assessment"]   # nothing of B's own to mask the contrast
+    (facet,) = [node.facets["verification"] for node in stored_b if node.kind == "verification"]
+    assert (facet["scope"], facet["verdict"]) == ("clean-environment", "passed")
+    publish_session_epoch(b)   # B's verification moved its write root past the reopened epoch
+
+    answer, acceptance = _belief(b, ids["proposition"])
+    assert acceptance[f"excluded {ids['assessment']} ({ids['corpus_id']})"] == f"corpus {ids['corpus_id']}; world {ids['world']}"
+    inputs = ReadContext.open(b).gather_inputs(ids["proposition"], key=ids["key"])
+    assert not inputs.assessments
+    assert not [v for v in inputs.verifications if v.assessment == a_assessment]
+    assert (answer["kind"], answer["reason"]) == ("NoBelief", "no-eligible-assessment")
+
+    accepting = replace(b, accept=(ids["world"],))
+    answer, acceptance = _belief(accepting, ids["proposition"])
+    assert acceptance["excluded"] == "none"
+    inputs = ReadContext.open(accepting).gather_inputs(ids["proposition"], key=ids["key"])
+    (assessment,) = inputs.assessments
+    assert assessment.identity() == a_assessment and assessment.outcome == "supported"   # the fixture bundle's outcome
+    (verification,) = [v for v in inputs.verifications if v.assessment == a_assessment]
+    assert (verification.scope, verification.verdict) == ("clean-environment", "passed")
+    assert answer["kind"] == "Belief", answer
+    assert answer["key"] == ids["key"] and answer["value"] == "1"   # one supported input, no other vertex
+    assert answer["belief_input_digest"] and answer["policy_binding"]
+
+
 def test_publish_retried_after_a_partial_push_converges(fresh):
     """the push lands and the publish then faults; a fresh
     attempt is blocked naming the unfinished one; resuming it finds every file present, commits nothing new and
