@@ -16,7 +16,10 @@ from typing import Any
 
 from science.loader import REPO_ROOT
 from science.render import display_cells, omitted_line
-from science.report import Finding, Heading, KeyVals, PinBlock, RecordBlock, Report, SelectionBlock, Text
+from science.report import (
+    ArtifactBlock, ConfirmationBlock, Finding, Heading, KeyVals, PinBlock, RecordBlock, Report, SelectionBlock, Text,
+    evidence_block_rows,
+)
 
 __all__ = ["COLOR_CHOICES", "Presentation", "color_enabled", "envelope_text", "render_pretty", "restyle_text"]
 
@@ -217,6 +220,10 @@ def _lines(report: Report, presentation: Presentation) -> list[_Line]:
                 lines += [(row, None) for row in _labelled("selected", str(name), width)] + [(f"  {address}", None)]
             case PinBlock():
                 lines += _pin(block, width)
+            case ArtifactBlock() | ConfirmationBlock():
+                title, evidence = evidence_block_rows(block)
+                lines += [(row, "heading") for row in _wrap(title, width, "", "  ")]
+                lines += [(row, None) for key, value in evidence for row in _labelled(f"  {key}", value, width)]
             case _:
                 raise TypeError(f"not a block: {block!r}")
         heading = block.text if isinstance(block, Heading) else None

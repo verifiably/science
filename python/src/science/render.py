@@ -57,7 +57,7 @@ def audit_session_report(report: Report, recorded: str | None) -> None:
 
 
 def audit_sharing_report(report: Report) -> None:
-    """Handlers return commentary; the dispatcher alone derives the complete pin prefix."""
+    """Handlers return commentary; the dispatcher alone derives the ledger evidence blocks."""
     for block in report:
         if type(block) not in (KeyVals, Finding):
             raise AuditViolation(f"sharing tails carry KeyVals or Finding only, got {type(block).__name__}")

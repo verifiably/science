@@ -7,6 +7,14 @@ import tempfile
 from pathlib import Path
 from dataclasses import dataclass
 
+from beliefs.session.ledger import ArtifactLine, ConfirmationLine, SharingEvent, SharingLine
+
+__all__ = [
+    "ArtifactBlock", "Block", "ConfirmationBlock", "Finding", "Heading", "KeyVals", "PinBlock", "RecordBlock",
+    "Report", "SelectionBlock", "Text", "evidence_block_rows", "pin_block", "read_tail", "record_block",
+    "serialize_block", "sharing_block", "tail_from_json", "tail_to_json", "write_tail",
+]
+
 
 @dataclass(frozen=True)
 class Heading:
@@ -151,13 +159,62 @@ class PinBlock:
     transition: str
 
 
-def pin_block(line) -> PinBlock:
+def pin_block(line: SharingLine) -> PinBlock:
     """Derive a pin block from a kernel `SharingLine`; handlers never author one."""
     return PinBlock(line.corpus, line.marker, line.artifact, line.world, line.view,
                     line.source, line.location, line.verdict, line.transition)
 
 
-Block = Heading | KeyVals | RecordBlock | Finding | Text | SelectionBlock | PinBlock
+@dataclass(frozen=True)
+class ArtifactBlock:
+    kind: str
+    sha256: str
+    size: int
+    location: str
+    predecessor: str | None
+    prepared: str | None
+    transition: str
+    at: str
+
+
+@dataclass(frozen=True)
+class ConfirmationBlock:
+    corpus_id: str
+    marker: str
+    artifact: str
+    world: str
+    view: str
+    location: str
+    verdict: str
+    at: str
+
+
+def sharing_block(line: SharingEvent) -> PinBlock | ArtifactBlock | ConfirmationBlock:
+    """Render the evidence a trusted ledger event records."""
+    if isinstance(line, SharingLine):
+        return pin_block(line)
+    if isinstance(line, ArtifactLine):
+        return ArtifactBlock(line.kind, line.sha256, line.size, line.location, line.predecessor, line.prepared,
+                             line.transition, line.at)
+    if isinstance(line, ConfirmationLine):
+        return ConfirmationBlock(line.corpus, line.marker, line.artifact, line.world, line.view, line.location,
+                                 line.verdict, line.at)
+    raise TypeError(f"not a sharing event: {line!r}")
+
+
+def evidence_block_rows(block: ArtifactBlock | ConfirmationBlock) -> tuple[str, tuple[tuple[str, str], ...]]:
+    if isinstance(block, ArtifactBlock):
+        return f"[artifact] {block.kind} {block.sha256} {block.transition}", (
+            ("size", str(block.size)), ("location", block.location), ("predecessor", block.predecessor or "none"),
+            ("prepared", block.prepared or "none"), ("at", block.at),
+        )
+    return f"[confirmation] {block.corpus_id}", (
+        ("marker", block.marker), ("artifact", block.artifact), ("world", block.world), ("view", block.view),
+        ("location", block.location), ("verdict", block.verdict), ("at", block.at),
+    )
+
+
+Block = Heading | KeyVals | RecordBlock | Finding | Text | SelectionBlock | PinBlock | ArtifactBlock | ConfirmationBlock
 Report = tuple[Block, ...]
 
 
@@ -186,6 +243,9 @@ def serialize_block(block: Block) -> str:
                 # A session's mounts are fixed at open.
                 lines.append("takes effect at the next session open")
             return "\n".join(lines) + "\n"
+        case ArtifactBlock() | ConfirmationBlock():
+            headline, rows = evidence_block_rows(block)
+            return headline + "\n" + "".join(f"{key}: {value}\n" for key, value in rows)
     raise TypeError(f"not a block: {block!r}")
 
 

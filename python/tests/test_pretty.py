@@ -274,3 +274,18 @@ def test_a_successful_envelope_prints_the_invocation_only_when_asked():
         "workflow environment k\n")
     assert envelope_text({"error": {"code": "internal-error", "message": "Internal error"}, "invocation_id": "abc"},
                          PLAIN, show_invocation=False) == "error (internal-error): Internal error\n  invocation abc\n"
+
+
+def test_pretty_renders_artifact_and_confirmation_blocks():
+    from science.report import ArtifactBlock, ConfirmationBlock
+
+    digest = "a" * 64
+    corpus = "b" * 32
+    url = "https://example.test/publication"
+    at = "2026-12-07T21:30:15Z"
+    artifact = ArtifactBlock("catalog", digest, 42, url, None, None, "followed", at)
+    confirmation = ConfirmationBlock(corpus, "c" * 32, digest, "d" * 32, "coord:published", url, "validated", at)
+    report = render_pretty((artifact, confirmation), Presentation(width=110))
+    assert "[artifact]" in report and "followed" in report
+    assert "[confirmation]" in report and "validated" in report
+    assert url in report and digest in report and corpus in report

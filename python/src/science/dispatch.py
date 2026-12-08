@@ -17,7 +17,7 @@ from science.cursor import ReadCursor, WriteCursor, decode, encode
 from science.pretty import Presentation, render_pretty
 from science.refusal import INVOCATION_ID_RE, READ_REFUSALS, Refusal, Refused, kernel_refusal, mint_token
 from science.render import RenderedPage, render_page, render_terminal, report_digest
-from science.report import Report, SelectionBlock, pin_block, read_tail, serialize_block, write_tail
+from science.report import Report, SelectionBlock, read_tail, serialize_block, sharing_block, write_tail
 from science.schema import Declaration
 
 
@@ -388,7 +388,7 @@ class Dispatcher:
 
     def _invoke_sharing(self, decl: Declaration, canonical: Mapping[str, object], iid: str) -> Outcome:
         """A `sharing`-class invocation (commons 1a): a scoped writer whose doors
-        ledger sharing lines, and a pin report rebuilt from those lines.
+        record sharing events, with a report rebuilt from those events.
 
         Unlike an act, a sharing line may precede a refusal: it is evidence of
         state the handler leaves behind by design (, "a refusal
@@ -424,7 +424,7 @@ class Dispatcher:
             acted = self._session.invocation_acts(iid)
             if acted:
                 raise self._close_acted(iid, acted, self._sharing_acted(decl, "returned", acted))
-            lines = self._session.invocation_sharing(iid)
+            events = self._session.invocation_sharing_events(iid)
             try:
                 audit_sharing_report(report)
                 write_tail(self._ctx.config.operations_root, self._session.session_id, iid, report)
@@ -432,17 +432,16 @@ class Dispatcher:
                 # Close first in every case, as a write does: the lines are
                 # truth whether or not the report survives its audit.
                 self._close_invocation(iid, {"done": []})
-            return Outcome(self._render_write(decl.output_budget, self._pin_report(lines) + report, iid, (0, 0)), iid)
+            return Outcome(self._render_write(decl.output_budget, self._sharing_report(events) + report, iid, (0, 0)), iid)
 
     @staticmethod
     def _sharing_acted(decl: Declaration, why: str, acted) -> str:
         return f"{decl.name} {why} after {len(acted)} act(s); a sharing handler records sharing lines, never acts"
 
     @staticmethod
-    def _pin_report(lines) -> Report:
-        """The canonical sharing report: one pin block per ledger sharing line of
-        the invocation, in ledger order."""
-        return tuple(pin_block(line) for line in lines)
+    def _sharing_report(events) -> Report:
+        """One evidence block per sharing event, in ledger order."""
+        return tuple(sharing_block(event) for event in events)
 
     def _select(self, iid: str, address):
         # The ledger line first, the endpoint's state after it: a line that did
@@ -557,7 +556,7 @@ class Dispatcher:
                 Refusal(refusal["code"], refusal["message"], refusal.get("data", {})), iid
             )
         if decl.write_class.kind == "sharing":
-            report = self._pin_report(self._session.invocation_sharing(iid)) + read_tail(
+            report = self._sharing_report(self._session.invocation_sharing_events(iid)) + read_tail(
                 self._ctx.config.operations_root, self._session.session_id, iid)
         else:
             report = self._minted_report(outcome["done"])
@@ -601,7 +600,7 @@ class Dispatcher:
                     f"{command} closed done with no selection line for {cursor.invocation_id}")
             report = self._selection_report(record.selection)
         elif decl.write_class.kind == "sharing":
-            report = self._pin_report(record.sharing) + read_tail(
+            report = self._sharing_report(record.sharing_events) + read_tail(
                 operations_root, cursor.session_id, cursor.invocation_id)
         else:
             report = self._minted_report(record.outcome["done"])

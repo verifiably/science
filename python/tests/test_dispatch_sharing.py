@@ -345,3 +345,78 @@ def test_tail_reader_rejects_non_commentary_or_malformed_blocks(raw):
     from science.report import tail_from_json
     with pytest.raises(ValueError):
         tail_from_json(raw)
+
+
+@pytest.fixture
+def mixed_sharing(adopted):
+    from helpers.commons import a_identity
+    from helpers.synthetic import side_evidence_handler
+    from science.config import ReadContext
+    from science.session import open_session
+
+    cfg = adopted.b
+    decls, handlers = synthetic_decls_and_handlers()
+    handlers["share-probe"] = side_evidence_handler
+    session = open_session(cfg)
+    d = Dispatcher(decls, handlers, ReadContext.open(cfg), session=session)
+    try:
+        yield d, session, a_identity(adopted.a)["corpus_id"]
+    finally:
+        session.close()
+
+
+def test_report_lists_every_event_in_ledger_order(mixed_sharing):
+    from science.report import sharing_block
+
+    d, session, cid = mixed_sharing
+    d._decls["share-probe"] = dataclasses.replace(d._decls["share-probe"], output_budget=8192)
+    output = d.invoke("share-probe", {"corpus_id": cid}, invocation_id="mixed")
+    headlines = [line.split()[0] for line in output.text.splitlines() if line.startswith("[")]
+    assert headlines == ["[pin]", "[artifact]", "[confirmation]", "[pin]"]
+    events = session.invocation_sharing_events("mixed")
+    assert output.text == "".join(serialize_block(sharing_block(event)) for event in events)
+    assert len(session.invocation_sharing("mixed")) == 2
+
+
+def test_mixed_replayed_outcome_matches(mixed_sharing):
+    d, _, cid = mixed_sharing
+    d._decls["share-probe"] = dataclasses.replace(d._decls["share-probe"], output_budget=8192)
+    first = d.invoke("share-probe", {"corpus_id": cid}, invocation_id="mixed-replay").text
+    assert "[artifact]" in first and "[confirmation]" in first
+    d._handlers["share-probe"] = lambda *args, **kwargs: pytest.fail("replay invoked its handler")
+    assert d.invoke("share-probe", {"corpus_id": cid}, invocation_id="mixed-replay").text == first
+
+
+def test_mixed_continuation_page_matches_fresh_report(mixed_sharing):
+    from science.report import sharing_block
+
+    d, session, cid = mixed_sharing
+    d._decls["share-probe"] = dataclasses.replace(d._decls["share-probe"], output_budget=MIN_OUTPUT_BUDGET)
+    pages = [d.invoke("share-probe", {"corpus_id": cid}, invocation_id="mixed-page").text]
+    d._handlers["share-probe"] = lambda *args, **kwargs: pytest.fail("continuation invoked its handler")
+    while "continue with cursor " in pages[-1]:
+        cursor = pages[-1].rsplit("cursor ", 1)[1].strip()
+        pages.append(d.invoke("share-probe", {}, cursor=cursor).text)
+    assert len(pages) > 1
+    events = session.invocation_sharing_events("mixed-page")
+    assert "".join(page.split("\n… truncated at")[0] for page in pages) == "".join(
+        serialize_block(sharing_block(event)) for event in events
+    )
+
+
+def test_a_handler_cannot_forge_artifact_or_confirmation_blocks(mixed_sharing):
+    from science.report import sharing_block
+
+    d, session, cid = mixed_sharing
+    authentic = d._handlers["share-probe"]
+    d.invoke("share-probe", {"corpus_id": cid}, invocation_id="authentic")
+    artifact, confirmation = [sharing_block(event) for event in session.invocation_sharing_events("authentic")[1:3]]
+    for iid, block in [("forged-artifact", artifact), ("forged-confirmation", confirmation)]:
+        def forged(ctx, writer, **inputs):
+            authentic(ctx, writer, **inputs)
+            return (block,)
+
+        d._handlers["share-probe"] = forged
+        with pytest.raises(AuditViolation, match="sharing tails"):
+            d.invoke("share-probe", {"corpus_id": cid}, invocation_id=iid)
+        assert len(session.invocation_sharing_events(iid)) == 4

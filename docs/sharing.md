@@ -198,7 +198,7 @@ new writer on a real store.
 
 Historical sharing reports also retain presentation tails at
 `operations_root/tails/<session-id>/<invocation-id>.json`. The dispatcher rebuilds
-pin blocks from ledger evidence and appends that saved commentary. A missing file
+pin, artifact, and confirmation blocks in ledger order and appends that saved commentary. A missing file
 means an empty tail. Losing a nonempty tail loses commentary and can stale a cursor,
 while effects remain recoverable. The tail is neither kernel evidence, an invocation
 close outcome, nor a cache recomputed from current state; exact replay requires it.

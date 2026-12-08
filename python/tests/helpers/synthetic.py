@@ -83,3 +83,29 @@ def synthetic_decls_and_handlers():
     handlers = dict(HANDLERS)
     handlers["pub-view"] = lambda ctx, writer, **inputs: ()  # the permit decides
     return decls, handlers
+
+
+def side_evidence_handler(ctx, writer, *, corpus_id):
+    """Exercise the real sharing doors and projection fold on an adopted fixture pin."""
+    from beliefs.session import ArtifactEvidence, SharingEvidence
+    from beliefs.world.verify import ArtifactCarrier, ObserverSet
+    from science.evidence import EvidenceStore
+    from science.sharing import SharingRegistry, replay
+    from science.side_artifacts import Envelope, encode
+
+    cfg = ctx.config
+    registry = SharingRegistry(cfg.sharing_root)
+    with registry.locked():
+        pin = registry.pin(corpus_id)
+        assert pin is not None and pin.source is not None
+        location = pin.fetch.location
+        evidence = SharingEvidence(corpus_id, pin.marker, pin.artifact, pin.world, pin.view, pin.source.render(), location)
+        root = registry.root_for(corpus_id)
+        observers = ObserverSet((ArtifactCarrier.from_bytes(registry.head_artifact_for(corpus_id).read_bytes()),))
+        writer.record_sharing(evidence, transition="bound", verdict="validated")
+        obj = EvidenceStore(cfg.operations_root).install(encode(Envelope("catalog", pin.world, None, ())))
+        writer.record_artifact(ArtifactEvidence("catalog", obj.sha256, obj.size, location, None, None), transition="followed")
+        writer.confirm_origin(root, observers, evidence=evidence)
+        writer.record_sharing(evidence, transition="mounted", verdict="validated")
+        replay(registry, cfg.operations_root, artifacts=True)
+    return ()
