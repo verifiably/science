@@ -1,6 +1,8 @@
 """Rebuild sharing state from its ledger and retained bytes without a remote."""
 from concurrent.futures import ThreadPoolExecutor
+import errno
 import json
+import os
 from threading import Event
 
 import pytest
@@ -442,3 +444,117 @@ def test_export_invocation_cannot_replace_its_preparation(tmp_path):
     with pytest.raises(SharingReplayRefused, match="more than one export preparation"):
         replay(SharingRegistry(root), ops, artifacts=True)
     assert not (root / "exports.json").exists()
+
+
+def test_a_verified_fetch_at_another_location_preserves_the_original_pin(tmp_path):
+    ops = tmp_path / "ops"
+    root = tmp_path / "sharing"
+    registry = SharingRegistry(root)
+    write_session(ops, "1" * 32, old("bound", location=ORIGIN), old("fetched"), old("admitted"), old("mounted"),
+                  old("fetched", at=LATER, location=ORIGIN), confirmation(at=LATER))
+    replay(registry, ops, artifacts=False)
+    pin = registry.pin(CORPUS)
+    assert pin.source == PinSource("catalog", SOURCE) and pin.fetch.location == MIRROR
+    history = json.loads((root / "history" / f"{CORPUS}.json").read_text())
+    assert [row["location"] for row in history["fetches"]] == [MIRROR, ORIGIN]
+    assert registry.pin_confirmation(CORPUS).location == ORIGIN
+
+
+def test_same_second_retirement_cannot_replace_the_original_fetch_verdict(tmp_path):
+    ops = tmp_path / "ops"
+    registry = SharingRegistry(tmp_path / "sharing")
+    write_session(ops, "9" * 32, old("fetched"), old("admitted"), old("mounted"))
+    write_session(ops, "1" * 32, old("retired", verdict="retired"))
+    replay(registry, ops, artifacts=False)
+    pin = registry.pin(CORPUS)
+    assert pin.state == "retired"
+    assert pin.fetch.verdict == "validated"
+
+
+def test_replay_removes_stale_projections_only_from_the_phases_it_folds(tmp_path, monkeypatch):
+    ops = tmp_path / "ops"
+    root = tmp_path / "sharing"
+    registry = SharingRegistry(root)
+    write_session(ops, "1" * 32, old("bound", location=ORIGIN), old("fetched"))
+    replay(registry, ops, artifacts=True)
+    clean = projection_bytes(root)
+    stale = "9" * 32
+    pair = root / "pairs" / f"{stale}.json"
+    pair.write_text(json.dumps({"version": 1, "world": stale,
+                                "pairs": [{"location": MIRROR, "bound_since": AT, "confirmed_at": AT}]}))
+    for name in ("pins", "history"):
+        (root / name / f"{stale}.json").write_text("{}")
+    for name in ("follows", "exports"):
+        (root / f"{name}.json").write_text("[]")
+    (root / "candidates").mkdir()
+    (root / "candidates" / f"{stale}.json").write_text("{}")
+    synced = []
+    real_sync = sharing._fsync_directory
+
+    def record_sync(path):
+        real_sync(path)
+        synced.append(path)
+
+    monkeypatch.setattr(sharing, "_fsync_directory", record_sync)
+    replay(registry, ops, artifacts=False)
+    assert {root / name for name in ("pins", "pairs", "history")} <= set(synced)
+    assert not pair.exists() and not (root / "pins" / f"{stale}.json").exists()
+    assert not (root / "history" / f"{stale}.json").exists()
+    assert all((root / f"{name}.json").exists() for name in ("follows", "exports"))
+    assert (root / "candidates" / f"{stale}.json").exists()
+    replay(registry, ops, artifacts=True)
+    assert projection_bytes(root) == clean
+
+
+def test_import_refuses_a_payload_that_contradicts_its_followed_receipt(tmp_path):
+    ops = tmp_path / "ops"
+    root = tmp_path / "sharing"
+    obj = EvidenceStore(ops).install(provider_bytes())
+    follow_session = "1" * 32
+    write_session(ops, follow_session, artifact(obj, "followed", predecessor="f" * 64), invocation="wrong-receipt")
+    write_session(ops, "2" * 32, artifact(obj, "imported"), invocation="candidate-import")
+    with pytest.raises(SharingReplayRefused, match="wrong-receipt.*predecessor") as refused:
+        replay(SharingRegistry(root), ops, artifacts=True)
+    assert refused.value.subject == obj.sha256
+    assert not (root / "candidates").exists()
+
+
+def test_directory_in_place_of_an_object_refuses_at_its_follow_invocation(tmp_path, monkeypatch):
+    ops = tmp_path / "ops"
+    obj = EvidenceStore(ops).install(provider_bytes())
+    registry = SharingRegistry(tmp_path / "sharing")
+    session = "1" * 32
+    write_session(ops, session, artifact(obj, "followed"), invocation="follow-discovery")
+    replay(registry, ops, artifacts=True)
+    path = ops / "sharing-evidence" / "sha256" / obj.sha256
+    path.unlink()
+    path.mkdir()
+    opened = []
+    real_open = os.open
+
+    def remember_fd(filename, *args, **kwargs):
+        fd = real_open(filename, *args, **kwargs)
+        if filename == path:
+            opened.append(fd)
+        return fd
+
+    monkeypatch.setattr(os, "open", remember_fd)
+    with pytest.raises(SharingReplayRefused, match="not a regular file") as refused:
+        registry.active_follows(ops)
+    assert refused.value.subject == obj.sha256
+    assert refused.value.invocation == f"{session}:follow-discovery"
+    (fd,) = opened
+    with pytest.raises(OSError) as error:
+        os.fstat(fd)
+    assert error.value.errno == errno.EBADF
+
+
+def test_same_second_matching_fetches_can_feed_a_lifecycle_line(tmp_path):
+    ops = tmp_path / "ops"
+    registry = SharingRegistry(tmp_path / "sharing")
+    write_session(ops, "9" * 32, old("fetched"), old("mounted"))
+    write_session(ops, "1" * 32, old("fetched", location=ORIGIN))
+    replay(registry, ops, artifacts=False)
+    pin = registry.pin(CORPUS)
+    assert pin.state == "mounted" and pin.source == PinSource("catalog", SOURCE)
+    assert pin.fetch.location == ORIGIN  # Equal times break by session ID.

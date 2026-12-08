@@ -29,7 +29,7 @@ def test_install_then_read(tmp_path):
 def test_install_syncs_existing_and_new_directories(tmp_path, monkeypatch):
     store = EvidenceStore(tmp_path)
     parent = tmp_path / "sharing-evidence"
-    directories = [parent / "sha256", parent, tmp_path]
+    directories = [parent / "sha256", parent, tmp_path, *tmp_path.parents]
     synced = []
     real_sync = evidence._fsync_directory
 
@@ -71,7 +71,7 @@ def test_install_syncs_directories_created_by_stalled_installer(tmp_path, monkey
         try:
             assert stalled.wait(5)
             assert store.install(DATA) == StoredObject(DIGEST, len(DATA))
-            assert synced == [directory, directory.parent, tmp_path]
+            assert synced == [directory, *directory.parents]
         finally:
             resume.set()
         assert first.result(timeout=5) == StoredObject(DIGEST, len(DATA))
@@ -171,3 +171,17 @@ def test_read_refuses_symlink_and_invalid_digest(tmp_path):
         store.read(DIGEST, len(DATA))
     with pytest.raises(EvidenceCorrupt, match="invalid digest"):
         store.read("../../other", len(DATA))
+
+
+def test_install_syncs_new_ancestor_entries(tmp_path, monkeypatch):
+    root = tmp_path / "new" / "operations"
+    synced = []
+    real_sync = evidence._fsync_directory
+
+    def record(path):
+        real_sync(path)
+        synced.append(path)
+
+    monkeypatch.setattr(evidence, "_fsync_directory", record)
+    EvidenceStore(root).install(DATA)
+    assert synced[:5] == [root / "sharing-evidence" / "sha256", root / "sharing-evidence", root, root.parent, tmp_path]

@@ -113,6 +113,7 @@ class Follow:
     at: str
     session: str
     position: int
+    invocation: str
 
 
 @dataclass(frozen=True)
@@ -281,6 +282,26 @@ def _json_paths(folder: Path) -> tuple[Path, ...]:
         return ()
 
 
+def _remove_stale(folder: Path, keep: set[str]) -> bool:
+    stale = [path for path in _json_paths(folder) if path.stem not in keep]
+    for path in stale:
+        path.unlink()
+    if stale:
+        _fsync_directory(folder)
+    return bool(stale)
+
+
+def _write_optional_projection(path: Path, data: list | dict) -> bool:
+    if data:
+        return _write_json(path, data)
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        return False
+    _fsync_directory(path.parent)
+    return True
+
+
 @dataclass
 class _RegistryLock:
     guard: threading.RLock = field(default_factory=threading.RLock)
@@ -380,7 +401,7 @@ class SharingRegistry:
                 if envelope.predecessor != item.predecessor:
                     raise ArtifactInvalid("predecessor differs from the followed evidence")
             except (ArtifactInvalid, EvidenceMissing, EvidenceCorrupt) as error:
-                raise SharingReplayRefused(f"{item.session}:{item.position}", item.sha256, str(error)) from error
+                raise SharingReplayRefused(f"{item.session}:{item.invocation}", item.sha256, str(error)) from error
             authors[item] = envelope.author
         superseded = {(item.location, item.kind, author, item.predecessor) for item, author in authors.items()}
         return tuple(item for item in follows if (item.location, item.kind, authors[item], item.sha256) not in superseded)
@@ -537,35 +558,44 @@ class _PinReplay:
         except ValueError as error:
             raise event.refuse(str(error)) from error
         pin = self.pins.get(line.corpus)
+        fetched = line.transition == "fetched"
+        observation = FetchRecord(line.location, line.at, line.verdict)
         if pin is None:
             pin = Pin(line.corpus, line.marker, line.artifact, line.world, line.view, source,
-                      FetchRecord(line.location, line.at, line.verdict), line.transition)
+                      observation, line.transition)
         else:
             self._require_pin_identity(event, pin)
-            if line.location != pin.fetch.location:
+            if (not fetched and line.location != pin.fetch.location
+                    and not any(item.location == line.location for item in self.fetches.get(line.corpus, ()))):
                 raise event.refuse("sharing evidence disagrees with its pinned location")
             if source is not None and pin.source is not None and source != pin.source:
                 raise event.refuse("sharing evidence disagrees with its pinned source")
             state = STATE_ORDER[max(index, STATE_ORDER.index(pin.state))]
-            pin = replace(pin, state=state, source=pin.source or source)
+            original_fetch = observation if fetched and not self.fetches.get(line.corpus) else pin.fetch
+            pin = replace(pin, state=state, source=pin.source or source, fetch=original_fetch)
         self.pins[line.corpus] = pin
-        if line.transition == "fetched":
+        if fetched:
             self.fetches[line.corpus].append(self._observation(event))
 
     def write(self, registry: SharingRegistry, *, write_pins: bool) -> bool:
+        root = registry._root
         changed = False
         for world, pairs in sorted(self.pairs.items()):
             rows = [{"location": pair.location, "bound_since": pair.bound_since, "confirmed_at": pair.confirmed_at}
                     for _, pair in sorted(pairs.items())]
-            changed |= _write_json(registry._root / "pairs" / f"{world}.json", {"version": 1, "world": world, "pairs": rows})
-        for corpus in sorted(self.fetches.keys() | self.confirmations.keys()):
-            changed |= _write_json(registry._root / "history" / f"{corpus}.json", {
+            changed |= _write_json(root / "pairs" / f"{world}.json", {"version": 1, "world": world, "pairs": rows})
+        histories = self.fetches.keys() | self.confirmations.keys()
+        for corpus in sorted(histories):
+            changed |= _write_json(root / "history" / f"{corpus}.json", {
                 "fetches": [asdict(item) for item in self.fetches.get(corpus, ())],
                 "confirmations": [asdict(item) for item in self.confirmations.get(corpus, ())],
             })
         if write_pins:
             for pin in self.pins.values():
                 changed |= registry.write_pin(pin)
+            changed |= _remove_stale(root / "pins", set(self.pins))
+        changed |= _remove_stale(root / "pairs", set(self.pairs))
+        changed |= _remove_stale(root / "history", histories)
         return changed
 
 
@@ -579,7 +609,7 @@ class _ArtifactReplay:
     def __init__(self, store: EvidenceStore) -> None:
         self.store = store
         self.follows: list[Follow] = []
-        self.followed: set[tuple[str, str]] = set()
+        self.followed: dict[tuple[str, str], list[Follow]] = defaultdict(list)
         self.exports: dict[str, Export] = {}
         self.candidates: dict[str, dict[str, _Candidate]] = defaultdict(lambda: defaultdict(_Candidate))
 
@@ -596,9 +626,10 @@ class _ArtifactReplay:
                 return None
             self.store.stat(line.sha256, line.size)
             if line.transition == "followed":
-                self.follows.append(Follow(line.location, line.kind, line.sha256, line.size, line.predecessor,
-                                           line.at, event.session, event.position))
-                self.followed.add((line.kind, line.sha256))
+                receipt = Follow(line.location, line.kind, line.sha256, line.size, line.predecessor,
+                                 line.at, event.session, event.position, line.invocation)
+                self.follows.append(receipt)
+                self.followed[(line.kind, line.sha256)].append(receipt)
             elif line.transition == "prepared":
                 if event.invocation in self.exports:
                     raise ValueError("invocation has more than one export preparation")
@@ -625,6 +656,10 @@ class _ArtifactReplay:
         envelope = decode(self.store.read(line.sha256, line.size), kind="providers")
         if envelope.predecessor != line.predecessor:
             raise ArtifactInvalid("provider-list predecessor disagrees with its ledger line")
+        for follow in self.followed[(line.kind, line.sha256)]:
+            if envelope.predecessor != follow.predecessor:
+                raise ArtifactInvalid(f"followed receipt {follow.session}:{follow.invocation} at {follow.location} "
+                                      "has a different predecessor from the provider list")
         for row in envelope.entries:
             candidate = self.candidates[row["world"]][row["location"]]
             candidate.via.add(line.sha256)
@@ -637,11 +672,12 @@ class _ArtifactReplay:
             rows = [{"location": location, "via": sorted(candidate.via), "upstream": sorted(candidate.upstream)}
                     for location, candidate in sorted(pairs.items())]
             changed |= _write_json(root / "candidates" / f"{world}.json", {"version": 1, "world": world, "pairs": rows})
-        if self.follows:
-            changed |= _write_json(root / "follows.json", [asdict(item) for item in self.follows])
-        if self.exports:
-            changed |= _write_json(root / "exports.json", {token: {field: value for field, value in asdict(item).items() if field != "token"}
-                                                           for token, item in self.exports.items()})
+        changed |= _remove_stale(root / "candidates", set(self.candidates))
+        changed |= _write_optional_projection(root / "follows.json", [asdict(item) for item in self.follows])
+        changed |= _write_optional_projection(root / "exports.json", {
+            token: {field: value for field, value in asdict(item).items() if field != "token"}
+            for token, item in self.exports.items()
+        })
         return changed
 
 

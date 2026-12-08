@@ -174,16 +174,18 @@ Reading a binding joins the two projections by location. A direct bind keeps tha
 location's import history, and confirmation applies only to the bound pair.
 
 The ledger is the authority. Offline replay orders its evidence by time, session ID
-and position, and folds each phase before publishing its changed files. A new event
-that needs an earlier event at the same timestamp waits for that prerequisite.
+and position, and folds each phase before publishing its changed files and removing
+projections with no evidence in that phase. A new event that needs an earlier event
+at the same timestamp waits for that prerequisite.
 Pin replay covers pins, pairs and history without reading side-artifact bytes.
 Artifact replay covers follows, candidate imports and prepared or completed exports.
 Default discovery hides a followed predecessor only when a followed successor has
 the same location, kind and author. Older receipts remain addressable by digest.
 
-Side artifacts are bounded to 4 MiB of canonical UTF-8 JSON. Their exact bytes are
-synced under `operations_root/sharing-evidence/sha256/<sha256>` before the ledger
-line is appended. Retain these objects with the ledger in backups. Routine replay
+Side artifacts are bounded to 4 MiB of canonical UTF-8 JSON. Installation syncs the
+exact bytes under `operations_root/sharing-evidence/sha256/<sha256>` and the path's
+directory entries before the ledger appends the digest. Retain these objects with
+the ledger in backups. Routine replay
 checks referenced sizes and verifies the digest and schema when it reads an object.
 A missing object, corrupt materialized bytes, or contradictory evidence refuses the
 dependent replay with the invocation and subject. Interrupted empty ledgers carry

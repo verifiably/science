@@ -160,7 +160,7 @@ def test_replay_does_not_lower_a_pin_state():
 @pytest.mark.parametrize("transition", ["mounted", "fetched"])
 @pytest.mark.parametrize(("field", "value"), [
     ("artifact", "art2"), ("marker", "m2"), ("world", W_OTHER), ("view", "view2"),
-    ("location", L2), ("source", f"provider:{L2}"),
+    ("source", f"provider:{L2}"),
 ])
 def test_replay_refuses_conflicting_evidence_before_a_noop(transition, field, value):
     state = _PinReplay()
@@ -281,3 +281,11 @@ def test_replay_refuses_an_unreadable_ledger_naming_its_session(tmp_path, operat
         replay(registry, operations_root, artifacts=False)
     assert caught.value.session_id == "0" * 32 and "0" * 32 in str(caught.value)
     assert registry.pins() == () and registry.bindings() == {}
+
+
+def test_replay_rejects_a_lifecycle_line_disagreeing_with_the_original_fetch_location():
+    state = _PinReplay()
+    apply_pin(state, line("fetched"))
+    with pytest.raises(ValueError, match="pinned location"):
+        apply_pin(state, line("mounted", location=L2))
+    assert state.pins[CID].state == "fetched"

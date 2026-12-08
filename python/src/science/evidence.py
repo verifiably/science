@@ -57,7 +57,7 @@ class EvidenceStore:
     """Install exact bytes before recording their reference in the ledger."""
 
     def __init__(self, operations_root: Path) -> None:
-        self._root = Path(operations_root)
+        self._root = Path(operations_root).resolve()
         self._directory = self._root / "sharing-evidence" / "sha256"
 
     def install(self, data: bytes) -> StoredObject:
@@ -78,8 +78,8 @@ class EvidenceStore:
                 self.read(digest, len(data))
         finally:
             os.unlink(temporary)
-        # A competing installer may have created these entries without syncing them yet.
-        for directory in (self._directory, self._directory.parent, self._root):
+        # A competing or interrupted installer may have created any of these entries.
+        for directory in (self._directory, *self._directory.parents):
             _fsync_directory(directory)
         return StoredObject(digest, len(data))
 
@@ -118,9 +118,12 @@ class EvidenceStore:
             if error.errno == errno.ELOOP:
                 raise EvidenceCorrupt(f"{sha256}: evidence is a symbolic link") from error
             raise
-        with os.fdopen(fd, "rb") as stream:
-            _check_metadata(os.fstat(stream.fileno()), sha256, size)
-            data = stream.read(size + 1)
+        try:
+            _check_metadata(os.fstat(fd), sha256, size)
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                data = stream.read(size + 1)
+        finally:
+            os.close(fd)
         if len(data) != size or hash_bytes(data).hexdigest() != sha256:
             raise EvidenceCorrupt(f"{sha256}: evidence size or digest changed")
         return data
