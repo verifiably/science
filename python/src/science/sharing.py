@@ -421,12 +421,14 @@ class SharingRegistry:
     def unfinished_exports(self, location: str) -> tuple[Export, ...]:
         return tuple(item for item in self._exports() if item.location == location and item.completed_at is None)
 
-    def pin_fetches(self, corpus: str) -> tuple[Observation, ...]:
+    def pin_observations(self, corpus: str) -> tuple[Observation, ...]:
         if not self._ready():
             return ()
         path = self._root / "history" / f"{require_hex(corpus, 32, 'corpus')}.json"
         try:
-            return self._read_json(path, lambda data: tuple(Observation(**row) for row in data["fetches"]))
+            return self._read_json(path, lambda data: tuple(
+                Observation(**row) for field in ("fetches", "confirmations") for row in data[field]
+            ))
         except FileNotFoundError:
             return ()
 

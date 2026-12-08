@@ -139,3 +139,127 @@ def test_producing_world_uses_exact_attribution_or_remains_unknown(adopted):
     exported = replace(facts, publications={item.pin.corpus_id: attributed, origin_id: carrier})
     assert exported._world(item.pin.corpus_id, ref) == origin_world
     assert replace(exported, publications={item.pin.corpus_id: attributed})._world(item.pin.corpus_id, ref) is None
+
+
+class HeldRecords:
+    def __init__(self, records):
+        self.records = {node.id: node for node in records}
+
+    def iter_stored(self):
+        return iter(self.records.values())
+
+    def holds(self, ref):
+        return ref in self.records
+
+    def get(self, ref):
+        return self.records[ref]
+
+
+@pytest.mark.parametrize("kind", ["run", "verification"])
+def test_summary_keeps_held_runs_and_reportless_verifications(adopted, kind):
+    facts = capture(adopted.b)
+    ids = a_identity(adopted.a)
+    assessment = facts.views[ids["corpus_id"]].get(ids["assessment"])
+    basis = stored.assessment_reference(assessment)
+    old_run = stored.run_node("citation", title="Cited report", spec=basis.spec)
+    old_verification = stored.verification_node(
+        "reported", title="Observed failure", assessment=basis.identity(), assessment_ref=assessment.id,
+        scope="clean-environment", verdict="failed",
+    )
+    record = old_run if kind == "run" else old_verification
+    views = facts.views | {facts.write_corpus: HeldRecords((record,))}
+    summary = replace(facts, views=views).summary()
+    if kind == "run":
+        assert {"reference": old_run.id, "at": None} in summary["records"]
+        return
+    row, = [row for row in summary["assessments"] if row["assessment"] == assessment.id]
+    assert row["verifications"] == [old_verification.id]
+    assert row["scope"] == "clean-environment" and row["outcome"] == "failed"
+    assert facts.author in row["producing_worlds"]
+
+
+def test_verify_act_remains_execution_evidence_after_interrupted_close(verified):
+    import json
+
+    cfg = verified.b
+    ids = a_identity(verified.a)
+    host = ReadContext.open(cfg).write_view()
+    verification, = [node for node in host.iter_stored() if node.kind == "verification"]
+    for path in (cfg.operations_root / "sessions").glob("*/ledger.v1"):
+        lines = path.read_bytes().splitlines(keepends=True)
+        decoded = [json.loads(line) for line in lines]
+        for row in decoded:
+            if row["line"] == "invocation-open" and row["command"] == "verify":
+                stop = next(i for i, line in enumerate(decoded)
+                            if line["line"] == "invocation-close" and line["invocation"] == row["invocation"])
+                path.write_bytes(b"".join(lines[:stop]))
+                break
+        else:
+            continue
+        break
+    else:
+        pytest.fail("fixture had no verify invocation ledger")
+    facts = capture(cfg)
+    claim = dict(run=ids["run"], verification=verification.id, repository=CODE_URL,
+                 commit="1" * 40, bundle=BUNDLE_URL)
+    assert facts.execution(ids["corpus_id"], claim)["verification"] == verification.id
+
+
+def test_catalog_retains_origin_confirmation_alongside_original_fetch(adopted):
+    from test_sharing_replay import confirmation, old, write_session
+
+    cfg = adopted.b
+    registry = SharingRegistry(cfg.sharing_root)
+    pin, = registry.pins()
+    origin = "https://remote.test/confirmed-origin"
+    at = "2099-01-01T00:00:00Z"
+    identity = dict(corpus=pin.corpus_id, marker=pin.marker, artifact=pin.artifact,
+                    world=pin.world, view=pin.view, at=at)
+    bound = old("bound", location=origin, **identity)
+    confirmed = confirmation(**identity)
+    confirmed["location"] = origin
+    write_session(cfg.operations_root, "d" * 32, bound, confirmed)
+    entry, = capture(cfg).entries()
+    assert entry["pin_sources"][0]["reference"] == pin.source.reference
+    assert {(row["url"], row["at"]) for row in entry["locations"]} == {
+        (pin.fetch.location, pin.fetch.at), (origin, at),
+    }
+
+
+
+def test_summary_preserves_distinct_verification_groups_and_opposite_direction(adopted):
+    facts = capture(adopted.b)
+    ids = a_identity(adopted.a)
+    existing = facts.views[ids["corpus_id"]].get(ids["assessment"])
+    value = stored.assessment_value(existing, profile=adopted.b.profile)
+
+    def assessed(outcome):
+        return stored.assessment_node(
+            outcome, title=outcome, spec=value.spec, run=f"run:{outcome}", proposition=value.proposition,
+            outcome=outcome, interpretation_rule=value.interpretation_rule, target=value.target,
+            estimates=value.estimates, uncertainty=value.uncertainty, curves=value.curves,
+        )
+
+    supported, refuted, neutral = (assessed(outcome) for outcome in ("supported", "refuted", "inconclusive"))
+    identity = stored.assessment_reference(supported).identity()
+
+    def verify(slug, scope, verdict):
+        return stored.verification_node(slug, title=slug, assessment=identity, assessment_ref=supported.id,
+                                        scope=scope, verdict=verdict)
+
+    reports = (verify("one", "same-environment", "passed"),
+               verify("two", "same-environment", "passed"),
+               verify("three", "clean-environment", "failed"))
+    local = HeldRecords((supported, refuted, neutral, *reports))
+    rows = replace(facts, views={facts.write_corpus: local}).summary()["assessments"]
+    assert len(rows) == 4
+    supported_rows = [row for row in rows if row["assessment"] == supported.id]
+    assert {(row["scope"], row["outcome"]): row["verifications"] for row in supported_rows} == {
+        ("same-environment", "passed"): sorted(report.id for report in reports[:2]),
+        ("clean-environment", "failed"): [reports[2].id],
+    }
+    assert all(row["opposite"] == [refuted.id] for row in supported_rows)
+    other = {row["assessment"]: row for row in rows if row["assessment"] != supported.id}
+    assert other[refuted.id]["opposite"] == [supported.id]
+    assert other[neutral.id]["opposite"] == []
+    assert all(row["verifications"] == [] and row["scope"] is None for row in other.values())

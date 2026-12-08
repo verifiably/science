@@ -14,8 +14,9 @@ from beliefs.errors import (
 )
 from beliefs.holdings.adapter import dataset_observations
 from beliefs.holdings.records import Found, UrlLocator
+from beliefs.record import OUTCOMES
 from beliefs.root import evaluate_copy, log_seam
-from beliefs.runrecord import decode_run_closure
+from beliefs.runrecord import decode_projection, decode_run_closure, decode_run_record
 from beliefs.session.ledger import LedgerReader, LedgerUnreadable, read_ledger_evidence
 from beliefs.verify import decode_verification
 from beliefs.world import Fresh
@@ -184,8 +185,7 @@ class HeldEvidence:
             raise _refuse(f"execution claim {ref}: {error}") from error
 
     def _assessment_target(self, node, verification):
-        target, = (relation.target for relation in node.relations if relation.predicate == stored.VERIFIES)
-        assessment = self._record(str(target))
+        assessment = self._record(_verification_target(node))
         basis = stored.assessment_reference(assessment)
         if basis.identity() != verification.assessment or basis.run != verification.original:
             raise _refuse(f"{node.id}: claimed assessment or run differs from {assessment.id}")
@@ -201,13 +201,13 @@ class HeldEvidence:
         references = {}
         assessments = {}
         producers = defaultdict(set)
-        verifications = defaultdict(lambda: defaultdict(set))
+        verifications = defaultdict(list)
         for corpus, view in self.views.items():
             for raw in view.iter_stored():
                 if raw.kind == "holdings-observation":
                     at = stored.holdings_observation_value(view.get(raw.id)).observed_at
                 elif raw.kind == "run":
-                    at = decode_run_closure(view.get(raw.id)).occurrence.started_at
+                    at = _run_time(view.get(raw.id))
                 else:
                     at = None
                 references[raw.id] = {"reference": raw.id, "at": at}
@@ -216,7 +216,7 @@ class HeldEvidence:
                     node = view.get(raw.id)
                     assessed = stored.assessment_reference(node)
                     outcome = node.facets[stored.ASSESSMENT_FACET].get("outcome")
-                    if outcome not in ("supported", "refuted", "inconclusive"):
+                    if outcome not in OUTCOMES:
                         raise _refuse(f"{node.id}: malformed assessment outcome {outcome!r}")
                     if node.id in assessments and assessments[node.id] != (assessed, outcome):
                         raise _refuse(f"{node.id}: held assessment evidence disagrees between corpora")
@@ -226,18 +226,22 @@ class HeldEvidence:
                 elif raw.kind == "verification":
                     node = view.get(raw.id)
                     checked = decode_verification(node)
-                    if checked is not None and checked.assessment is not None:
-                        target, = (str(r.target) for r in node.relations if r.predicate == stored.VERIFIES)
-                        verifications[target][checked.scope, checked.verdict].add((node.id, world))
+                    observed = stored.verification_value(node) if checked is None else checked
+                    if observed.assessment is not None:
+                        target = _verification_target(node)
+                        derivation = stored.verification_derivation(node)
+                        original = None if derivation is None else stored.local_id("run", derivation[0])
+                        verifications[target].append((node.id, world, observed, original))
 
         opposition = {"supported": "refuted", "refuted": "supported"}
         rows = []
         for assessment, (basis, direction) in sorted(assessments.items()):
-            groups = verifications[assessment] or {(None, None): set()}
-            for (scope, outcome), findings in groups.items():
-                for ref, _ in sorted(findings, key=lambda item: item[0]):
-                    node = self._record(ref)
-                    self._assessment_target(node, decode_verification(node))
+            groups = defaultdict(set)
+            for ref, world, observed, original in verifications[assessment]:
+                if observed.assessment != basis.identity() or (original is not None and basis.run != original):
+                    raise _refuse(f"{ref}: claimed assessment or run differs from {assessment}")
+                groups[observed.scope, observed.verdict].add((ref, world))
+            for (scope, outcome), findings in (groups or {(None, None): set()}).items():
                 rows.append({
                     "assessment": assessment, "spec": basis.spec, "proposition": basis.proposition,
                     "verifications": sorted({ref for ref, _ in findings}), "scope": scope, "outcome": outcome,
@@ -248,6 +252,22 @@ class HeldEvidence:
         holdings = [{**_pin_fields(item.pin), "at": item.pin.fetch.at} for item in self.publications.values()]
         return {"by": self.author, "from": None, "holdings": holdings,
                 "records": list(references.values()), "assessments": rows}
+
+
+def _verification_target(node) -> str:
+    targets = [str(relation.target) for relation in node.relations if relation.predicate == stored.VERIFIES]
+    if len(targets) != 1:
+        raise _refuse(f"{node.id}: an assessment verification names exactly one target")
+    return targets[0]
+
+
+def _run_time(node) -> str | None:
+    if stored.RUN_CLOSURE_FACET not in node.facets:
+        return None
+    if decode_run_record(node) is None:
+        raise _refuse(f"{node.id}: malformed run closure")
+    projection = node.facets[stored.RUN_CLOSURE_FACET]["projection"]
+    return decode_projection(projection.encode("utf-8"))["occurrence"]["started_at"]
 
 
 def _local_verifications(operations, author: str, corpus: str) -> frozenset[tuple[str, str]]:
@@ -261,7 +281,8 @@ def _local_verifications(operations, author: str, corpus: str) -> frozenset[tupl
             if not isinstance(ledger, LedgerReader) or ledger.world_id != author:
                 continue
             for call in ledger.invocations():
-                if call.command == "verify" and call.outcome is not None and "done" in call.outcome:
+                # A committed act survives a lost invocation-close.
+                if call.command == "verify":
                     for act in call.acts:
                         if act.corpus == corpus:
                             records.update(act.record_ids)
@@ -302,7 +323,7 @@ def capture_evidence(ctx, registry) -> HeldEvidence:
             if (fields.uid, fields.world, fields.view) != (pin.marker, pin.world, pin.view):
                 raise _refuse(f"{pin.corpus_id}: retained publication marker differs from pin")
             publications[pin.corpus_id] = _Publication(
-                pin, fields, ReadView.opened_at(root).captured(), registry.pin_fetches(pin.corpus_id),
+                pin, fields, ReadView.opened_at(root).captured(), registry.pin_observations(pin.corpus_id),
             )
 
         admitted = {item.corpus_id for item in ctx.world.registry().admissions if isinstance(item.provenance, Fresh)}
