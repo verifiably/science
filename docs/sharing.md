@@ -47,7 +47,10 @@ copies merely because the recipient hosts them.
 5. `adopt --location <location> --corpus-id <id>` rebuilds registry projections,
    reconciles prior transitions, fetches and verifies the publication and sources
    it from a binding of that publication's claimed world. An unsourced pin refuses.
-   A refusal before `fetched` removes the downloaded copy and writes no pin/line.
+   If a fetched pin's copy is missing, adopt re-fetches it from the recorded
+   location and requires the same head artifact and marker before restoring it.
+   A refusal before `fetched` removes the downloaded copy and preserves any
+   existing pin and sharing evidence for that corpus.
    After fetched, layout/overlap/lifecycle refusals may leave a pin for recovery.
 6. Admission checks the publication against live corpora, then the kernel records
    admitted/mounted evidence. Mounts are fixed at session open: reopen after adoption
@@ -168,7 +171,9 @@ registry values refuse rather than silently disappear.
 
 Every registry change follows its kernel ledger sharing line. Replay reads all
 session sharing lines ordered by `(time, session id, position)`, folds transitions
-idempotently, never regresses a pin, and only fills a source when absent. Missing
+idempotently, never regresses a pin, and only fills a source when absent. It
+rejects sharing lines that disagree with a pin's marker, artifact, world, view,
+fetch location, or established source. The first fetch record is preserved. Missing
 or empty interrupted ledgers carry no evidence and are skipped; unreadable ledgers
 refuse reconstruction. The ledger is authority, the JSON registry a projection.
 

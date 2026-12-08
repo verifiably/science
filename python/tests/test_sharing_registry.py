@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -148,6 +149,24 @@ def test_apply_line_is_idempotent_and_never_lowers_a_state(tmp_path):
     assert apply_line(registry, line("mounted")) and registry.pin(CID).state == "mounted"
     assert not apply_line(registry, line("admitted")) and registry.pin(CID).state == "mounted"
     assert apply_line(registry, line("retired")) and registry.pin(CID).state == "retired"
+
+
+@pytest.mark.parametrize("transition", ["mounted", "fetched"])
+@pytest.mark.parametrize(("field", "value"), [
+    ("artifact", "art2"), ("marker", "m2"), ("world", W_OTHER), ("view", "view2"),
+    ("location", L2), ("source", f"provider:{L2}"),
+])
+def test_apply_line_refuses_conflicting_evidence_before_a_noop(tmp_path, transition, field, value):
+    registry = SharingRegistry(tmp_path)
+    source = f"provider:{L1}"
+    apply_line(registry, line("fetched", source=source))
+    apply_line(registry, line("mounted", source=source))
+    pin = registry.pin(CID)
+
+    with pytest.raises(ValueError, match=field):
+        apply_line(registry, replace(line(transition, source=source, at=LATER), **{field: value}))
+
+    assert registry.pin(CID) == pin
 
 
 def test_apply_line_binds_idempotently(tmp_path):
