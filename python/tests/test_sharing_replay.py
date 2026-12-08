@@ -519,6 +519,18 @@ def test_import_refuses_a_payload_that_contradicts_its_followed_receipt(tmp_path
     assert not (root / "candidates").exists()
 
 
+@pytest.mark.parametrize("follow_later_in_session", [False, True])
+def test_import_refuses_without_a_causally_available_follow(tmp_path, follow_later_in_session):
+    ops = tmp_path / "ops"
+    obj = EvidenceStore(ops).install(provider_bytes())
+    lines = [artifact(obj, "imported", at=LATER)]
+    if follow_later_in_session:
+        lines.append(artifact(obj, "followed"))
+    write_session(ops, "1" * 32, *lines)
+    with pytest.raises(SharingReplayRefused, match="import has no followed receipt"):
+        replay(SharingRegistry(tmp_path / "sharing"), ops, artifacts=True)
+
+
 def test_directory_in_place_of_an_object_refuses_at_its_follow_invocation(tmp_path, monkeypatch):
     ops = tmp_path / "ops"
     obj = EvidenceStore(ops).install(provider_bytes())

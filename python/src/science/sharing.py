@@ -29,13 +29,14 @@ from beliefs.session.ledger import (
     require_hex,
 )
 
-from science.evidence import EvidenceCorrupt, EvidenceMissing, EvidenceStore
-from science.side_artifacts import ArtifactInvalid, decode
+from science.evidence import EvidenceMissing, EvidenceStore
+from science.side_artifacts import ArtifactInvalid, Envelope, decode
 
 __all__ = [
     "Export", "FetchRecord", "Follow", "Observation", "Pin", "PinSource", "ProviderBinding", "ProviderPair",
     "SharingLedgerUnreadable", "SharingRegistry", "SharingRegistryMalformed", "SharingRegistryStale",
-    "SharingReplayRefused", "rebuild_pairs", "replay", "sharing_events", "sharing_lines",
+    "SharingReplayRefused", "active_followed_artifacts", "follow_receipts", "read_followed_artifact",
+    "rebuild_pairs", "replay", "sharing_events", "sharing_lines",
 ]
 
 _VERSION = 1
@@ -392,19 +393,7 @@ class SharingRegistry:
             return ()
 
     def active_follows(self, operations_root: Path) -> tuple[Follow, ...]:
-        follows = self.follows()
-        store = EvidenceStore(operations_root)
-        authors = {}
-        for item in follows:
-            try:
-                envelope = decode(store.read(item.sha256, item.size), kind=item.kind)
-                if envelope.predecessor != item.predecessor:
-                    raise ArtifactInvalid("predecessor differs from the followed evidence")
-            except (ArtifactInvalid, EvidenceMissing, EvidenceCorrupt) as error:
-                raise SharingReplayRefused(f"{item.session}:{item.invocation}", item.sha256, str(error)) from error
-            authors[item] = envelope.author
-        superseded = {(item.location, item.kind, author, item.predecessor) for item, author in authors.items()}
-        return tuple(item for item in follows if (item.location, item.kind, authors[item], item.sha256) not in superseded)
+        return tuple(receipt for receipt, _ in _active_artifacts(EvidenceStore(operations_root), self.follows()))
 
     def _exports(self) -> tuple[Export, ...]:
         path = self._root / "exports.json"
@@ -494,6 +483,45 @@ def _events(operations_root: Path) -> tuple[_Event, ...]:
             raise TypeError(f"unknown ledger evidence from the kernel: {evidence!r}")
         ordered.extend(_Event(directory.name, position, line) for position, line in enumerate(evidence.sharing_events()))
     return tuple(sorted(ordered, key=lambda event: (event.line.at, event.session, event.position)))
+
+
+def _followed_receipts(events: tuple[_Event, ...]) -> Iterator[Follow]:
+    for event in events:
+        line = event.line
+        if isinstance(line, ArtifactLine) and line.transition == "followed":
+            yield Follow(line.location, line.kind, line.sha256, line.size, line.predecessor,
+                         line.at, event.session, event.position, line.invocation)
+
+
+def follow_receipts(operations_root: Path, kind: str, sha256: str | None = None) -> tuple[Follow, ...]:
+    """Read committed receipts even when their disposable projection was interrupted."""
+    return tuple(
+        receipt for receipt in _followed_receipts(_events(operations_root))
+        if receipt.kind == kind and (sha256 is None or receipt.sha256 == sha256)
+    )
+
+
+def read_followed_artifact(store: EvidenceStore, receipt: Follow) -> Envelope:
+    try:
+        envelope = decode(store.read(receipt.sha256, receipt.size), kind=receipt.kind)
+        if envelope.predecessor != receipt.predecessor:
+            raise ArtifactInvalid("predecessor differs from the followed evidence")
+    except (OSError, ValueError) as error:
+        raise SharingReplayRefused(f"{receipt.session}:{receipt.invocation}", receipt.sha256, str(error)) from error
+    return envelope
+
+
+def _active_artifacts(store: EvidenceStore, receipts: tuple[Follow, ...]) -> tuple[tuple[Follow, Envelope], ...]:
+    artifacts = tuple((receipt, read_followed_artifact(store, receipt)) for receipt in receipts)
+    superseded = {(receipt.location, receipt.kind, envelope.author, envelope.predecessor)
+                  for receipt, envelope in artifacts}
+    return tuple((receipt, envelope) for receipt, envelope in artifacts
+                 if (receipt.location, receipt.kind, envelope.author, receipt.sha256) not in superseded)
+
+
+def active_followed_artifacts(operations_root: Path, kind: str) -> tuple[tuple[Follow, Envelope], ...]:
+    """Materialize active receipts of the requested kind without writing a projection."""
+    return _active_artifacts(EvidenceStore(operations_root), follow_receipts(operations_root, kind))
 
 
 def sharing_events(operations_root: Path) -> tuple[SharingEvent, ...]:
@@ -622,10 +650,12 @@ class _Candidate:
 
 
 class _ArtifactReplay:
-    def __init__(self, store: EvidenceStore) -> None:
+    def __init__(self, store: EvidenceStore, followed: Iterator[Follow]) -> None:
         self.store = store
-        self.follows: list[Follow] = []
+        self.follows = tuple(followed)
         self.followed: dict[tuple[str, str], list[Follow]] = defaultdict(list)
+        for receipt in self.follows:
+            self.followed[(receipt.kind, receipt.sha256)].append(receipt)
         self.exports: dict[str, Export] = {}
         self.candidates: dict[str, dict[str, _Candidate]] = defaultdict(lambda: defaultdict(_Candidate))
 
@@ -634,25 +664,18 @@ class _ArtifactReplay:
         assert isinstance(line, ArtifactLine)
         if line.transition == "completed" and line.prepared not in self.exports:
             return f"completion has no preparation {line.prepared}"
-        if line.transition == "imported" and (line.kind, line.sha256) not in self.followed:
-            return "provider-list import has no followed receipt"
         try:
             if line.transition == "completed":
                 self._complete(line)
                 return None
             self.store.stat(line.sha256, line.size)
-            if line.transition == "followed":
-                receipt = Follow(line.location, line.kind, line.sha256, line.size, line.predecessor,
-                                 line.at, event.session, event.position, line.invocation)
-                self.follows.append(receipt)
-                self.followed[(line.kind, line.sha256)].append(receipt)
-            elif line.transition == "prepared":
+            if line.transition == "prepared":
                 if event.invocation in self.exports:
                     raise ValueError("invocation has more than one export preparation")
                 self.exports[event.invocation] = Export(event.invocation, line.kind, line.sha256, line.size, line.location,
                                                         line.predecessor, line.at)
             elif line.transition == "imported":
-                self._import(line)
+                self._import(event, line)
         except (EvidenceMissing, ValueError) as error:
             raise event.refuse(str(error)) from error
         return None
@@ -668,11 +691,16 @@ class _ArtifactReplay:
         self.store.stat(line.sha256, line.size)
         self.exports[line.prepared] = replace(export, completed_at=line.at)
 
-    def _import(self, line: ArtifactLine) -> None:
+    def _import(self, event: _Event, line: ArtifactLine) -> None:
+        receipts = self.followed[(line.kind, line.sha256)]
+        # Candidate union depends on retained bytes. Wall-clock time cannot order
+        # their receipt across sessions, but position establishes order within one.
+        if not any(follow.session != event.session or follow.position < event.position for follow in receipts):
+            raise ArtifactInvalid("provider-list import has no followed receipt")
         envelope = decode(self.store.read(line.sha256, line.size), kind="providers")
         if envelope.predecessor != line.predecessor:
             raise ArtifactInvalid("provider-list predecessor disagrees with its ledger line")
-        for follow in self.followed[(line.kind, line.sha256)]:
+        for follow in receipts:
             if envelope.predecessor != follow.predecessor:
                 raise ArtifactInvalid(f"followed receipt {follow.session}:{follow.invocation} at {follow.location} "
                                       "has a different predecessor from the provider list")
@@ -737,7 +765,7 @@ def replay(registry: SharingRegistry, operations_root: Path, *, artifacts: bool)
         _remove_legacy_pairs(registry)
         written = pin_events if pins.write(registry, write_pins=True) or upgrading else ()
         if artifacts:
-            side = _ArtifactReplay(EvidenceStore(operations_root))
+            side = _ArtifactReplay(EvidenceStore(operations_root), _followed_receipts(ordered))
             events = _fold((event for event in ordered if isinstance(event.line, ArtifactLine)), side.apply)
             if side.write(registry):
                 written += events

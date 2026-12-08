@@ -180,6 +180,9 @@ within the same timestamp, replay waits for it. This includes a lifecycle event
 whose pin has only been fetched from a different location so far.
 Pin replay covers pins, pairs and history without reading side-artifact bytes.
 Artifact replay covers follows, candidate imports and prepared or completed exports.
+An import checks the matching retained follow even when the wall clock placed its
+receipt later. When the import relies on a follow in its own session, that follow
+must precede it in ledger position.
 Default discovery hides a followed predecessor only when a followed successor has
 the same location, kind and author. Older receipts remain addressable by digest.
 
