@@ -142,15 +142,48 @@ class GitTransport:
             sibling = f"{corpus_id}{_HEAD_SUFFIX}"
             if commit is None or sibling not in names or len(names) == 1:
                 raise GitTransportFault(f"{destination.locator}: corpus {corpus_id} is absent")
-            root = Path(into) / corpus_id
-            for name in names:
-                if name != sibling:
-                    target = Path(into) / name
-                    if not target.resolve().is_relative_to(Path(into).resolve()):
-                        raise GitTransportFault(f"{destination.locator}: {name!r} escapes the destination")
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(self._blob(repo, commit, name))
-            return root, self._blob(repo, commit, sibling)
+            return self._extract(repo, commit, destination, corpus_id, Path(into), names)
+
+    def probe_corpus(self, destination: Destination, corpus_id: str, into: Path) -> tuple[str, tuple[Path, bytes] | None]:
+        """Inspect one fetched commit. Only the entirely missing namespace establishes absence."""
+        if re.fullmatch(r"[0-9a-f]{32}", corpus_id) is None:
+            raise GitTransportFault(f"{destination.locator}: invalid corpus id {corpus_id!r}")
+        with self._locked(destination) as repo:
+            commit = self._sync(destination, repo)
+            if commit is None:
+                raise GitTransportFault(f"{destination.locator}: no fetched commit on {self._branch}")
+            entries = self._entries(repo, commit)
+            sibling = f"{corpus_id}{_HEAD_SUFFIX}"
+            namespace = {name: entry for name, entry in entries.items()
+                         if name == corpus_id or _in_namespace(name, corpus_id)}
+            if not namespace:
+                return commit, None
+            names = []
+            for name, (mode, kind, _) in namespace.items():
+                if any(part in ("", ".", "..") for part in name.split("/")):
+                    raise GitTransportFault(f"{destination.locator}: invalid corpus path {name!r}")
+                if (name == corpus_id and kind == "tree") or (
+                    name.startswith(f"{corpus_id}/") and kind == "tree"
+                ):
+                    continue
+                if name == corpus_id or (mode, kind) != (_REGULAR, "blob"):
+                    raise GitTransportFault(f"{destination.locator}: invalid mode {mode} at {name!r}")
+                names.append(name)
+            if sibling not in names or len(names) < 2:
+                raise GitTransportFault(f"{destination.locator}: partial corpus {corpus_id} at {commit}")
+            return commit, self._extract(repo, commit, destination, corpus_id, into, names)
+
+    def _extract(self, repo: Path, commit: str, destination: Destination, corpus_id: str, into: Path,
+                 names: list[str]) -> tuple[Path, bytes]:
+        sibling = f"{corpus_id}{_HEAD_SUFFIX}"
+        for name in names:
+            if name != sibling:
+                target = into / name
+                if not target.resolve().is_relative_to(into.resolve()):
+                    raise GitTransportFault(f"{destination.locator}: {name!r} escapes the destination")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(self._blob(repo, commit, name))
+        return into / corpus_id, self._blob(repo, commit, sibling)
 
     def publish_object(self, destination: Destination, kind: str, data: bytes) -> PublishedObject:
         """Add one immutable object, or verify the bytes already reachable by its name."""

@@ -7,10 +7,12 @@ transport at fixture repositories under an isolated environment."""
 from __future__ import annotations
 
 import re
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from beliefs import stored
 from beliefs.corpus import ReadView
@@ -19,6 +21,7 @@ from beliefs.intents.publish import Destination
 from beliefs.publication import BINDING_KIND, MARKER_KIND
 from beliefs.publication_arrival import require_publication_layout
 from beliefs.root import evaluate_copy
+from beliefs.session.ledger import utc_now
 from beliefs.transport import Transport
 from beliefs.world.anchors import CorpusSubject
 from beliefs.world.verify import ArtifactCarrier, ObserverSet
@@ -28,10 +31,13 @@ from science.refusal import Refusal, Refused
 from science.transport_git import GitTransport, GitTransportFault, identity_remote
 from science.world_belief import REMEDY
 
+if TYPE_CHECKING:
+    from science.sharing import Pin
+
 __all__ = [
     "BindingFields", "GIT_ENV", "Inspection", "MarkerFields", "PROTOCOLS", "PublishRefusedValue", "REMOTE_FOR",
     "TransportFault", "artifact_identity", "binding_fields", "download", "inspect", "marker_fields", "marker_of",
-    "parse_destination", "provider_transport", "publication_detail", "require_id", "require_live_session",
+    "parse_destination", "probe", "provider_transport", "publication_detail", "require_id", "require_live_session",
     "require_remote_location", "selection_detail", "transport_for",
 ]
 
@@ -219,6 +225,13 @@ def download(transport: Transport, destination: Destination, corpus_id: str, int
         root, sibling = transport.fetch_corpus(destination, corpus_id, into)
     except GitTransportFault as fault:
         raise refuse(str(fault)) from None
+    return _inspect_copy(locator, corpus_id, root, sibling)
+
+
+def _inspect_copy(locator: str, corpus_id: str, root: Path, sibling: bytes) -> Inspection:
+    def refuse(why: str, **data: str) -> Refused:
+        return Refused(Refusal("invalid-input", f"location {locator}: {why}", {"location": locator, **data}))
+
     try:
         observers = ObserverSet((ArtifactCarrier.from_bytes(sibling),))
     except ObserverCarrierInvalid as caught:
@@ -238,3 +251,26 @@ def inspect(config, destination: Destination, corpus_id: str, scratch: Path) -> 
     transport = provider_transport(config, destination)
     scratch.mkdir(parents=True)
     return download(transport, destination, corpus_id, scratch)
+
+
+
+def probe(config, destination: Destination, pin: Pin, scratch: Path, *, clock=utc_now) -> dict:
+    """Observe a full pin at one Git revision, deleting the standalone copy on every exit."""
+    require_remote_location(destination.locator)
+    transport = provider_transport(config, destination)
+    with tempfile.TemporaryDirectory(dir=scratch) as directory:
+        try:
+            revision, copy = transport.probe_corpus(destination, pin.corpus_id, Path(directory))
+            observed_digest = None
+            if copy is not None:
+                found = _inspect_copy(destination.locator, pin.corpus_id, *copy)
+                observed = (found.fields.world, pin.corpus_id, found.fields.uid, found.artifact)
+                expected = (pin.world, pin.corpus_id, pin.marker, pin.artifact)
+                if observed != expected:
+                    raise GitTransportFault(f"revision {revision}: expected pin {expected}, observed {observed}")
+                observed_digest = found.artifact
+        except (GitTransportFault, OSError, MalformedRecord) as error:
+            raise Refused(Refusal("invalid-input", f"{destination.locator}: corpus {pin.corpus_id}: {error}")) from error
+    return {"url": destination.locator, "observer": config.world.world_id, "at": clock(),
+            "revision": revision, "digest": observed_digest, "from": None,
+            "outcome": "absent" if observed_digest is None else "present"}

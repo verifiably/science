@@ -616,3 +616,116 @@ def test_git_refuses_https_redirect_to_http(tmp_path):
             for server, thread in zip(servers, threads):
                 server.shutdown()
                 thread.join(timeout=5)
+
+
+def _branch_revision(bare, branch="main"):
+    return subprocess.run(["git", "-C", str(bare), "rev-parse", f"refs/heads/{branch}"],
+                          check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
+
+
+def test_probe_requires_a_commit_on_the_configured_branch(tmp_path, remotes, bare, files):
+    master = GitTransport(tmp_path / "master-cache", author="t", remote_for=remotes.remote_for, env=GIT_ENV,
+                          protocols=FIXTURE_PROTOCOLS, branch="master")
+    master.push(DEST, files)
+    assert _branch_revision(bare, "master")
+    transport = make(tmp_path, remotes, bare)
+    with pytest.raises(GitTransportFault, match="https://remote.test/a.*main"):
+        transport.probe_corpus(DEST, CID, tmp_path / "probe")
+    assert not (tmp_path / "probe").exists()
+
+    transport.publish_object(DEST, "catalog", b"unrelated")
+    assert transport.probe_corpus(DEST, CID, tmp_path / "probe") == (_branch_revision(bare), None)
+    assert not (tmp_path / "probe").exists()
+
+
+@pytest.mark.parametrize("case", ["sidecar", "files", "namespace-blob", "nonregular"])
+def test_probe_refuses_partial_or_nonregular_namespaces(tmp_path, remotes, bare, files, case):
+    transport = make(tmp_path, remotes, bare)
+    sidecar = f"{CID}.head-artifact.v1"
+    if case == "sidecar":
+        transport.push(DEST, {sidecar: files[sidecar]})
+    elif case == "files":
+        transport.push(DEST, {name: path for name, path in files.items() if name != sidecar})
+    elif case == "namespace-blob":
+        plant_tree(bare, [("100644", CID, b"not a directory")])
+    else:
+        plant_tree(bare, [("120000", sidecar, b"not a regular file")])
+    with pytest.raises(GitTransportFault, match="https://remote.test/a"):
+        transport.probe_corpus(DEST, CID, tmp_path / "probe")
+    assert not (tmp_path / "probe").exists()
+
+
+def test_probe_extracts_the_first_revision_despite_remote_advance(tmp_path, remotes, bare, files, monkeypatch):
+    transport = make(tmp_path, remotes, bare)
+    transport.push(DEST, files)
+    original_commit = _branch_revision(bare)
+    sync = transport._sync
+    calls = []
+
+    def advance(destination, repo):
+        rev = sync(destination, repo)
+        calls.append(rev)
+        if len(calls) == 1:
+            changed = tmp_path / "changed"
+            changed.write_bytes(b"unrelated")
+            rival = GitTransport(tmp_path / "rival-cache", author="t", remote_for=remotes.remote_for, env=GIT_ENV,
+                                 protocols=FIXTURE_PROTOCOLS)
+            rival.push(DEST, {"unrelated": changed})
+        return rev
+
+    monkeypatch.setattr(transport, "_sync", advance)
+    commit, (root, sibling) = transport.probe_corpus(DEST, CID, tmp_path / "probe")
+    assert calls == [original_commit]
+    assert commit == original_commit != _branch_revision(bare)
+    assert (root / "one.txt").read_bytes() == b"one" and sibling == b"head"
+
+
+def test_probe_keeps_https_only_policy(tmp_path, remotes, bare):
+    transport = GitTransport(tmp_path / "cache", author="t", remote_for=remotes.remote_for, env=GIT_ENV)
+    with pytest.raises(GitTransportFault, match="file.*not allowed"):
+        transport.probe_corpus(DEST, CID, tmp_path / "probe")
+
+
+def test_publication_probe_checks_complete_tuple_and_cleans_scratch(published, tmp_path):
+    from dataclasses import replace
+    from helpers.commons import LOC_A, a_identity, with_remotes
+    from science.publication import probe, require_remote_location
+    from science.refusal import Refused
+    from science.sharing import FetchRecord, Pin
+
+    ids = a_identity(published.a)
+    pin = Pin(ids["corpus_id"], ids["marker"], ids["artifact"], ids["world"], "",
+              None, FetchRecord(LOC_A, "2026-01-01T00:00:00Z", "validated"), "mounted")
+    destination = require_remote_location(LOC_A)
+    at = "2026-12-08T14:00:00Z"
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    with with_remotes(published):
+        result = probe(published.b, destination, pin, scratch, clock=lambda: at)
+        assert result == {"url": LOC_A, "observer": published.b.world.world_id, "outcome": "present",
+                          "revision": _branch_revision(Remotes(published.remotes).bare("a")),
+                          "digest": ids["artifact"], "at": at, "from": None}
+        for wrong in (replace(pin, artifact="1" * 64), replace(pin, world="2" * 32), replace(pin, marker="3" * 32)):
+            with pytest.raises(Refused, match="expected.*observed"):
+                probe(published.b, destination, wrong, scratch)
+            assert not list(scratch.iterdir())
+
+
+def test_probe_rejects_invalid_corpus_id_before_fetch(tmp_path, remotes, bare, monkeypatch):
+    transport = make(tmp_path, remotes, bare)
+    monkeypatch.setattr(transport, "_sync", lambda *_: pytest.fail("invalid identity reached Git"))
+    with pytest.raises(GitTransportFault, match="invalid corpus id"):
+        transport.probe_corpus(DEST, "invalid", tmp_path / "probe")
+
+
+def test_probe_requires_extraction_targets_within_scratch(tmp_path, remotes, bare, files, monkeypatch):
+    transport = make(tmp_path, remotes, bare)
+    transport.push(DEST, files)
+    into = tmp_path / "probe"
+    into.mkdir()
+    elsewhere = tmp_path / "unused"
+    elsewhere.mkdir()
+    (into / CID).symlink_to(elsewhere, target_is_directory=True)
+    monkeypatch.setattr(Path, "write_bytes", lambda *_: pytest.fail("invalid scratch path reached a write"))
+    with pytest.raises(GitTransportFault, match="escapes the destination"):
+        transport.probe_corpus(DEST, CID, into)
