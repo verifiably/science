@@ -406,15 +406,20 @@ class SharingRegistry:
         superseded = {(item.location, item.kind, author, item.predecessor) for item, author in authors.items()}
         return tuple(item for item in follows if (item.location, item.kind, authors[item], item.sha256) not in superseded)
 
-    def unfinished_exports(self, location: str) -> tuple[Export, ...]:
+    def _exports(self) -> tuple[Export, ...]:
         path = self._root / "exports.json"
         if not self._ready():
             return ()
         try:
-            exports = self._read_json(path, lambda rows: tuple(Export(token, **row) for token, row in _mapping(rows).items()))
+            return self._read_json(path, lambda rows: tuple(Export(token, **row) for token, row in _mapping(rows).items()))
         except FileNotFoundError:
             return ()
-        return tuple(export for export in exports if export.location == location and export.completed_at is None)
+
+    def export(self, token: str) -> Export | None:
+        return next((item for item in self._exports() if item.token == token), None)
+
+    def unfinished_exports(self, location: str) -> tuple[Export, ...]:
+        return tuple(item for item in self._exports() if item.location == location and item.completed_at is None)
 
     def pin_confirmation(self, corpus: str) -> Observation | None:
         if not self._ready():
