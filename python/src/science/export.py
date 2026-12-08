@@ -1,6 +1,7 @@
 """Prepare immutable side-artifact evidence and reconcile its publication."""
 from __future__ import annotations
 
+from beliefs.errors import SessionLedgerFailed
 from beliefs.session import ArtifactEvidence
 
 from science import publication
@@ -82,7 +83,7 @@ class ExportOperation:
                 raise Refused(Refusal("read-unavailable", f"cannot install export evidence: {error}")) from error
             evidence = ArtifactEvidence(self.kind, obj.sha256, obj.size, destination.locator, envelope.predecessor, None)
             token = f"{self.writer.actor.removeprefix('session:')}:{self.writer.invocation_id}"
-            self.writer.record_artifact(evidence, transition="prepared")
+            self._record(evidence, transition="prepared", token=token)
             return self._publish(destination, evidence, token, envelope, data)
 
     def resume(self, token: str) -> Report:
@@ -114,9 +115,18 @@ class ExportOperation:
                 raise GitTransportFault("remote read-back differs from the prepared bytes")
             completion = ArtifactEvidence(evidence.kind, evidence.sha256, evidence.size,
                                           evidence.location, evidence.predecessor, token)
-            self.writer.record_artifact(completion, transition="completed")
+            self._record(completion, transition="completed", token=token)
             self._replay()
         except (Refused, GitTransportFault, OSError) as error:
             raise Refused(Refusal("outcome-unknown", f"{destination.locator}: pending export {token}: {error}",
                                   {"token": token, "digest": evidence.sha256})) from error
         return _report(destination.locator, evidence.sha256, envelope)
+
+
+    def _record(self, evidence: ArtifactEvidence, *, transition: str, token: str) -> None:
+        try:
+            self.writer.record_artifact(evidence, transition=transition)
+        except SessionLedgerFailed as error:
+            raise SessionLedgerFailed(
+                f"{evidence.location}: {transition} append uncertain for export {token}, digest {evidence.sha256}: {error}"
+            ) from error

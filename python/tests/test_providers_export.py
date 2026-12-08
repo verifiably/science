@@ -1,10 +1,12 @@
 """Provider exports through the sharing dispatcher and real scoped ledger writer."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+import os
 from pathlib import Path
 from shutil import rmtree
 
 import pytest
+from beliefs.errors import SessionLedgerFailed
 from beliefs.session import ArtifactEvidence
 
 from helpers.commons import refused
@@ -59,9 +61,10 @@ def rig(certified_work, monkeypatch):
     remote = Remote()
     monkeypatch.setattr(publication, "transport_for", lambda *_: remote)
     sessions = []
+    terminal_sessions = set()
     registry = SharingRegistry(cfg.sharing_root)
 
-    def open_rig(seed=None, *, archive=False):
+    def open_rig(seed=None, *, archive=False, terminal=False):
         config = cfg
         if archive:
             from beliefs.root import init_store_root
@@ -71,6 +74,8 @@ def rig(certified_work, monkeypatch):
             config = replace(archive_config(cfg), store_root=other_store)
         session = open_session(config)
         sessions.append(session)
+        if terminal:
+            terminal_sessions.add(session)
         options = tuple(InputSpec(name, "string", False, name) for name in ("location", "previous", "resume"))
         decl = Declaration("providers-export", "export providers", WriteClass("sharing"), 8192, options, (), Path("."))
         seed_decl = replace(decl, name="seed", inputs=())
@@ -82,7 +87,11 @@ def rig(certified_work, monkeypatch):
         yield cfg, registry, remote, open_rig
     finally:
         for session in reversed(sessions):
-            session.close()
+            if session in terminal_sessions:
+                with pytest.raises(SessionLedgerFailed):
+                    session.close()
+            else:
+                session.close()
 
 
 def test_export_confirmed_pairs_preserves_direct_imports(rig):
@@ -238,3 +247,40 @@ def test_interrupted_ledger_append_keeps_only_committed_evidence(rig, monkeypatc
         assert pending.sha256 in result
         assert len(remote.objects) == 1
         assert [line.transition for line in sharing_events(cfg.operations_root)] == ["prepared", "completed"]
+
+
+@pytest.mark.parametrize("transition", ["prepared", "completed"])
+def test_terminal_ledger_sync_failure_reports_recovery_without_further_append(rig, monkeypatch, transition):
+    from beliefs.session.ledger import LedgerWriter
+
+    cfg, _, remote, open_rig = rig
+    first, session = open_rig(terminal=True)
+    original = LedgerWriter.append
+    seen = []
+
+    def failed_sync(_fd):
+        raise OSError("interrupted at ledger fsync")
+
+    def cut(writer, line):
+        seen.append(line["line"])
+        if line["line"] == "artifact" and line["transition"] == transition:
+            with monkeypatch.context() as fault:
+                fault.setattr(os, "fsync", failed_sync)
+                return original(writer, line)
+        return original(writer, line)
+
+    with monkeypatch.context() as fault:
+        fault.setattr(LedgerWriter, "append", cut)
+        result = refused(lambda: first.invoke("providers-export", {"location": DEST}, invocation_id="cut"))
+    token = f"{session.session_id}:cut"
+    prepared = next(event for event in sharing_events(cfg.operations_root) if event.transition == "prepared")
+    assert result.code == "outcome-unknown"
+    assert token in result.message and prepared.sha256 in result.message
+    assert seen[-1] == "artifact" and "invocation-close" not in seen
+    assert len(remote.objects) == (1 if transition == "completed" else 0)
+    with pytest.raises(SessionLedgerFailed):
+        session.close()
+    second, _ = open_rig()
+    receipt = second.invoke("providers-export", {"resume": token}).text
+    assert prepared.sha256 in receipt and len(remote.objects) == 1
+    assert [event.transition for event in sharing_events(cfg.operations_root)].count("completed") == 1

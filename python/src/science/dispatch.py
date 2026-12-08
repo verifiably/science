@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from beliefs.errors import (AddressMapConflict, BuildContended, CitationContractMismatch,
-                            SessionSealed, StoreWriteRefused, WriteRefused)
+                            SessionLedgerFailed, SessionSealed, StoreWriteRefused, WriteRefused)
 from beliefs.permit import PermitExceeded
 from beliefs.session import KernelRefusalValue
 
@@ -412,6 +412,9 @@ class Dispatcher:
                 return Outcome(self._replay_outcome(decl, claim.outcome, iid, (0, 0)), iid)
             try:
                 report = self._handlers[decl.name](self._context(), writer, **canonical)
+            except SessionLedgerFailed as caught:
+                # The ledger cannot accept an invocation-close. Keep the handler's recovery evidence.
+                raise Refused(Refusal("outcome-unknown", str(caught)), iid) from caught
             except SessionSealed as caught:
                 self._close_sealed(iid, caught)
             except (*KERNEL_REFUSALS, Refused) as caught:
