@@ -39,10 +39,21 @@ def test_capture_records_the_approval_before_each_write():
     ordered = {title: [step for step in steps if step in writes] for title, steps in sections.items()}
     assert ordered["A new question"] == ["decide", "question", "include"]
     assert ordered["A standing question"] == ["decide", "include"]
-    assert ordered["The project's query"] == ["decide", "revise"]
+    assert ordered["A standing question that selects records"] == ["decide", "revise"]
     assert ordered["No project selected"] == ["project", "project-select", "decide"]
     assert all(not steps for title, steps in ordered.items() if title not in {
-        "A new question", "A standing question", "The project's query", "No project selected"})
+        "A new question", "A standing question", "A standing question that selects records",
+        "No project selected"})
+
+
+def test_capture_revises_a_project_query_only_on_a_disposable_world():
+    """`revise` replaces a whole query without checking the standing one, so capture writes a
+    project's query only where no other writer can lose a clause."""
+    import re
+    text = (REPO_ROOT / "skills" / "discuss" / "question-capture.md").read_text()
+    steps = re.findall(r"^\d+\. `revise [^\n]*(?:\n   [^\n]*)*", text, flags=re.MULTILINE)
+    assert steps
+    assert all("disposable world only" in " ".join(step.split()) for step in steps)
 
 
 def test_capture_steps_name_shipped_commands():

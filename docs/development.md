@@ -207,8 +207,11 @@ workflow expressly allows it: `research-topic` may revise the topic it was asked
 to supplement, and either research skill may add or replace a source identifier
 with `source-correct`. Nothing else is changed. Check command reachability and selected-project
 preconditions before writes; tell the person to use `project-select` rather than
-selecting for them. Check quarry runs when needed, without locating or installing
-it. Follow a workspace's exposure policy before reading results.
+selecting for them. The capture ending of `discuss` states its own departures
+from these rules in `question-capture.md`: it can start with no project selected,
+restores a selection it cleared for one read, selects a project whose creation the
+person approved, and revises a project's query only on a disposable world. Check
+quarry runs when needed, without locating or installing it. Follow a workspace's exposure policy before reading results.
 
 Packaging and frontmatter checks live in `python/tests/test_research_skills.py`;
 adapter regeneration is checked by `python/tests/test_adapters.py`. Behavioral

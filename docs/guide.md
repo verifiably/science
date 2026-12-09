@@ -381,7 +381,9 @@ note. It can also end by keeping a narrowed thought as a question: it looks for 
 standing question first, records the person's approval of the wording as a
 decision, then asks the question and includes it under the selected project. A
 standing question that already selects records is placed by the shared-record rule
-instead, and with no project selected nothing is written until one is.
+instead: the decision records its adoption and the project query that would show
+it, and that query is written only on a disposable world, since `revise` replaces
+a whole query unguarded. With no project selected nothing is written until one is.
 Select a project with `project-select` before writing notes or discovering
 earlier reading notes through a project. Topics can be written without selecting
 a project. Direct promotion of a named reading note (`coord:` address or stored

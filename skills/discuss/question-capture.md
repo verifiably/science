@@ -27,8 +27,8 @@ work that the person may never ask for.
 
 Capture alone departs from the skill's boundaries, in four ways: it may start
 with no project selected; it restores a selection it cleared; it selects a
-project whose creation the person approved; and it revises a project's query
-when the person approves that revision.
+project whose creation the person approved; and, on a disposable world only,
+it revises a project's query when the person approves that revision.
 
 ## Narrow and look
 
@@ -53,10 +53,13 @@ when the person approves that revision.
 
 A proposal is a text file holding exactly what will be written. Write it,
 compute its digest with `sha256sum`, and show the person the whole text and
-the digest. Their answer is the approval; keep their words.
+the digest. Their answer is the approval; keep their words. The world is the
+`world:` line that `views` prints under a selection, or with `--project <any
+project>` when none is selected; in a world with no project yet, write `World:
+read once the project exists` and give it in the decision.
 
     Proposal: keep as a question
-    World: <the world: line of views under the selection>
+    World: <world>
     Project: <name> <pinned project address>
     Question: <the wording, exactly>
     Query: empty
@@ -66,8 +69,8 @@ the digest. Their answer is the approval; keep their words.
 
 For a standing question the `Question:` line is its name and pinned address,
 `Query:` and `Body:` are left out, and `Then:` reads "the question is included
-under the project". A standing question that already selects records takes the
-proposal under "The project's query" instead.
+under the project". A standing question that already selects records has its
+own proposal, in its section.
 
 ## The decision
 
@@ -93,8 +96,10 @@ named as its own section says.
 
 A standing question's decision adds one line after `What it covers`: `The
 question was already standing; this decision does not cover asking it.` Name
-the poser only if they ask to be named. Keep the `pinned:` address the command
-prints.
+the poser only if they ask to be named. Quote only their approving words:
+where those carry a private thought id or a quotation they have not asked to
+include, leave that part out and mark the gap `[...]`. Keep the `pinned:`
+address the command prints.
 
 ## A new question
 
@@ -121,50 +126,62 @@ mint a second question; a missing inclusion is finished with `include`.
 2. `record --address <address>` shows its query. A query with no clauses
    selects nothing, and the question is adopted by inclusion: propose that,
    if it is not done yet, and on approval take the next steps. A query with
-   clauses is placed by the rule: a project shows the question only when the
-   project's query selects one of the same records. Tell the person so and go
-   to "The project's query"; no inclusion is attempted.
+   clauses is placed by the rule, and the next section applies; no inclusion
+   is attempted.
 3. `decide --name "Adopt as a question: <its name>"` records the approval.
 4. `include --address <address>` places it under the project.
 5. `views --kind question` lists it as `included`.
 
 If `include` refuses with `subject-not-empty`, the question gained a record
-after it was read. Report the refusal and continue with "The project's
-query"; that decision then says the approved inclusion was refused.
+after it was read. Report the refusal and stop: the decision stands and names
+the question. The next section says what would place it, as a new proposal.
 
-## The project's query
+## A standing question that selects records
 
-This places a standing question that already selects records. It is one
-proposal, with its own digest, approval and decision.
+The rule places such a question: a project shows it only when the project's
+query selects one of the same records. Capture records the adoption and the
+project query that would show the question. It writes that query only on a
+world its operator has declared disposable, because the write replaces a whole
+query without checking the standing one, and a clause another session adds in
+between is dropped.
 
-    Proposal: show a standing question under a project
+    Proposal: adopt a standing question that selects records
     World: <world>
     Project: <name> <pinned project address>
     Question: <its name> <pinned question address>
     Current query: <the project's query, complete>
     Proposed query: <the complete query after the change>
-    Then: the project's query is replaced by the proposed query.
+    Then: a decision records the adoption and the proposed query. The query
+    is written only on a disposable world.
 
 1. `record --address <project>` gives the current query. The proposed query
    keeps every clause unchanged and adds one clause naming a record the
    question's query selects, chosen with the person:
-   `{"all": [{"addresses": ["<record address>"]}]}`. The question's own query
-   names the candidates.
-2. Tell the person the limit before they approve. The write replaces the
-   whole query and does not check that the query read in step 1 still stands,
-   so a clause another session adds in between is dropped. On a world other
-   sessions write to, they may prefer to keep the proposal as text and stop
-   here. Nothing is then written, and the project does not show the question.
-3. `decide --name "Show <question name> under <project name>"` records the
-   approval. Its Focus line is the question's pinned address, and it covers
-   one revision of the project's query, to the proposed text.
-4. `record --address <project>` once more, immediately before the write. If
-   the query differs from step 1, stop and propose again.
-5. `revise --address <project> --query '<the complete proposed query>'`.
+   `{"all": [{"addresses": ["<record address>"]}]}`. Where the question's
+   query names addresses, those are the candidates; otherwise ask the person
+   which record it selects, and with none known leave `Proposed query:` as
+   `none known` and say so. A candidate must resolve with `record`, and must
+   not be an exposure event: a project's query that names an event claims it.
+2. `decide --name "Adopt as a question: <its name>"` records the approval. Its
+   Focus line is the question's pinned address. Outside a disposable world
+   `What it covers` reads: `No write beyond this decision. It records that the
+   poser takes this standing question as one of the project's, and the project
+   query that would show it: <the proposed query, complete>.` On a disposable
+   world it reads: `One revision of the project's query, to: <the proposed
+   query, complete>.`
+3. Outside a disposable world, stop here. Tell the person that the project
+   does not show the question yet, that the decision now in the project names
+   it and the query that would show it, and that the revision waits for a
+   guarded query write.
+4. `record --address <project>` once more, on a disposable world only,
+   immediately before the write. If the query differs from step 1, stop and
+   propose again.
+5. `revise --address <project> --query '<the complete proposed query>'`, on a
+   disposable world only.
 6. `record --address <project>` shows every earlier clause and the new one,
    in whatever order the store keeps them, and `views --of <question>` lists
-   the project under `shows`. If it does not, the question selects nothing at
-   present: say so and stop.
+   the project under `shows`. If either does not hold, report what both
+   commands print and stop.
 
 ## No project selected
 
@@ -173,31 +190,34 @@ look as above, write the proposal with `Project: none selected`, and show it
 back to the person as a draft. They then do one of two things, and capture
 finishes in the same conversation with a proposal that names the project.
 
-They select an existing project: they run `project-select` themselves, or
-name the project and tell you to run it. `projects` lists them. Never choose
-one for them.
+They select an existing project themselves, with `project-select`; `projects`
+lists them. Never choose one for them, and never run the selection for them.
 
-Or they approve creating one. The proposal gains `New project: <name>`, an
-empty query and one line saying what the project is for. On approval:
+Or they approve creating one. The proposal gains `New project: <name>`, the
+project's query and one line saying what the project is for. The query is
+empty, with one exception: for a standing question that selects records it
+names one of those records, chosen as in step 1 of that section, so that the
+new project shows the question from the start. On approval:
 
-1. `project --name "<name>" --query '{"version": "science.view-query.v1", "clauses": []}' --body "<what it is for>"`.
+1. `project --name "<name>" --query '<the proposed query>' --body "<what it is for>"`.
+   The empty query is `{"version": "science.view-query.v1", "clauses": []}`.
 2. `project-select --target <its address>`. The approval to create the project
    covers selecting it, in this session only.
 3. `decide` records the approval as the project's first decision. In place of
    the `Not retrospective` line it reads `Retrospective for the project, which
    had to exist before a decision could be recorded in it. Recorded before
-   the question and its inclusion.` It covers the project as well.
+   every other write it covers.` Its `What it covers` names the project and
+   its query first, then whatever else the proposal holds.
 
 Then continue at step 2 of "A new question", or step 4 of "A standing
-question". For a standing question that already selects records, the new
-project's query is not empty: it names one of those records from the start,
-and `views --of` then lists the project with no further write.
+question". For a standing question that selects records nothing more is
+written: `views --of <question>` lists the new project under `shows`.
 
 ## Close
 
 End with the question's address and pinned address; the decision's address;
 whether the project shows the question (`included`, by shared records, or not
-shown and what was proposed); the proposal file's path and digest; and anything
-not kept. Say how it is found again: `project-show` or `views --kind question`
+shown and which query would show it); the proposal file's path and digest; and
+anything not kept. Say how it is found again: `project-show` or `views --kind question`
 under the project. Then stop. Offer a critical discussion of the question as
 later work, and start no definition, reading or task unasked.
