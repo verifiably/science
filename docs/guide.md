@@ -377,7 +377,14 @@ into `source-assertion` records offline without re-reading the paper or revising
 the note. Source assertions are attributed readings and are inert in `belief`.
 `/science:research-topic` records a background synthesis as a topic whose query
 names its sources. `/science:discuss` records a critical discussion as a project
-note. Select a project with `project-select` before writing notes or discovering
+note. It can also end by keeping a narrowed thought as a question: it looks for a
+standing question first, records the person's approval of the wording as a
+decision, then asks the question and includes it under the selected project. A
+standing question that already selects records is placed by the shared-record rule
+instead: the decision records its adoption and the project query that would show
+it, and that query is written only on a disposable world, since `revise` replaces
+a whole query unguarded. With no project selected nothing is written until one is.
+Select a project with `project-select` before writing notes or discovering
 earlier reading notes through a project. Topics can be written without selecting
 a project. Direct promotion of a named reading note (`coord:` address or stored
 `note:` id) writes only world

@@ -7,11 +7,60 @@ from science.loader import COMMANDS_ROOT, REPO_ROOT, production_tree
 def test_discuss_is_packaged_byte_for_byte(tmp_path):
     from science.adapters import build_adapter
     build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
-    for name in ("SKILL.md", "discussion-structure.md"):
+    for name in ("SKILL.md", "discussion-structure.md", "question-capture.md"):
         source = REPO_ROOT / "skills" / "discuss" / name
         packaged = tmp_path / "skills" / "discuss" / name
         assert source.is_file() and packaged.is_file()
         assert source.read_bytes() == packaged.read_bytes()
+
+
+def _capture_sections():
+    """The capture reference's sections, each with the commands its numbered steps open with."""
+    import re
+    text = (REPO_ROOT / "skills" / "discuss" / "question-capture.md").read_text()
+    sections = {}
+    for block in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
+        title, _, body = block.partition("\n")
+        steps = re.findall(r"^\d+\. `([a-z][a-z-]*)", body, flags=re.MULTILINE)
+        sections[title.strip()] = steps
+    return sections
+
+
+def test_discuss_links_its_capture_reference():
+    text = (REPO_ROOT / "skills" / "discuss" / "SKILL.md").read_text()
+    assert "](question-capture.md)" in text
+
+
+def test_capture_records_the_approval_before_each_write():
+    """Each write path records its `decide` before the write the approval covers; only a
+    project that does not exist yet is minted ahead of its decision."""
+    writes = {"project", "project-select", "decide", "question", "include", "revise"}
+    sections = _capture_sections()
+    ordered = {title: [step for step in steps if step in writes] for title, steps in sections.items()}
+    assert ordered["A new question"] == ["decide", "question", "include"]
+    assert ordered["A standing question"] == ["decide", "include"]
+    assert ordered["A standing question that selects records"] == ["decide", "revise"]
+    assert ordered["No project selected"] == ["project", "project-select", "decide"]
+    assert all(not steps for title, steps in ordered.items() if title not in {
+        "A new question", "A standing question", "A standing question that selects records",
+        "No project selected"})
+
+
+def test_capture_revises_a_project_query_only_on_a_disposable_world():
+    """`revise` replaces a whole query without checking the standing one, so capture writes a
+    project's query only where no other writer can lose a clause."""
+    import re
+    text = (REPO_ROOT / "skills" / "discuss" / "question-capture.md").read_text()
+    steps = re.findall(r"^\d+\. `revise [^\n]*(?:\n   [^\n]*)*", text, flags=re.MULTILINE)
+    assert steps
+    assert all("disposable world only" in " ".join(step.split()) for step in steps)
+
+
+def test_capture_steps_name_shipped_commands():
+    steps = {step for steps in _capture_sections().values() for step in steps}
+    assert {"decide", "question", "include", "views", "record", "revise"} <= steps
+    for step in steps:
+        assert (COMMANDS_ROOT / step / "command.toml").is_file(), step
 
 
 def test_skill_frontmatter_names_match_directories():

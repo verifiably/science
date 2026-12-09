@@ -1,6 +1,6 @@
 ---
 name: discuss
-description: Use when critically discussing one question, hypothesis, topic, proposition, source or note in a science project, or when asked for independent (double-blind) reasoning about one.
+description: Use when critically discussing one question, hypothesis, topic, proposition, source or note in a science project, when asked for independent (double-blind) reasoning about one, or when a person wants to keep a thought they have narrowed as a question.
 ---
 
 # Discuss
@@ -12,7 +12,8 @@ make no commit, and edit no existing record. First check that science commands a
 reachable and a project is selected. If either is missing, stop with a plain
 message; tell the person to run `project-select` when needed, and never select a
 project yourself. If a literature lookup needs quarry, first check that `quarry`
-runs; stop if unavailable, without locating or installing it.
+runs; stop if unavailable, without locating or installing it. Keeping a
+question, below, is the one ending with its own preconditions.
 
 Before reading text reporting results, follow the workspace's exposure policy in
 its agent guide or protocol. If a paper's status is unresolved, stop at its
@@ -99,6 +100,16 @@ Label identity as not cross-checked.
 `quarry show doi:` supplies bibliographic metadata only. To quote an abstract,
 fetch the exact representation and record its SHA-256, media type, URL and
 the name of the field quoted.
+
+## Keep this as a question
+
+When the person has narrowed a thought to one question and wants to keep it,
+whether they say so or approve its wording and stop, follow
+[question-capture.md](question-capture.md) in place of a discussion note. It
+records their approval with `decide`, then asks the `question` and places it
+under the selected project with `include`, or adopts a standing question. It
+can start with no project selected, and mints nothing until one is. Its
+departures from the boundaries above are stated there and hold for it alone.
 
 ## Follow-ups and closing
 

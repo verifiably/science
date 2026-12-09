@@ -85,7 +85,9 @@ replay. [Sharing](docs/sharing.md) explains acceptance and those retention costs
 
 `/science:discuss` critically examines one focus and records a project note.
 It supports Standard, Q&A and explicitly requested double-blind reasoning; notes
-are dated statements, with world citations checked before writing.
+are dated statements, with world citations checked before writing. A thought
+narrowed to one question can instead be kept: the person's approval is recorded
+as a decision, then the question is asked and placed under the selected project.
 
 `/science:research-topic` scopes a background synthesis, finds or records identified
 sources, and records a complete topic with its source query. Overlapping topics
