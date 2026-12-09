@@ -32,11 +32,12 @@ def _exposure_claims(ctx, preview) -> KeyVals:
 
 def handle(ctx, *, target, to) -> Report:
     require_live_session(ctx)
+    own_corpora = acceptance_inputs(ctx).own_roots
     view = resolve_project_ref(ctx, target)
     destination = parse_destination(to)
     try:
         preview = publication_preview(ctx.world, ctx.coordination(), view, own_pins=ctx.pins(),
-                                      own_corpora=acceptance_inputs(ctx).own_roots)
+                                      own_corpora=own_corpora)
     except EpochUnknown:
         raise Refused(Refusal("no-epoch", f"this world has published no epoch; {REMEDY}")) from None
     except SelectionRefused as refused:
