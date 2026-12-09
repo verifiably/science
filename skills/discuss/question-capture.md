@@ -98,7 +98,9 @@ A standing question's decision adds one line after `What it covers`: `The
 question was already standing; this decision does not cover asking it.` Name
 the poser only if they ask to be named. Quote only their approving words:
 where those carry a private thought id or a quotation they have not asked to
-include, leave that part out and mark the gap `[...]`. Keep the `pinned:`
+include, leave that part out and mark the gap `[...]`. A stand-in's decision
+reads `A stand-in for the poser (<who or what the stand-in is>), in a
+rehearsal on a disposable world,` in place of `The poser,`. Keep the `pinned:`
 address the command prints.
 
 ## A new question
@@ -163,12 +165,15 @@ between is dropped.
    `none known` and say so. A candidate must resolve with `record`, and must
    not be an exposure event: a project's query that names an event claims it.
 2. `decide --name "Adopt as a question: <its name>"` records the approval. Its
-   Focus line is the question's pinned address. Outside a disposable world
-   `What it covers` reads: `No write beyond this decision. It records that the
-   poser takes this standing question as one of the project's, and the project
-   query that would show it: <the proposed query, complete>.` On a disposable
-   world it reads: `One revision of the project's query, to: <the proposed
-   query, complete>.`
+   Focus line is the question's pinned address, and the other lines stay as
+   the template has them, the standing question's line included. The `What it
+   covers` paragraph is replaced whole. Outside a disposable world it reads:
+   `What it covers: no write beyond this decision. It records that the poser
+   takes this standing question as one of project <pinned project address>'s,
+   and the project query that would show it: <the proposed query, complete>.`
+   On a disposable world it reads: `What it covers: one revision of the query
+   of project <pinned project address>, to: <the proposed query, complete>.
+   It covers no other write.`
 3. Outside a disposable world, stop here. Tell the person that the project
    does not show the question yet, that the decision now in the project names
    it and the query that would show it, and that the revision waits for a
@@ -218,6 +223,6 @@ written: `views --of <question>` lists the new project under `shows`.
 End with the question's address and pinned address; the decision's address;
 whether the project shows the question (`included`, by shared records, or not
 shown and which query would show it); the proposal file's path and digest; and
-anything not kept. Say how it is found again: `project-show` or `views --kind question`
+anything not kept. With more than one question kept, give these for each. Say how it is found again: `project-show` or `views --kind question`
 under the project. Then stop. Offer a critical discussion of the question as
 later work, and start no definition, reading or task unasked.
