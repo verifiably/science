@@ -683,11 +683,20 @@ reproduce the original payload directly should pass the reported
 `--workflow-environment <key>`.
 
 Preparation installs the workflow project's locked runtime dependencies. Declare
-`snakemake==8.11.4` in `[project].dependencies`. Preparation skips development
+`snakemake==9.27.2` in `[project].dependencies`. Preparation skips development
 dependency groups, so a pin only in a development group is insufficient. The
 closure check refuses with `closure-unsupported` if Snakemake is missing from
-the prepared environment (`selected venv does not install snakemake`) or its
-installed version differs from 8.11.4.
+the prepared environment (`selected venv does not install snakemake`) or, for a
+new run, its installed version differs from 9.27.2. Omitting
+`workflow_environment` runs on the Science interpreter's own Snakemake, which is
+also 9.27.2.
+
+`verify` also admits a retained prepared environment with Snakemake 8.11.4, so a
+run produced before the 9.27.2 upgrade still replays when the caller passes that
+run's original `--workflow-environment <key>`. The kernel launches it with the
+8.11.4 trace handler and applies the same recipe identity check before launch.
+A historical 8.11.4 run that used the Science interpreter has no such
+environment to pass, and no longer replays.
 
 Confined sandboxes still expose no ambient host shell binaries beyond the
 confined mount plan, so workflows using `shell:` rules that depend on host
