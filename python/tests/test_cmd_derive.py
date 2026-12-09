@@ -417,8 +417,7 @@ def test_derive_propagates_kernel_refusal_after_execution_begins_without_contrac
         '    input: "inputs/raw.tsv"\n'
         '    output: "out.tsv"\n'
         '    run:\n'
-        '        import sys\n'
-        '        sys.exit(1)\n'
+        '        raise RuntimeError("job fails after execution begins")\n'
     )
 
     payload = {

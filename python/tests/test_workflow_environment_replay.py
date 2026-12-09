@@ -157,7 +157,7 @@ def test_cross_client_cli_derive_run_and_verify_with_selected_workflow_environme
     cache_dir = _uv_cache_dir()
     base_env = _clean_env(tmp_path, cache_dir)
 
-    # 1. Build locked workflow project (snakemake 8.11.4 + wf-replay-sentinel absent from both Science clients).
+    # 1. Build locked workflow project (snakemake 9.27.2 + wf-replay-sentinel absent from both Science clients).
     wheels_dir = tmp_path / "wheels"
     sentinel_whl = _build_wheel(
         wheels_dir,
@@ -172,7 +172,7 @@ def test_cross_client_cli_derive_run_and_verify_with_selected_workflow_environme
         'name = "wf-replay-demo"\n'
         'version = "0.1.0"\n'
         'requires-python = ">=3.11"\n'
-        'dependencies = ["snakemake==8.11.4", "wf-replay-sentinel==0.1.0"]\n\n'
+        'dependencies = ["snakemake==9.27.2", "wf-replay-sentinel==0.1.0"]\n\n'
         "[tool.uv.sources]\n"
         f'wf-replay-sentinel = {{ path = "{sentinel_whl}" }}\n'
     )
@@ -646,6 +646,62 @@ def test_mm_lock_native_imports_and_gse24080_shell_rule_on_certified_host(
         assert shell_refusal.value.refusal.data["kind"] == "RunRefused"
         assert shell_refusal.value.refusal.data["reason"] == "execution-failed"
         detail = shell_refusal.value.refusal.data.get("detail", "")
-        assert "Cannot set bash as default shell" in detail, detail
-        assert "Cannot fall back to sh" in detail, detail
+        assert "No such file or directory: '/bin/sh'" in detail, detail
         assert "Error in rule expression" in detail, detail
+
+
+def test_new_derive_refuses_a_snakemake_8_workflow_environment(certified_work, tmp_path, monkeypatch):
+    """New runs require the admitted engine; a prepared 8.11.4 environment serves replay only."""
+    _require_certified_confinement()
+    from helpers.world import open_rig
+    from science.refusal import Refused
+    from science.workflow_environment import prepare_environment
+
+    cache_dir = _uv_cache_dir()
+    env = _clean_env(tmp_path, cache_dir)
+    for name in ("HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"):
+        monkeypatch.setenv(name, env[name])
+    if cache_dir:
+        monkeypatch.setenv("UV_CACHE_DIR", cache_dir)
+    project = tmp_path / "wf-snakemake-8"
+    project.mkdir()
+    (project / "pyproject.toml").write_text(
+        "[project]\n"
+        'name = "wf-snakemake-8"\n'
+        'version = "0.1.0"\n'
+        'requires-python = ">=3.11"\n'
+        'dependencies = ["snakemake==8.11.4"]\n'
+    )
+    locked = subprocess.run(["uv", "lock", "--no-config"], cwd=project, env=env, capture_output=True, text=True, timeout=180)
+    assert locked.returncode == 0, locked.stderr
+
+    cfg = build_belief_world(certified_work)
+    key = prepare_environment(project, cfg.operations_root)
+    raw_file = tmp_path / "raw.tsv"
+    raw_file.write_bytes(b"x\n")
+    code = certified_work / "engine_8_wf"
+    (code / "workflow").mkdir(parents=True)
+    (code / "workflow" / "Snakefile").write_text(
+        'rule go:\n    input: "inputs/raw.tsv"\n    output: "out.tsv"\n'
+        '    run:\n        import pathlib\n        pathlib.Path(output[0]).write_text("ok\\n")\n'
+    )
+    with open_rig(cfg, ("dataset", "derive")) as (d, ctx):
+        raw_id = _ref_from(d.invoke("dataset", {"path": str(raw_file), "title": "raw"}).text, "dataset:")
+        runs_before = sum(1 for n in ctx.write_view().iter_stored() if n.kind == "run")
+        with pytest.raises(Refused) as caught:
+            d.invoke(
+                "derive",
+                {
+                    "dataset": raw_id,
+                    "code": str(code),
+                    "entrypoint": "engine_8_wf/workflow/Snakefile",
+                    "targets": ["out.tsv"],
+                    "title": "engine 8 derive",
+                    "workflow_environment": key,
+                },
+            )
+        refusal = caught.value.refusal
+        assert refusal.code == "kernel-refused"
+        assert refusal.data["reason"] == "closure-unsupported"
+        assert refusal.data["detail"] == "selected venv installs snakemake '8.11.4', expected 9.27.2"
+        assert sum(1 for n in ctx.write_view().iter_stored() if n.kind == "run") == runs_before
