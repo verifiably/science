@@ -117,6 +117,48 @@ def test_preview_refuses_duplicate_claimed_carriers(reopened):
     assert cid in refusal.message and "more than one configured root" in refusal.message
 
 
+def test_publish_refuses_duplicate_claimed_carriers(reopened):
+    cfg = reopened.b
+    cid = a_identity(reopened.a)["corpus_id"]
+    source = SharingRegistry(cfg.sharing_root).root_for(cid).resolve()
+    twin = cfg.world.world_root.parent / "twin"
+    shutil.copytree(source, twin)
+    shutil.copytree(metadata_root_for(source), metadata_root_for(twin))
+    cfg = replace(cfg, world=replace(cfg.world, corpus_roots=(*cfg.world.corpus_roots, twin)))
+    destination = twin.parent / "destination"
+    destination.mkdir()
+    with open_rig(cfg, ("publish",)) as (d, ctx):
+        before = tuple(ctx.write_view().iter_stored())
+        refusal = refused(lambda: d.invoke("publish", {"target": "b", "to": str(destination)}))
+        assert tuple(ctx.write_view().iter_stored()) == before
+    assert refusal.code == "invalid-input"
+    assert cid in refusal.message and "more than one configured root" in refusal.message
+    assert list(destination.iterdir()) == []
+
+
+@pytest.mark.parametrize("command", ["publish-preview", "publish"])
+def test_duplicate_markerless_carriers_refuse_as_kernel_resolution_refused(reopened, command):
+    cfg = reopened.b
+    own = cfg.write_root
+    cid = load_manifest(own).corpus_id
+    twin = cfg.world.world_root.parent / "twin-own"
+    shutil.copytree(own, twin)
+    shutil.copytree(metadata_root_for(own), metadata_root_for(twin))
+    cfg = replace(cfg, world=replace(cfg.world, corpus_roots=(*cfg.world.corpus_roots, twin)))
+    destination = twin.parent / "destination"
+    destination.mkdir()
+    if command == "publish":
+        with open_rig(cfg, (command,)) as (d, ctx):
+            before = tuple(ctx.write_view().iter_stored())
+            refusal = refused(lambda: d.invoke(command, {"target": "b", "to": str(destination)}))
+            assert tuple(ctx.write_view().iter_stored()) == before
+    else:
+        refusal = refused(lambda: read_rig(cfg, command).invoke(command, {"target": "b", "to": str(destination)}))
+    assert refusal.code == "kernel-refused" and refusal.data == {"kind": "ResolutionRefused"}
+    assert cid in refusal.message and str(own) in refusal.message and str(twin) in refusal.message
+    assert list(destination.iterdir()) == []
+
+
 @pytest.mark.parametrize("command", ["publish-preview", "publish"])
 @pytest.mark.parametrize("count", [0, 2], ids=["missing-write-mount", "duplicate-write-mount"])
 def test_publication_requires_exactly_one_write_mount(fresh, monkeypatch, command, count):
