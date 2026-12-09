@@ -48,7 +48,7 @@ reproduce this build.
 
 | Sibling | Git revision |
 | --- | --- |
-| beliefs | `153c28d0178ec08482dcc31458a3adb760ee1bc0` |
+| beliefs | `d1b840e439d224febf84bd6350e2963bc2b55b69` |
 | atoms | `855dbaa882a2de755d15b625822e448cba7489d5` |
 | nodes | `527a271721995f55b2311ac4957c09f4f1f3204e` |
 
