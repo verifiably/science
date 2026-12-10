@@ -72,6 +72,7 @@ def test_redirected_retry_after_and_rehash(certified_work):
     replies = [redirect, (429, b"", {"Retry-After": "4"}), redirect, (200, b"xy", {})]
     assert run(j, replies, clock) == [("a.org", 0), ("b.org", 0), ("a.org", 4), ("b.org", 4)]
     assert j.requests[0].size == 2 and j.requests[0].expanded
+    assert [a.status for a in j.requests[0].attempts] == [429, 200]
     assert run(j, [], clock) == []
     digest = j.requests[0].digest.split(":")[1]
     obj = j.path / "objects" / digest
@@ -185,9 +186,15 @@ def test_retry_after_delays_a_start_already_waiting_for_its_slot(certified_work)
     raw = plan("https://x.org/a", "https://x.org/b")
     bounds = AcquisitionBounds(max_in_flight=2, backoff_ms=0)
     j = Journal.create(certified_work, raw, bounds, protected=())
-    clock = ThreadClock(lambda: until(lambda: j.requests[0].failures == 1 or j.requests[0].state == "fetched"))
-    server = Server(clock, {"/a": [(429, b"", {"Retry-After": "5"}), (200, b"a", {})], "/b": [(200, b"b", {})]},
-                    lambda path: path == "/a" and until(lambda: j.requests[1].opened or j.requests[1].attempts))
+    waiting = threading.Event()  # /b is inside its pacing sleep, its slot already reserved
+
+    def on_sleep():
+        waiting.set()
+        until(lambda: j.requests[0].failures == 1 or j.requests[0].state == "fetched")
+
+    server = Server(ThreadClock(on_sleep),
+                    {"/a": [(429, b"", {"Retry-After": "5"}), (200, b"a", {})], "/b": [(200, b"b", {})]},
+                    lambda path: path == "/a" and not j.requests[0].attempts and until(waiting.is_set))
     server.serve(j)
     opens, closes = rows(j, "attempt-open"), rows(j, "attempt-close")
     assert opens[:2] == [1, 2] and closes[0] == 1
