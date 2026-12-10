@@ -207,6 +207,82 @@ the same ID and inputs replays it; changing inputs under that ID refuses.
 Record addresses identify records; invocation IDs identify calls. A continuation
 cursor is an opaque page token, not either kind of identity.
 
+## Querying a public dataset catalog
+
+The data repository's public dataset catalog (`public-dataset-index`) is an
+ordinary derived dataset. Its `studies.parquet` holds one row per study
+observation, keyed by `(provider, accession, snapshot)`: the reporting source
+(`geo` or `biostudies`), the canonical accession (`geo:GSE137545`,
+`arrayexpress:E-MTAB-6105`) and the tree digest of that provider's sealed
+acquisition. `manifest.json`, `datapackage.json` and `README.md` ship beside it.
+Reading the catalog needs no writer service and no new record kind.
+
+1. Export the catalog by its dataset reference into a fresh directory whose parent
+   exists:
+
+   ```sh
+   uv run science export-run --dataset dataset:sha256:<catalog> --to /absolute/path/catalog
+   ```
+
+   Every target is checked against the producing run's result manifest, and the
+   report names that run. Exporting again into another fresh directory gives the
+   same bytes. Keep the dataset reference with any result you derive.
+
+2. Query `studies.parquet` locally with any Parquet reader. In DuckDB SQL, the
+   expression studies are:
+
+   ```sql
+   SELECT provider, accession, snapshot, title, platforms, sample_count, publications
+   FROM read_parquet('catalog/studies.parquet')
+   WHERE list_has_any(mapped_modalities,
+                      ['expression_array', 'expression_rna_seq', 'expression_other'])
+   ORDER BY provider, accession, snapshot;
+   ```
+
+   Save it as `expression.sql` beside the export and run it with, for example,
+   `uv run --no-project --with duckdb python -c "import duckdb, sys; print(duckdb.sql(open(sys.argv[1]).read()).fetchall())" expression.sql`.
+   Each row is one provider's observation. A study with several expression
+   assays counts once, and a study that both archives describe (a GEO series and
+   its ArrayExpress mirror) counts once per provider. A null `sample_count` is
+   unknown; `0` is a reported zero. A study whose assay terms are missing or
+   unmapped cannot match, so list those separately to see what the filter could
+   miss:
+
+   ```sql
+   SELECT provider, accession, raw_assays, mapped_modalities
+   FROM read_parquet('catalog/studies.parquet')
+   WHERE len(mapped_modalities) = 0 OR list_contains(mapped_modalities, 'unknown')
+   ORDER BY provider, accession, snapshot;
+   ```
+
+   A study with a matching assay and an unmapped one appears in both lists. On the
+   data repository's two-provider fixture, the first query returns five of six
+   observations, and the second returns one study with no assay annotation and
+   one with an unmapped term beside an array assay.
+
+3. Check the lineage. `uv run science record --address <run>` on the reported run
+   shows the normalized GEO dataset as `transforms`, the primary input, and the
+   normalized BioStudies dataset as `reads`. `manifest.json` lists each input's
+   provider, role, table digest, row count and raw snapshot. `derive` staged both
+   inputs under `inputs/<resource name>`. Each provider prefixes its resource names
+   (`geo-studies.parquet`, `biostudies-studies.parquet`, and likewise for its
+   manifest, datapackage and README), so the two inputs never collide.
+
+4. Find a row's source record. `record --address` on a normalized dataset names
+   its sealed raw ancestor in `lineage-basis`. That raw dataset's `data` resource
+   carries the `sha256-tree` digest in the row's `snapshot`. In a copy of that
+   tree whose digest you have checked, open `source_member` and select by
+   `source_selector`. `accession=GSE137545` names a Parquet column and value;
+   `accno=E-MTAB-6105` names the field of a per-study JSON file. Science does not
+   export an acquired tree's bytes. Use the producer's copy or a repeated
+   acquisition, once it matches the digest.
+
+5. Cite what the catalog supports. The catalog dataset reference and an
+   observation key cite the metadata a source reported about a study. They do not
+   pin the study's assay data. Analyzed files need their own dataset declaration
+   and verified digests when you take them up, and reserving a study is a
+   separate program action.
+
 ## Building for a research program
 
 A research program keeps its workflows, scripts, environments, notebooks and
