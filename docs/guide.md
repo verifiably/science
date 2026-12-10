@@ -232,7 +232,8 @@ Reading the catalog needs no writer service and no new record kind.
    expression studies are:
 
    ```sql
-   SELECT provider, accession, snapshot, title, platforms, sample_count, publications
+   SELECT 'dataset:sha256:<catalog>' AS catalog,
+          provider, accession, snapshot, title, platforms, sample_count, publications
    FROM read_parquet('catalog/studies.parquet')
    WHERE list_has_any(mapped_modalities,
                       ['expression_array', 'expression_rna_seq', 'expression_other'])
@@ -241,7 +242,8 @@ Reading the catalog needs no writer service and no new record kind.
 
    Save it as `expression.sql` beside the export and run it with, for example,
    `uv run --no-project --with duckdb python -c "import duckdb, sys; print(duckdb.sql(open(sys.argv[1]).read()).fetchall())" expression.sql`.
-   Each row is one provider's observation. A study with several expression
+   The first column repeats the exported reference, so the result carries its
+   catalog. Each row is one provider's observation. A study with several expression
    assays counts once, and a study that both archives describe (a GEO series and
    its ArrayExpress mirror) counts once per provider. A null `sample_count` is
    unknown; `0` is a reported zero. A study whose assay terms are missing or
@@ -270,9 +272,11 @@ Reading the catalog needs no writer service and no new record kind.
 
 4. Find a row's source record. `record --address` on a normalized dataset names
    its sealed raw ancestor in `lineage-basis`. That raw dataset's `data` resource
-   carries the `sha256-tree` digest in the row's `snapshot`. In a copy of that
-   tree whose digest you have checked, open `source_member` and select by
-   `source_selector`. `accession=GSE137545` names a Parquet column and value;
+   carries the `sha256-tree` digest in the row's `snapshot`. Science has no
+   read-only command that computes a tree digest; compute it over a local copy
+   with the kernel's `beliefs.tree` module (the `science.dataset-tree.v1` rule),
+   which the producer's workflows reimplement. In a copy whose digest equals the
+   snapshot, open `source_member` and select by `source_selector`. `accession=GSE137545` names a Parquet column and value;
    `accno=E-MTAB-6105` names the field of a per-study JSON file. Science does not
    export an acquired tree's bytes. Use the producer's copy or a repeated
    acquisition, once it matches the digest.
