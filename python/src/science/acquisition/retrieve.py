@@ -221,9 +221,10 @@ class _Run:
     def _fetch(self, seq):
         """Attempt one request until it leaves pending or the run stops."""
         j, policy = self.journal, self.journal.bounds
-        while not self.stop.is_set():
+        while True:
             with self.lock:
-                if self.closed:
+                # The run sets stop before it closes, so this also refuses a closed run.
+                if self.stop.is_set():
                     return
                 request = j.requests[seq - 1]
                 j.append("attempt-open", seq=seq, started_at=self.stamp())

@@ -294,6 +294,7 @@ def test_a_faulting_request_stops_the_others_retrying(certified_work):
     with pytest.raises(RuntimeError, match="worker fault"):
         Server(RealClock(), {"/a": [(200, b"a", {})], "/b": [(503, b"", {})] * 3}, hold).serve(j)
     assert time.monotonic() - started < 2 and len(j.requests[1].attempts) == 1
+    assert j.requests[1].opened is None  # no attempt opens once the run has stopped
 
 
 def test_an_interrupted_drain_leaves_no_journal_write_behind(certified_work, monkeypatch):
