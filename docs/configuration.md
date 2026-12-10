@@ -170,6 +170,7 @@ Two members with identical bytes count twice toward the logical set size.
 | `attempts` | 3 | completed retryable failures per budget |
 | `min_interval_ms` | 1000 | milliseconds between contacts with one host |
 | `backoff_ms` | 1000 | milliseconds of initial retry delay |
+| `max_in_flight` | 1 | requests in flight at once for the set |
 
 The two durations accept zero. The other settings require positive integers.
 
