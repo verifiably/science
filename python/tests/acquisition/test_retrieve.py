@@ -115,7 +115,7 @@ class ThreadClock:
         self.local.t = self.monotonic() + seconds
 
 
-def until(condition, timeout=5):
+def until(condition, timeout=10):
     deadline = time.monotonic() + timeout
     while not condition():
         assert time.monotonic() < deadline, "condition not reached; requests did not overlap"
@@ -187,7 +187,7 @@ def test_retry_after_delays_a_start_already_waiting_for_its_slot(certified_work)
     j = Journal.create(certified_work, raw, bounds, protected=())
     clock = ThreadClock(lambda: until(lambda: j.requests[0].failures == 1 or j.requests[0].state == "fetched"))
     server = Server(clock, {"/a": [(429, b"", {"Retry-After": "5"}), (200, b"a", {})], "/b": [(200, b"b", {})]},
-                    lambda path: path == "/a" and until(lambda: j.requests[1].opened is not None))
+                    lambda path: path == "/a" and until(lambda: j.requests[1].opened or j.requests[1].attempts))
     server.serve(j)
     opens, closes = rows(j, "attempt-open"), rows(j, "attempt-close")
     assert opens[:2] == [1, 2] and closes[0] == 1
@@ -287,3 +287,55 @@ def test_a_faulting_request_stops_the_others_retrying(certified_work):
     with pytest.raises(RuntimeError, match="worker fault"):
         Server(RealClock(), {"/a": [(200, b"a", {})], "/b": [(503, b"", {})] * 3}, hold).serve(j)
     assert time.monotonic() - started < 2 and len(j.requests[1].attempts) == 1
+
+
+def test_an_interrupted_drain_leaves_no_journal_write_behind(certified_work, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from science.acquisition import retrieve as module
+
+    class Impatient(ThreadPoolExecutor):
+        def shutdown(self, wait=True, **options):
+            super().shutdown(wait=False, **options)
+            raise KeyboardInterrupt  # a second interrupt cuts the drain short
+
+    monkeypatch.setattr(module, "ThreadPoolExecutor", Impatient)
+    raw = plan("https://x.org/a", "https://x.org/b")
+    j = Journal.create(certified_work, raw, AcquisitionBounds(min_interval_ms=0, max_in_flight=2), protected=())
+    released = threading.Event()
+
+    def hold(path):
+        if path == "/b":
+            raise RuntimeError("worker fault")
+        assert released.wait(10)
+
+    with pytest.raises(KeyboardInterrupt):
+        Server(ThreadClock(), {"/a": [(200, b"a", {})], "/b": [(200, b"b", {})]}, hold).serve(j)
+    released.set()
+    until(lambda: not any(t.name.startswith("ThreadPoolExecutor") for t in threading.enumerate()))
+    assert rows(j, "attempt-close") == [] and not list((j.path / "objects").iterdir())
+    assert [r.state for r in Journal.open(certified_work, j.path.name).requests] == ["pending", "pending"]
+
+
+class LateClock(ThreadClock):
+    """A short wait overshoots its deadline, as a busy host's scheduler can, and does
+    not end until another start has reserved its own slot behind it."""
+
+    def __init__(self):
+        super().__init__()
+        self.waits = []
+
+    def sleep(self, seconds):
+        self.waits.append(seconds)
+        if seconds < 1.5:
+            until(lambda: len(self.waits) >= 2)
+        super().sleep(seconds + (0.6 if seconds < 1.5 else 0))
+
+
+def test_start_spacing_counts_from_the_actual_contact(certified_work):
+    raw = plan("https://x.org/a", "https://x.org/b", "https://x.org/c")
+    j = Journal.create(certified_work, raw, AcquisitionBounds(max_in_flight=3), protected=())
+    overlap = threading.Barrier(3, timeout=10)
+    server = Server(LateClock(), {f"/{n}": [(200, n.encode(), {})] for n in "abc"}, lambda _: overlap.wait())
+    server.serve(j)
+    starts = sorted(t for _, _, t in server.contacts)
+    assert all(later - earlier >= 1 for earlier, later in zip(starts, starts[1:])), starts

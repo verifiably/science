@@ -90,9 +90,11 @@ class _Stopped(Exception):
 class _Pacing:
     """Spacing between request starts per host, shared by every in-flight request.
 
-    A start reserves its slot under the lock and waits without it. A Retry-After from
-    any attempt blocks its answering host; a start that wakes inside that block
-    reserves again, so waiting starts honour it too."""
+    A start reserves its slot under the lock and waits without it. On waking it
+    starts only if the host's Retry-After block has passed and a full interval has
+    elapsed since the host's last actual contact; otherwise it reserves again. So
+    a waiting start honours a Retry-After from any attempt, and a late waker cannot
+    shorten the next start's spacing."""
 
     def __init__(self, transport, intervals, min_interval, monotonic, sleep, stop):
         self.transport, self.intervals, self.min_interval = transport, intervals, min_interval
@@ -100,6 +102,7 @@ class _Pacing:
         self.lock = threading.Lock()
         self.next_start = {}
         self.blocked = {}
+        self.contacted = {}
 
     def _reserve(self, host, interval):
         slot = max(self.monotonic(), self.next_start.get(host, 0), self.blocked.get(host, 0))
@@ -120,7 +123,10 @@ class _Pacing:
                 if self.stop.is_set():
                     raise _Stopped
                 with self.lock:
-                    if self.blocked.get(host, 0) <= slot:
+                    now = self.monotonic()
+                    if now >= self.blocked.get(host, 0) and now >= self.contacted.get(host, now - interval) + interval:
+                        self.contacted[host] = now
+                        self.next_start[host] = max(self.next_start[host], now + interval)
                         break
                     slot = self._reserve(host, interval)
             answering.append(host)
@@ -146,16 +152,28 @@ class _Run:
         self.pacing = _Pacing(transport, journal.plan.intervals, journal.bounds.min_interval_ms / 1000,
                               monotonic, self.sleep, self.stop)
         self.lock = threading.Lock()
+        self.closed = False  # set as the run unwinds; a worker still running writes nothing after it
         self.total = sum(r.size for r in journal.requests if r.state == "fetched")
 
     def retrieve(self):
+        limit = self.journal.bounds.max_in_flight
+        with self.journal.retrieving():
+            try:
+                self._dispatch(limit, ThreadPoolExecutor(max_workers=limit))
+            finally:
+                # A second interrupt can cut the drain short, and the marker and directory
+                # locks go with this frame. Wait out any write in progress and refuse the rest.
+                self.closed = True
+                with self.lock:
+                    pass
+
+    def _dispatch(self, limit, executor):
         j = self.journal
-        limit = j.bounds.max_in_flight
         flying = {}
         dispatched = 0  # requests before this index have been dispatched or passed over
         cursor = 0  # requests before this index have been queued for expansion or expanded
         frontier = []
-        with j.retrieving(), ThreadPoolExecutor(max_workers=limit) as pool:
+        with executor as pool:
             try:
                 while True:
                     while len(flying) < limit and dispatched < len(j.requests):
@@ -205,6 +223,8 @@ class _Run:
         j, policy = self.journal, self.journal.bounds
         while not self.stop.is_set():
             with self.lock:
+                if self.closed:
+                    return
                 request = j.requests[seq - 1]
                 j.append("attempt-open", seq=seq, started_at=self.stamp())
                 bound = min(policy.max_response_bytes, policy.max_total_bytes - self.total)
@@ -219,6 +239,10 @@ class _Run:
                 retry_after = result.retry_after
                 self.pacing.block(answering[-1], retry_after)
             with self.lock:
+                if self.closed:
+                    if isinstance(result, Retrieved):
+                        result.path.unlink()
+                    return
                 j.append("attempt-close", seq=seq, completed_at=self.stamp(), **self._close(request, result))
                 after = j.requests[seq - 1]
             if after.state != "pending":
