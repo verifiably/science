@@ -346,3 +346,12 @@ def test_start_spacing_counts_from_the_actual_contact(certified_work):
     server.serve(j)
     starts = sorted(t for _, _, t in server.contacts)
     assert all(later - earlier >= 1 for earlier, later in zip(starts, starts[1:])), starts
+
+
+def test_a_refused_first_hop_is_recorded_not_attempted(certified_work):
+    j = Journal.create(certified_work, plan("https://x.org/a"), AcquisitionBounds(min_interval_ms=0), protected=())
+    with locked_directory(j.path, "set-busy"):
+        retrieve_set(j, seam=UrlSeam(lambda host, port: ["127.0.0.1"], lambda hop, timeout: pytest.fail("contacted")),
+                     sleep=lambda seconds: None, stamp=lambda: "t")
+    attempt, = j.requests[0].attempts
+    assert (j.requests[0].state, attempt.outcome, attempt.failure) == ("failed", "not-attempted", "non-public-address")
