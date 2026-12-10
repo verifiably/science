@@ -152,3 +152,18 @@ def test_reopen_refuses_invalid_sealing_row_at_its_position(certified_work, inva
     with pytest.raises(Refused, match=f"journal line {j.position + 1}:"):
         Journal.open(certified_work, j.path.name, repair=True)
     assert path.read_bytes() == before
+
+
+def test_a_set_created_before_max_in_flight_reopens_with_one_in_flight(certified_work):
+    import json
+    from dataclasses import asdict
+    from beliefs.identity import v1
+
+    j = create(certified_work)
+    policy = v1.encode({k: v for k, v in asdict(AcquisitionBounds()).items() if k != "max_in_flight"})
+    (j.path / "bounds.json").write_bytes(policy)
+    journal = j.path / "journal.v1"
+    first, rest = journal.read_bytes().split(b"\n", 1)
+    header = dict(json.loads(first), bounds="sha256:" + hashlib.sha256(policy).hexdigest())
+    journal.write_bytes(v1.encode(header) + b"\n" + rest)
+    assert Journal.open(certified_work, j.path.name).bounds.max_in_flight == 1

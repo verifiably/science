@@ -15,6 +15,7 @@ class AcquisitionBounds:
     attempts: int = 3
     min_interval_ms: int = 1_000
     backoff_ms: int = 1_000
+    max_in_flight: int = 1
 
     def __post_init__(self):
         for field in fields(self):

@@ -64,9 +64,8 @@ def _status(ops, token):
             detail["expansion"] = {"state": "active" if code == "set-busy" else code,
                                    "identity": j.plan.source["traversal_identity"], "detail": exc.refusal.message, **info}
     counts = Counter(dict.fromkeys(("active", "pending", "failed", "fetched", "abandoned"), 0))
-    active_seq = j.active_seq()
     for seq, request in enumerate(j.requests, 1):
-        state = "active" if seq == active_seq else request.state
+        state = "active" if seq in j.live else request.state
         counts[state] += 1
     return {"set": token, **detail, **counts, "bytes": sum(r.size or 0 for r in j.requests), **(j.receipt or {})}
 

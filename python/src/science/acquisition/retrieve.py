@@ -6,7 +6,9 @@ import hashlib
 import os
 import re
 import stat
+import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 
 from beliefs.holdings.transport import Failed, NotAttempted, RetrievalBounds, Retrieved, UrlSeam, retrieve, url_seam
@@ -67,8 +69,9 @@ def _install(directory, result):
     sync_dir(directory)
 
 
-def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=time.sleep, stamp=_stamp):
-    """The start/resume caller holds both nonblocking directory locks."""
+def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=None, stamp=_stamp):
+    """The start/resume caller holds both nonblocking directory locks. Without `sleep`,
+    waits end early when the run stops, so an interrupt drains promptly."""
     members = verified_members(journal)
     with worker_for(journal.plan.source, journal.bounds.max_requests) as worker:
         expansion = Reconciliation(journal, worker) if worker else None
@@ -77,74 +80,176 @@ def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=time.sle
             worker.sync()
             expansion.commit(pending)
         clean_work_files(journal, members.values())
-        _retrieve(journal, expansion, seam, monotonic, sleep, stamp)
+        _Run(journal, expansion, seam, monotonic, sleep, stamp).retrieve()
 
 
-def _retrieve(journal, expansion, seam, monotonic, sleep, stamp):
-    policy = journal.bounds
-    transport = seam if seam is not None else url_seam()
-    deadlines = {}
-    answering_host = None
+class _Stopped(Exception):
+    """A paced start abandoned because the run is stopping; its attempt stays open."""
 
-    def connect(approved, timeout):
-        nonlocal answering_host
-        host = approved.host
-        remaining = deadlines.get(host, 0) - monotonic()
-        if remaining > 0:
-            sleep(remaining)
-        interval = max(policy.min_interval_ms / 1000, float(journal.plan.intervals.get(host, 0)))
-        deadlines[host] = monotonic() + interval
-        answering_host = host
-        return transport.connect(approved, timeout)
 
-    paced = UrlSeam(transport.resolve, connect)
-    total = sum(r.size for r in journal.requests if r.state == "fetched")
-    frontier = []
-    for seq, prior in enumerate(journal.requests, 1):
-        if prior.state == "failed":
-            journal.append("budget-renewed", seq=seq)
-        while (request := journal.requests[seq - 1]).state == "pending":
-            with journal.recording(seq):
-                journal.append("attempt-open", seq=seq, started_at=stamp())
-                bound = min(policy.max_response_bytes, policy.max_total_bytes - total)
-                result = retrieve(request.seed.url, RetrievalBounds(60, bound, 5), paced, journal.path / "scratch")
-                close = {}
-                retry_after = 0
-                if isinstance(result, Retrieved):
-                    close["status"] = result.status
-                    close["headers"] = dict(result.headers)
-                    if request.seed.expected is not None and result.digest != request.seed.expected:
-                        result.path.unlink()
-                        close.update(outcome="failed", failure="expected-mismatch")
+class _Pacing:
+    """Spacing between request starts per host, shared by every in-flight request.
+
+    A start reserves its slot under the lock and waits without it. A Retry-After from
+    any attempt blocks its answering host; a start that wakes inside that block
+    reserves again, so waiting starts honour it too."""
+
+    def __init__(self, transport, intervals, min_interval, monotonic, sleep, stop):
+        self.transport, self.intervals, self.min_interval = transport, intervals, min_interval
+        self.monotonic, self.sleep, self.stop = monotonic, sleep, stop
+        self.lock = threading.Lock()
+        self.next_start = {}
+        self.blocked = {}
+
+    def _reserve(self, host, interval):
+        slot = max(self.monotonic(), self.next_start.get(host, 0), self.blocked.get(host, 0))
+        self.next_start[host] = slot + interval
+        return slot
+
+    def seam(self, answering):
+        """A seam for one attempt, which appends each host it contacts to `answering`."""
+        def connect(approved, timeout):
+            host = approved.host
+            interval = max(self.min_interval, float(self.intervals.get(host, 0)))
+            with self.lock:
+                slot = self._reserve(host, interval)
+            while True:
+                remaining = slot - self.monotonic()
+                if remaining > 0:
+                    self.sleep(remaining)
+                if self.stop.is_set():
+                    raise _Stopped
+                with self.lock:
+                    if self.blocked.get(host, 0) <= slot:
+                        break
+                    slot = self._reserve(host, interval)
+            answering.append(host)
+            return self.transport.connect(approved, timeout)
+        return UrlSeam(self.transport.resolve, connect)
+
+    def block(self, host, seconds):
+        with self.lock:
+            self.blocked[host] = max(self.blocked.get(host, 0), self.monotonic() + seconds)
+
+
+class _Run:
+    """One retrieval run. Up to `max_in_flight` workers fetch requests, dispatched in
+    ascending `seq` order. Journal writes and the committed byte total share one lock.
+    Expansion advances a contiguous cursor, so discovered requests take the same
+    positions whatever order responses arrive in."""
+
+    def __init__(self, journal, expansion, seam, monotonic, sleep, stamp):
+        self.journal, self.expansion, self.stamp = journal, expansion, stamp
+        self.stop = threading.Event()
+        self.sleep = sleep if sleep is not None else self.stop.wait
+        transport = seam if seam is not None else url_seam()
+        self.pacing = _Pacing(transport, journal.plan.intervals, journal.bounds.min_interval_ms / 1000,
+                              monotonic, self.sleep, self.stop)
+        self.lock = threading.Lock()
+        self.total = sum(r.size for r in journal.requests if r.state == "fetched")
+
+    def retrieve(self):
+        j = self.journal
+        limit = j.bounds.max_in_flight
+        flying = {}
+        dispatched = 0  # requests before this index have been dispatched or passed over
+        cursor = 0  # requests before this index have been queued for expansion or expanded
+        frontier = []
+        with j.retrieving(), ThreadPoolExecutor(max_workers=limit) as pool:
+            try:
+                while True:
+                    while len(flying) < limit and dispatched < len(j.requests):
+                        dispatched += 1
+                        with self.lock:
+                            if j.requests[dispatched - 1].state == "failed":
+                                j.append("budget-renewed", seq=dispatched)
+                            pending = j.requests[dispatched - 1].state == "pending"
+                        if pending:
+                            flying[pool.submit(self._fetch, dispatched)] = dispatched
+                    cursor = self._advance(cursor, dispatched, set(flying.values()), frontier)
+                    if frontier and (len(frontier) == 128 or cursor == len(j.requests)):
+                        planned = self.expansion.stage(frontier)
+                        self.expansion.worker.sync()
+                        with self.lock:
+                            self.expansion.commit(planned)
+                        frontier.clear()
+                        continue
+                    if not flying:
+                        if dispatched == len(j.requests):
+                            return
+                        continue
+                    done, _ = wait(flying, return_when=FIRST_COMPLETED)
+                    for future in done:
+                        del flying[future]
+                        future.result()
+            except BaseException:
+                self.stop.set()
+                raise
+
+    def _advance(self, cursor, dispatched, flying, frontier):
+        """Move past settled requests in order, queueing fetched responses for expansion."""
+        j = self.journal
+        with self.lock:
+            while cursor < dispatched and cursor + 1 not in flying and len(frontier) < 128:
+                cursor += 1
+                request = j.requests[cursor - 1]
+                if request.state == "fetched" and not request.expanded:
+                    if self.expansion:
+                        frontier.append((cursor, j.path / "objects" / request.digest.split(":")[1]))
                     else:
-                        _install(journal.path / "objects", result)
-                        close.update(outcome="fetched", digest=result.digest, size=result.size)
-                        total += result.size
-                elif isinstance(result, NotAttempted):
-                    close.update(outcome="not-attempted", failure=result.reason)
-                elif isinstance(result, Failed):
-                    close.update(outcome="failed", failure=result.category)
-                    if result.status is not None:
-                        close["status"] = result.status
-                    if result.refusal is not None:
-                        close["redirect_refusal"] = result.refusal
-                    if result.retry_after is not None:
-                        retry_after = result.retry_after
-                        deadlines[answering_host] = max(deadlines[answering_host], monotonic() + retry_after)
-                journal.append("attempt-close", seq=seq, completed_at=stamp(), **close)
-            after = journal.requests[seq - 1]
-            if after.state == "pending":
-                # For a positive integral millisecond base, 2**16 already exceeds the cap.
-                delay_ms = min(60_000, policy.backoff_ms * 2 ** min(after.failures - 1, 16))
-                sleep(max(delay_ms / 1000, retry_after))
-        if journal.requests[seq - 1].state == "fetched" and not journal.requests[seq - 1].expanded:
-            if expansion:
-                path = journal.path / "objects" / journal.requests[seq - 1].digest.split(":")[1]
-                frontier.append((seq, path))
+                        j.append("expanded", seq=cursor)
+        return cursor
+
+    def _fetch(self, seq):
+        """Attempt one request until it leaves pending or the run stops."""
+        j, policy = self.journal, self.journal.bounds
+        while not self.stop.is_set():
+            with self.lock:
+                request = j.requests[seq - 1]
+                j.append("attempt-open", seq=seq, started_at=self.stamp())
+                bound = min(policy.max_response_bytes, policy.max_total_bytes - self.total)
+            answering = []
+            try:
+                result = retrieve(request.seed.url, RetrievalBounds(60, bound, 5), self.pacing.seam(answering),
+                                  j.path / "scratch")
+            except _Stopped:
+                return
+            retry_after = 0
+            if isinstance(result, Failed) and result.retry_after is not None:
+                retry_after = result.retry_after
+                self.pacing.block(answering[-1], retry_after)
+            with self.lock:
+                j.append("attempt-close", seq=seq, completed_at=self.stamp(), **self._close(request, result))
+                after = j.requests[seq - 1]
+            if after.state != "pending":
+                return
+            # For a positive integral millisecond base, 2**16 already exceeds the cap.
+            delay_ms = min(60_000, policy.backoff_ms * 2 ** min(after.failures - 1, 16))
+            self.sleep(max(delay_ms / 1000, retry_after))
+
+    def _close(self, request, result):
+        """The attempt-close fields; installs a fetched object. Called under the lock."""
+        close = {}
+        if isinstance(result, Retrieved):
+            close["status"] = result.status
+            close["headers"] = dict(result.headers)
+            if request.seed.expected is not None and result.digest != request.seed.expected:
+                result.path.unlink()
+                close.update(outcome="failed", failure="expected-mismatch")
+            elif self.total + result.size > self.journal.bounds.max_total_bytes:
+                # Another response committed while this one streamed under the older bound.
+                result.path.unlink()
+                close.update(outcome="failed", failure="byte-bound")
             else:
-                journal.append("expanded", seq=seq)
-        if frontier and (len(frontier) == 128 or seq == len(journal.requests)):
-            pending = expansion.stage(frontier)
-            expansion.worker.sync()
-            expansion.commit(pending)
-            frontier.clear()
+                _install(self.journal.path / "objects", result)
+                close.update(outcome="fetched", digest=result.digest, size=result.size)
+                self.total += result.size
+        elif isinstance(result, NotAttempted):
+            close.update(outcome="not-attempted", failure=result.reason)
+        else:
+            close.update(outcome="failed", failure=result.category)
+            if result.status is not None:
+                close["status"] = result.status
+            if result.refusal is not None:
+                close["redirect_refusal"] = result.refusal
+        return close

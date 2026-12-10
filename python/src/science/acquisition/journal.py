@@ -132,6 +132,9 @@ class Journal:
         self.partial = False
         self.binding = None
         self.receipt = None
+        self.live = frozenset()
+        self._marker = None
+        self._opened = {}
 
     @classmethod
     def create(cls, operations, raw, bounds, *, protected):
@@ -194,6 +197,7 @@ class Journal:
                 except (ValueError, KeyError, TypeError, IdentityError, MalformedRecord) as exc:
                     raise _invalid(f"journal line {result.position + 1}: {exc}") from exc
                 result.position += 1
+            result.live = result._live_opens()
         return result
 
     def _apply(self, row):
@@ -268,24 +272,33 @@ class Journal:
             self.open_positions.pop(seq, None)
 
     @contextmanager
-    def recording(self, seq):
-        """An OS-held marker distinguishes this live open from a previous process's open."""
+    def retrieving(self):
+        """Hold the OS marker for one retrieval run. While it is held, the marker lists this
+        process's open attempts, so a reader tells them from a previous process's opens."""
         with (self.path / "active").open("r+b", buffering=0) as marker:
             fcntl.flock(marker, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            marker.truncate(0)
-            marker.write(f"{seq} {self.position + 1}".encode())
-            yield
+            self._marker, self._opened = marker, {}
+            try:
+                self._write_marker()
+                yield
+            finally:
+                self._marker = None
 
-    def active_seq(self):
+    def _write_marker(self):
+        data = b"".join(f"{seq} {position}\n".encode() for seq, position in sorted(self._opened.items()))
+        os.pwrite(self._marker.fileno(), data, 0)
+        os.ftruncate(self._marker.fileno(), len(data))
+
+    def _live_opens(self):
+        """The opens a live retrieval holds. Read under the journal lock its writes take."""
         with (self.path / "active").open("rb") as marker:
             try:
                 fcntl.flock(marker, fcntl.LOCK_SH | fcntl.LOCK_NB)
             except BlockingIOError:
-                marker_value = marker.read(64)
-                for seq, position in self.open_positions.items():
-                    if marker_value == f"{seq} {position}".encode():
-                        return seq
-        return None
+                listed = set(marker.read().splitlines())
+                return frozenset(seq for seq, position in self.open_positions.items()
+                                 if f"{seq} {position}".encode() in listed)
+        return frozenset()
 
     def append(self, event, **payload):
         """The caller owns the set lock. An I/O error ends the operation; reopen for recovery."""
@@ -299,6 +312,12 @@ class Journal:
             handle.write(v1.encode(row) + b"\n")
             handle.flush()
             os.fsync(handle.fileno())
+            if self._marker is not None and event in ("attempt-open", "attempt-close"):
+                if event == "attempt-open":
+                    self._opened[row["seq"]] = self.position + 1
+                else:
+                    self._opened.pop(row["seq"], None)
+                self._write_marker()
         self.position += 1
 
     def acquisition_log(self):

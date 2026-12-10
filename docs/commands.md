@@ -836,17 +836,29 @@ a structured refusal.
 
 Run `science acquire start --plan FILE` with Quarry's acquisition JSON or a
 static seed plan. Use `-` for standard input. Start validates the plan and
-prints the set token before contacting its first HTTPS host. The six settings
+prints the set token before contacting its first HTTPS host. The seven settings
 in [configuration](configuration.md#acquisition-limits) have dashed creation
 flags such as `--max-total-bytes`. A completed retrieval is ready for explicit
 acceptance.
 
+`--max-in-flight N` lets the set keep up to N requests in flight at once
+(default 1). Requests start in sequence order. Per-host pacing spaces the starts
+of all of them, redirects included, and a `Retry-After` answer delays every
+later start to the host that sent it. The total byte limit is checked as each
+response is committed: a response that would carry the set past
+`max_total_bytes` is discarded and recorded as a `byte-bound` failure. An
+interrupt stops new requests and waits for those in flight to finish.
+
 `science acquire status --set TOKEN` reports counts and logical bytes.
+`active` counts the attempts a running downloader has open. After a crash
+every unclosed attempt counts as pending and is recorded as interrupted when
+its request is retried.
 `science acquire resume --set TOKEN` rechecks previously fetched bytes and gives
 each failed request one new budget, including requests whose last attempt met a
 deterministic redirect refusal. One downloader may run per operations root.
 Start and resume refuse immediately if either the root lock or the set lock is busy.
-Within one downloader, redirects obey per-host pacing and retry deadlines.
+Within one downloader, every request and redirect obeys per-host pacing and
+retry deadlines.
 
 Use `science acquire seal --set TOKEN` through the attended service. Add
 `--accept-partial` to accept verified members alongside recorded failures and
@@ -875,7 +887,10 @@ report uses its binding without recopying original journals.
 Give `science acquire start --plan plan.json` a plan from `quarry plan`.
 Science retrieves the seeds, keeps the bytes of listings and pages, and records
 each discovered request with its parent. Retrieval limits, retries and pacing
-apply to the entire set. Resume checks the producing adapter identity and
+apply to the entire set. Responses may arrive in any order, but science
+expands them in sequence order. Discovered requests therefore take the same
+positions, and the log and `acquire check` give the same result, as with one
+request in flight. Resume checks the producing adapter identity and
 replays held responses before contacting a provider. A changed adapter or a
 changed list of children refuses with `traversal-drift`.
 

@@ -181,6 +181,7 @@ def test_replay_worker_count_at_sun_scale(tmp_path, monkeypatch):
     digest = "sha256:" + hashlib.sha256(content).hexdigest()
     for name in ["scratch", "objects"]:
         (j.path / name).mkdir(parents=True)
+    (j.path / "active").write_bytes(b"")  # every set holds its marker; retrieval takes it for the run
     (j.path / "objects" / digest[7:]).write_bytes(content)
     from beliefs.holdings.acquisition_log import Attempt
     attempt = Attempt("start", "end", "fetched", 200, (), None)
@@ -260,3 +261,52 @@ def test_seal_refuses_invalid_worker_close_without_repair(certified_work, tmp_pa
     with pytest.raises(Refused, match="checker-unavailable"):
         seal_set(ctx, None, j.path.name, True)
     assert (j.path / "journal.v1").read_bytes() == before
+
+
+def test_concurrent_traversal_logs_and_checks_like_one_at_a_time(certified_work, tmp_path, monkeypatch):
+    import random
+    import shutil
+    import time
+    from contextlib import nullcontext
+    from pathlib import Path
+    from beliefs.tree import object_path
+    from science.acquisition import check, retrieve
+    from test_retrieve import Server, ThreadClock
+
+    class Tree:
+        """Each response body is the JSON list of its children."""
+        def expand(self, items, *, total=0, known=None):
+            return [json.loads(Path(item["path"]).read_bytes()) for item in items]
+
+        def sync(self):
+            pass
+
+    for module in (retrieve, check):
+        monkeypatch.setattr(module, "worker_for", lambda plan, limit: nullcontext(Tree()))
+    widths = [2, 130, 3, 1]  # the second page alone overflows one 128-response expansion batch
+    bodies = {}
+    for page, width in enumerate(widths):
+        children = [f"d{page}-{k}" for k in range(width)] + ([f"p{page + 1}"] if page + 1 < len(widths) else [])
+        bodies[f"/p{page}"] = json.dumps([{"url": f"https://x.org/{c}", "member": c} for c in children]).encode()
+        bodies.update({f"/{c}": b"[]" for c in children if c.startswith("d")})
+    raw = json.dumps(dict(PLAN, seeds=[{"url": "https://x.org/p0", "member": "p0"}])).encode()
+    jitter = random.Random(7)
+
+    def fetch(max_in_flight, hold=lambda path: None):
+        j = Journal.create(certified_work, raw, AcquisitionBounds(min_interval_ms=0, max_in_flight=max_in_flight),
+                           protected=())
+        Server(ThreadClock(), {path: [(200, body, {})] for path, body in bodies.items()}, hold).serve(j)
+        return j
+
+    alone = fetch(1)
+    j = fetch(8, lambda path: time.sleep(jitter.random() / 1000))
+    assert len(j.requests) == len(bodies) and all(r.state == "fetched" and r.expanded for r in j.requests)
+    assert j.acquisition_log().lines == alone.acquisition_log().lines
+    root = tmp_path / "store"
+    for line in j.acquisition_log().lines:
+        target = root / object_path(line.digest)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists():
+            shutil.copyfile(j.path / "objects" / line.digest.split(":")[1], target)
+    from science.acquisition.check import _check_graph
+    assert _check_graph(j.acquisition_log(), root) == "held-responses"

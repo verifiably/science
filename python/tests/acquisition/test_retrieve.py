@@ -1,3 +1,6 @@
+import json
+import threading
+import time
 from collections import deque
 from dataclasses import replace
 from io import BytesIO
@@ -7,6 +10,7 @@ import pytest
 from beliefs.holdings.transport import UrlSeam
 from science.acquisition.bounds import AcquisitionBounds
 from science.acquisition.journal import Journal, locked_directory
+from science.acquisition.operator import _status
 from science.acquisition.retrieve import retrieve_set
 from science.refusal import Refused
 
@@ -93,3 +97,193 @@ def test_bound_and_expected_digest_are_recorded(certified_work):
     run(j, [(200, b"12", {}), (200, b"1", {})], Clock())
     assert [a.failure for a in j.requests[0].attempts] == ["byte-bound", "expected-mismatch"]
     assert not list((j.path / "objects").iterdir())
+
+
+class ThreadClock:
+    """Virtual time kept per thread: a sleeper wakes exactly at its own deadline, so a
+    contact's recorded time is the start slot pacing gave it. `on_sleep` runs first."""
+
+    def __init__(self, on_sleep=lambda: None):
+        self.local = threading.local()
+        self.on_sleep = on_sleep
+
+    def monotonic(self):
+        return getattr(self.local, "t", 0.0)
+
+    def sleep(self, seconds):
+        self.on_sleep()
+        self.local.t = self.monotonic() + seconds
+
+
+def until(condition, timeout=5):
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, "condition not reached; requests did not overlap"
+        time.sleep(0.001)
+
+
+class Server:
+    """Replies by URL path from any worker thread; `hold(path)` runs before the reply."""
+
+    def __init__(self, clock, replies, hold=lambda path: None):
+        self.clock, self.hold = clock, hold
+        self.replies = {path: deque(script) for path, script in replies.items()}
+        self.contacts = []
+        self.lock = threading.Lock()
+
+    def connect(self, hop, timeout):
+        with self.lock:
+            self.contacts.append((hop.host, hop.target, self.clock.monotonic()))
+            reply = self.replies[hop.target].popleft()
+        self.hold(hop.target)
+        return Connection(Response(*reply))
+
+    def serve(self, journal):
+        with locked_directory(journal.path, "set-busy"):
+            retrieve_set(journal, seam=UrlSeam(lambda host, port: ["1.1.1.1"], self.connect),
+                         monotonic=self.clock.monotonic, sleep=self.clock.sleep, stamp=lambda: "t")
+        assert not any(self.replies.values())
+
+
+def plan(*urls):
+    resources = [{"name": url.rsplit("/", 1)[1], "url": url} for url in urls]
+    return json.dumps({"title": "t", "locator": "accession:x", "resources": resources}).encode()
+
+
+def rows(journal, event):
+    lines = (json.loads(line) for line in (journal.path / "journal.v1").read_bytes().splitlines())
+    return [row["seq"] for row in lines if row["event"] == event]
+
+
+def test_out_of_order_completion_logs_like_one_at_a_time(certified_work):
+    raw = plan("https://x.org/a", "https://x.org/b", "https://x.org/c")
+    replies = {f"/{name}": [(200, name.encode(), {})] for name in "abc"}
+    alone = Journal.create(certified_work, raw, AcquisitionBounds(min_interval_ms=0), protected=())
+    Server(ThreadClock(), replies).serve(alone)
+    j = Journal.create(certified_work, raw, AcquisitionBounds(min_interval_ms=0, max_in_flight=3), protected=())
+    Server(ThreadClock(), replies, lambda path: path == "/a" and until(
+        lambda: j.requests[2].state == "fetched")).serve(j)
+    closes = rows(j, "attempt-close")
+    assert closes.index(3) < closes.index(1)
+    assert j.acquisition_log().lines == alone.acquisition_log().lines
+
+
+def test_start_spacing_per_host_holds_across_workers(certified_work):
+    names = ["a1", "b1", "a2", "a3", "b2", "a4", "a5"]
+    raw = plan(*(f"https://{name[0]}.org/{name}" for name in names))
+    j = Journal.create(certified_work, raw, AcquisitionBounds(max_in_flight=4), protected=())
+    overlap = threading.Barrier(4, timeout=5)
+    server = Server(ThreadClock(), {f"/{name}": [(200, name.encode(), {})] for name in names},
+                    lambda path: path in ("/a1", "/b1", "/a2", "/a3") and overlap.wait())
+    server.serve(j)
+    for host, count in (("a.org", 5), ("b.org", 2)):
+        starts = sorted(t for contact_host, _, t in server.contacts if contact_host == host)
+        assert len(starts) == count and all(later - earlier >= 1 for earlier, later in zip(starts, starts[1:]))
+
+
+def test_retry_after_delays_a_start_already_waiting_for_its_slot(certified_work):
+    raw = plan("https://x.org/a", "https://x.org/b")
+    bounds = AcquisitionBounds(max_in_flight=2, backoff_ms=0)
+    j = Journal.create(certified_work, raw, bounds, protected=())
+    clock = ThreadClock(lambda: until(lambda: j.requests[0].failures == 1 or j.requests[0].state == "fetched"))
+    server = Server(clock, {"/a": [(429, b"", {"Retry-After": "5"}), (200, b"a", {})], "/b": [(200, b"b", {})]},
+                    lambda path: path == "/a" and until(lambda: j.requests[1].opened is not None))
+    server.serve(j)
+    opens, closes = rows(j, "attempt-open"), rows(j, "attempt-close")
+    assert opens[:2] == [1, 2] and closes[0] == 1
+    first, *later = server.contacts
+    assert first[1:] == ("/a", 0) and sorted(path for _, path, t in later if t >= 5) == ["/a", "/b"]
+
+
+def test_concurrent_completions_never_commit_past_the_total(certified_work):
+    raw = plan("https://x.org/a", "https://x.org/b")
+    bounds = AcquisitionBounds(max_total_bytes=3, attempts=1, min_interval_ms=0, max_in_flight=2)
+    j = Journal.create(certified_work, raw, bounds, protected=())
+    overlap = threading.Barrier(2, timeout=5)
+    Server(ThreadClock(), {"/a": [(200, b"aa", {})], "/b": [(200, b"bb", {})]}, lambda _: overlap.wait()).serve(j)
+    assert sorted(r.state for r in j.requests) == ["failed", "fetched"]
+    failed, = (r for r in j.requests if r.state == "failed")
+    assert failed.attempts[-1].failure == "byte-bound" and failed.attempts[-1].status == 200
+    assert sum(r.size or 0 for r in j.requests) == 2
+    assert len(list((j.path / "objects").iterdir())) == 1 and not list((j.path / "scratch").iterdir())
+
+
+def test_one_failing_request_drains_the_others_and_resume_continues(certified_work):
+    raw = plan("https://x.org/a", "https://x.org/b")
+    j = Journal.create(certified_work, raw, AcquisitionBounds(min_interval_ms=0, max_in_flight=2), protected=())
+    failing = threading.Event()
+
+    def hold(path):
+        if path == "/b":
+            failing.set()
+            raise RuntimeError("worker fault")
+        until(failing.is_set)
+
+    with pytest.raises(RuntimeError, match="worker fault"):
+        Server(ThreadClock(), {"/a": [(200, b"a", {})], "/b": [(200, b"b", {})]}, hold).serve(j)
+    j = Journal.open(certified_work, j.path.name)
+    assert [r.state for r in j.requests] == ["fetched", "pending"] and list(j.open_positions) == [2]
+    status = _status(certified_work, j.path.name)
+    assert (status["active"], status["pending"], status["fetched"]) == (0, 1, 1)
+    Server(ThreadClock(), {"/b": [(200, b"b", {})]}).serve(j)
+    assert [a.outcome for a in j.requests[1].attempts] == ["interrupted", "fetched"]
+
+
+def test_status_counts_every_live_attempt(certified_work):
+    raw = plan("https://x.org/a", "https://x.org/b", "https://x.org/c")
+    j = Journal.create(certified_work, raw, AcquisitionBounds(min_interval_ms=0, max_in_flight=2), protected=())
+    entered, release = threading.Semaphore(0), threading.Event()
+
+    def hold(path):
+        entered.release()
+        assert release.wait(10)
+
+    server = Server(ThreadClock(), {f"/{n}": [(200, n.encode(), {})] for n in "abc"}, hold)
+    served = []
+    worker = threading.Thread(target=lambda: served.append(server.serve(j)))
+    worker.start()
+    try:
+        for _ in range(2):
+            assert entered.acquire(timeout=5), "requests did not overlap"
+        status = _status(certified_work, j.path.name)
+        assert (status["active"], status["pending"]) == (2, 1)
+    finally:
+        release.set()
+        worker.join(10)
+    assert served == [None]
+    assert _status(certified_work, j.path.name)["active"] == 0
+
+
+def test_several_interrupted_attempts_resume_concurrently(certified_work):
+    raw = plan("https://x.org/a", "https://x.org/b")
+    j = Journal.create(certified_work, raw, AcquisitionBounds(min_interval_ms=0, max_in_flight=2), protected=())
+    with locked_directory(j.path, "set-busy"):
+        for seq in (1, 2):
+            j.append("attempt-open", seq=seq, started_at="lost")
+    status = _status(certified_work, j.path.name)
+    assert (status["active"], status["pending"]) == (0, 2)
+    j = Journal.open(certified_work, j.path.name)
+    Server(ThreadClock(), {"/a": [(200, b"a", {})], "/b": [(200, b"b", {})]}).serve(j)
+    assert [[a.outcome for a in r.attempts] for r in j.requests] == [["interrupted", "fetched"]] * 2
+
+
+class RealClock:
+    """The production waits: real time, and backoff that a stopping run cuts short."""
+    monotonic = staticmethod(time.monotonic)
+    sleep = None
+
+
+def test_a_faulting_request_stops_the_others_retrying(certified_work):
+    raw = plan("https://x.org/a", "https://x.org/b")
+    bounds = AcquisitionBounds(min_interval_ms=0, backoff_ms=3000, max_in_flight=2)
+    j = Journal.create(certified_work, raw, bounds, protected=())
+
+    def hold(path):
+        if path == "/a":
+            until(lambda: j.requests[1].failures == 1)
+            raise RuntimeError("worker fault")
+
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match="worker fault"):
+        Server(RealClock(), {"/a": [(200, b"a", {})], "/b": [(503, b"", {})] * 3}, hold).serve(j)
+    assert time.monotonic() - started < 2 and len(j.requests[1].attempts) == 1
