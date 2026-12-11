@@ -413,6 +413,22 @@ Exact current inputs, defaults and prompts are the public files under
   installation reports `outcome-unknown`; the complete export may be in the
   moved directory.
   The success report names the run, dataset, destination and target count.
+- `export-dataset --dataset <ref> --to <directory>` exports the held tree of a
+  dataset that declares exactly one `sha256-tree` resource, such as a sealed
+  acquisition, which has no producing run for `export-run`. It reads configured
+  holdings through a detached read context, with no world write and no network
+  access. The tree file's bytes must hash to the declared digest before its
+  member list is trusted; each member is then copied to its relative path at
+  the destination's root and checked against its listed digest and size. The
+  destination rules, staging, no-replace installation and parent-move handling
+  are those of `export-run`, and a refused export leaves no destination. A
+  dataset with another resource shape refuses `invalid-input` with reason
+  `not-a-tree`, and an unheld one refuses `invalid-input`. A missing or
+  unreadable tree file (`tree-unreadable`), a tree file that does not match its
+  digest (`tree-digest-mismatch`) or does not parse (`tree-malformed`), and a
+  missing, linked, resized or altered member (`copy-failed`, `size-mismatch`,
+  `digest-mismatch`) refuse `read-unavailable`. The success report names the
+  dataset, tree digest, destination and member count.
 - `assess` restores the run's frozen spec and interpretation rule; the caller cannot
   choose a new outcome or target after seeing the result. It persists the exact
   derived target, named estimates, uncertainty and curves, with a full native
