@@ -60,7 +60,7 @@ provides the same command dispatcher over stdio. See [sessions](docs/sessions.md
 
 The command surface is recorded in `tools/cli.toml`:
 
-- Analysis: `dataset`, `claim`, `spec`, `run`, `run-output`, `export-run`, `assess`, `verify`, `belief`, `next`, `recheck`.
+- Analysis: `dataset`, `claim`, `spec`, `run`, `run-output`, `export-run`, `export-dataset`, `assess`, `verify`, `belief`, `next`, `recheck`.
 - Coordination: `project`, `question`, `hypothesis`, `task`, `decide`, `note`, `topic`, `revise`,
   `project-select`, `projects`, `project-show`; shared questions, hypotheses and topics are placed
   by their queries (`views`, `views --of`), and `include` places one with nothing in the world yet.

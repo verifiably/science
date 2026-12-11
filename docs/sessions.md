@@ -103,9 +103,9 @@ captured so stderr remains one JSON line, and the key is omitted if preparation
 fails. Exit 0 means success; refusal uses exit 3. `build` validates declarations without
 opening a world; `adapters build` generates harness artifacts without one.
 
-The attended `export-run` command opens a detached world read and writes the
-verified files in the caller's local filesystem. It has no Unix service, MCP or
-run-handle entry point. See [the export contract](commands.md#scientific-command-contracts).
+The attended `export-run` and `export-dataset` commands open a detached world
+read and write the verified files in the caller's local filesystem. They have no
+Unix service, MCP or run-handle entry point. See [the export contract](commands.md#scientific-command-contracts).
 
 ### Attended writer recovery
 

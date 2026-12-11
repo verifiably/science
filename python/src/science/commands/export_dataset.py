@@ -77,6 +77,8 @@ def export(ctx: ReadContext, *, dataset: str, destination: Path) -> Report:
         dataset, held = _held_tree(ctx, dataset)
     except ScienceError as caught:
         raise Refused(kernel_refusal(caught)) from caught
+    except OSError as caught:
+        raise Refused(Refusal("read-unavailable", f"cannot resolve the held tree: {caught}")) from caught
     tree = _tree(held)
     require_target_paths(member.path for member in tree.members)
     install(destination, {

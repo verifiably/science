@@ -131,3 +131,20 @@ def test_export_dataset_refuses_damaged_holdings_without_a_destination(held, tmp
     destination = tmp_path / defect
     refusal = _refused(export(dataset, destination), tmp_path, destination, reason)
     assert refusal["code"] == "read-unavailable"
+
+
+def test_export_dataset_refuses_an_unreadable_holding_lookup(held, tmp_path, monkeypatch):
+    from science.config import ReadContext
+
+    _, _, dataset, _, export = held
+
+    def unreadable(self, address):
+        raise PermissionError("store unreadable")
+
+    monkeypatch.setattr(ReadContext, "held_resources", unreadable)
+    destination = tmp_path / "out"
+    status, output = export(dataset, destination)
+    assert status == 3, output
+    refusal = json.loads(output.err)["refusal"]
+    assert refusal["code"] == "read-unavailable" and "store unreadable" in refusal["message"], refusal
+    assert not destination.exists()
