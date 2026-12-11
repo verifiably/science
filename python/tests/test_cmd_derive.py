@@ -142,12 +142,12 @@ def test_export_run_delivers_complete_held_result_after_scratch_reclamation(
     assert not list(tmp_path.glob(".science-export-*"))
 
     # An ancestor moved during copying must not redirect the installation.
-    from science.commands import export_run
+    from science import local_export
 
     parent = certified_work / "export-parent"
     parent.mkdir()
     moved = ctx.config.store_root / "moved-export-parent"
-    copy_output = export_run._copy_output
+    copy_output = local_export._copy_target
 
     def copy_and_move(*args):
         copy_output(*args)
@@ -155,7 +155,7 @@ def test_export_run_delivers_complete_held_result_after_scratch_reclamation(
             parent.rename(moved)
             parent.mkdir()
 
-    monkeypatch.setattr(export_run, "_copy_output", copy_and_move)
+    monkeypatch.setattr(local_export, "_copy_target", copy_and_move)
     status, output = export("--run", second, parent / "export")
     assert status == 3, output
     assert json.loads(output.err)["refusal"]["data"]["reason"] == "destination-parent-changed"
@@ -163,7 +163,7 @@ def test_export_run_delivers_complete_held_result_after_scratch_reclamation(
     assert not list(moved.iterdir())
 
     # A parent move at the rename boundary leaves a complete but relocated result.
-    monkeypatch.setattr(export_run, "_copy_output", copy_output)
+    monkeypatch.setattr(local_export, "_copy_target", copy_output)
     relocated = certified_work / "relocated-export"
 
     def move_on_install(src_fd, src, dst_fd, dst, flags):

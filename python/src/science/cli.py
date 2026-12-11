@@ -119,6 +119,10 @@ def _command_options() -> argparse.ArgumentParser:
     return common
 
 
+# Attended, detached reads that install verified held bytes in a fresh local directory.
+_LOCAL_EXPORTS = frozenset({"export-run", "export-dataset"})
+
+
 def build_parser(decls) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="science", parents=[_presentation_options()])
     parser.add_argument("-V", "--version", action="version", version="science 0.1.0")
@@ -142,6 +146,13 @@ def build_parser(decls) -> argparse.ArgumentParser:
     selector.add_argument("--dataset", help="Derived dataset reference with one producing run.")
     export.add_argument("--to", type=Path, required=True, help="New external directory with an existing parent.")
     export.add_argument("--config", type=Path)
+    export_dataset = subparsers.add_parser(
+        "export-dataset", help="Export one held dataset tree to a new local directory",
+        parents=[_presentation_options()],
+    )
+    export_dataset.add_argument("--dataset", required=True, help="Dataset declaring one held tree resource.")
+    export_dataset.add_argument("--to", type=Path, required=True, help="New external directory with an existing parent.")
+    export_dataset.add_argument("--config", type=Path)
     subparsers.add_parser("build", help="Build the world from its corpora")
     epoch = subparsers.add_parser("epoch", help="Publish an epoch over the session's corpora, or report the current one")
     epoch.add_argument("--config", type=Path)
@@ -197,7 +208,7 @@ def _shown(parser: argparse.ArgumentParser, namespace: argparse.Namespace, decla
     flag = getattr(namespace, "color", None)
     if not pretty and flag is None:
         return None
-    if namespace.command not in {decl.name for decl in declarations} | {"export-run"}:
+    if namespace.command not in {decl.name for decl in declarations} | _LOCAL_EXPORTS:
         parser.error(f"--pretty and --color apply to commands that print a report; "
                      f"{namespace.command} prints its own output")
     if not pretty:
@@ -304,16 +315,21 @@ def main(argv: list[str] | None = None) -> int:
         if requested is not None and handle is not None:
             raise Refused(Refusal("handle-mode", "--pretty is unavailable in handle mode"))
         shown = requested
-        if namespace.command == "export-run":
+        if namespace.command in _LOCAL_EXPORTS:
             invocation_id = mint_token()
             if handle is not None:
-                raise Refused(Refusal("handle-mode", "export-run is unavailable in handle mode"))
-            from science.commands.export_run import export
-
+                raise Refused(Refusal("handle-mode", f"{namespace.command} is unavailable in handle mode"))
             cfg = load_config(resolve_config_path(namespace.config))
             with stop_signals_exit():
-                report = export(ReadContext.open_detached(cfg), run=namespace.run,
-                                dataset=namespace.dataset, destination=namespace.to)
+                ctx = ReadContext.open_detached(cfg)
+                if namespace.command == "export-run":
+                    from science.commands.export_run import export
+
+                    report = export(ctx, run=namespace.run, dataset=namespace.dataset, destination=namespace.to)
+                else:
+                    from science.commands.export_dataset import export as export_dataset
+
+                    report = export_dataset(ctx, dataset=namespace.dataset, destination=namespace.to)
             sys.stdout.write(_report_text(report, shown))
             _envelope({"invocation_id": invocation_id}, shown, acted=True)
             return EXIT_OK

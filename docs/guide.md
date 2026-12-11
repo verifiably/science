@@ -272,14 +272,24 @@ Reading the catalog needs no writer service and no new record kind.
 
 4. Find a row's source record. `record --address` on a normalized dataset names
    its sealed raw ancestor in `lineage-basis`. That raw dataset's `data` resource
-   carries the `sha256-tree` digest in the row's `snapshot`. Science has no
-   read-only command that computes a tree digest; compute it over a local copy
-   with the kernel's `beliefs.tree` module (the `science.dataset-tree.v1` rule),
-   which the producer's workflows reimplement. In a copy whose digest equals the
-   snapshot, open `source_member` and select by `source_selector`. `accession=GSE137545` names a Parquet column and value;
-   `accno=E-MTAB-6105` names the field of a per-study JSON file. Science does not
-   export an acquired tree's bytes. Use the producer's copy or a repeated
-   acquisition, once it matches the digest.
+   carries the `sha256-tree` digest in the row's `snapshot`. Export the raw
+   dataset's held tree into another fresh directory:
+
+   ```sh
+   uv run science export-dataset --dataset dataset:sha256:<raw> --to /absolute/path/snapshot
+   ```
+
+   The command checks the stored tree file against the declared digest and every
+   copied member against the tree's digest and size, and places members at their
+   relative paths under the destination. Open `source_member` there and select by
+   `source_selector`. `accession=GSE137545` names a Parquet column and value;
+   `accno=E-MTAB-6105` names the field of a per-study JSON file. When the raw
+   dataset is not held here, a producer's copy or a repeated acquisition serves
+   only once its digest equals the snapshot. Science has no read-only command
+   that computes a tree digest over a local directory; compute it with the
+   kernel's `beliefs.tree` module (the `science.dataset-tree.v1` rule), which
+   digests a member list of path, sha256 and size, so walk and hash the files
+   first.
 
 5. Cite what the catalog supports. The catalog dataset reference and an
    observation key cite the metadata a source reported about a study. They do not
