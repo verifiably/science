@@ -81,8 +81,8 @@ details rather than estimand-defining assumptions.
 ## Minimum Artifacts
 
 Run the model and its diagnostics inside the workflow the analysis runs under
-`science spec` and `science run`, so each of the following is a run output a
-`science verify` can replay (read them back with `science run-output`):
+the `spec` and `run` commands, so each of the following is a run output
+`verify` can replay (read them back with `run-output`):
 
 - the input manifest,
 - the time-axis audit,

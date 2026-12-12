@@ -119,11 +119,11 @@ routes model fitting and comparison (survival and hierarchical, compositional,
 longitudinal, likelihood comparison, population-genetics likelihoods, Bayesian
 workflow); `/science:study-design` routes the certification and arbitration of a
 numeric verdict (replicate counts, estimator and cost-gate certification,
-bias against variance, sensitivity arbitration, causal identification). All
-four keep their outputs inside the governed `spec`/`run` workflow, not in a
-free-standing results tree. The last two each ship the list of upstream works
-their guides cite (`skills/statistics/sources.yaml`,
-`skills/study-design/sources.yaml`).
+bias against variance, sensitivity arbitration, causal identification). Where
+these guides name analysis outputs, they are run outputs of the governed
+`spec`/`run` workflow, not a free-standing results tree. The last two each ship
+the list of upstream works their guides cite
+(`skills/statistics/sources.yaml`, `skills/study-design/sources.yaml`).
 
 ## Layout
 

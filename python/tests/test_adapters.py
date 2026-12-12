@@ -224,20 +224,41 @@ def test_packaged_authored_skills_name_their_directory(tmp_path):
         assert _frontmatter_name(skill_md) == name
 
 
-def test_packaged_skill_guide_paths_resolve(tmp_path):
-    """A backticked ./ or ../ guide path in an authored skill names a packaged file."""
+# Guides an authored skill names by path although another repository ships them.
+_GUIDES_SHIPPED_ELSEWHERE = {"practices/microarray-qa/guide.md"}
+
+
+def _guide_references(text: str) -> list[str]:
+    """Relative Markdown link targets and backticked .md paths, in either form."""
     import re
 
+    links = [
+        target for target in re.findall(r"\]\(([^)\s]+)\)", text)
+        if "://" not in target and not target.startswith(("#", "mailto:"))
+    ]
+    ticked = re.findall(r"`([A-Za-z0-9_./-]+\.md(?:#[^`\s]*)?)`", text)
+    return links + ticked
+
+
+def test_packaged_guide_references_resolve(tmp_path):
+    """A link target or backticked .md path in an authored skill names a packaged file."""
     from science.adapters import build_adapter
 
     build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
-    pattern = re.compile(r"`(\.{1,2}/[^`\s]+\.md)`")
+    packaged = (tmp_path / "skills").resolve()
+    authored = [p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir()]
+    sources = sorted(s for name in authored for s in (packaged / name).rglob("*.md"))
     checked = 0
-    for source in sorted((tmp_path / "skills").rglob("*.md")):
-        for target in pattern.findall(source.read_text(encoding="utf-8")):
+    for source in sources:
+        for reference in _guide_references(source.read_text(encoding="utf-8")):
+            path = reference.split("#", 1)[0]
+            if path in _GUIDES_SHIPPED_ELSEWHERE:
+                continue
             checked += 1
-            assert (source.parent / target).resolve().is_file(), f"{source}: {target}"
-    assert checked >= 4
+            target = (source.parent / path).resolve()
+            assert target.is_file() and target.is_relative_to(packaged), (
+                f"{source}: {reference}")
+    assert checked >= 60
 
 
 def test_authored_skills_carry_no_retired_output_boilerplate():
@@ -248,22 +269,6 @@ def test_authored_skills_carry_no_retired_output_boilerplate():
         text = source.read_text(encoding="utf-8")
         for marker in retired:
             assert marker not in text, f"{source}: {marker}"
-
-
-def test_packaged_guide_names_resolve(tmp_path):
-    """A backticked bare guide name in a packaged skill file names a file beside it."""
-    import re
-
-    from science.adapters import build_adapter
-
-    build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
-    pattern = re.compile(r"`([A-Za-z0-9_.-]+\.md)`")
-    checked = 0
-    for source in sorted((tmp_path / "skills").rglob("*.md")):
-        for name in pattern.findall(source.read_text(encoding="utf-8")):
-            checked += 1
-            assert (source.parent / name).is_file(), f"{source}: {name}"
-    assert checked >= 2
 
 
 def _frontmatter(source: Path) -> dict:

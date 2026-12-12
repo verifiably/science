@@ -59,16 +59,17 @@ them overstates what the analysis can claim:
 ## Executable Path
 
 No science command derives adjustment sets or checks identifiability from a
-graph. Compute them with a graphical-model library (for example pgmpy's
-`CausalInference.get_all_backdoor_adjustment_sets`, or dagitty's
-`adjustmentSets`) inside the workflow the analysis runs under `science spec`
-and `science run`, so the graph, the valid adjustment sets and the
-identifiability verdict are run outputs a `science verify` can replay (read
-them back with `science run-output`).
+graph. Compute them with a graphical-model library (pgmpy and dagitty both
+implement the backdoor criterion) inside the workflow the analysis runs under
+the `spec` and `run` commands, so the graph, the valid adjustment sets and the
+identifiability verdict are run outputs `verify` can replay (read them back
+with `run-output`).
 
 - **A skipped check is not a clean result.** Make the step fail when the
-  library is missing or the estimand is not identified; never let it pass by
-  computing nothing.
+  library is missing; never let it pass by computing nothing.
+- **"Not identified" is a verdict, not a failure.** Write it as the step's
+  output so the run records it. An empty adjustment set is a different answer:
+  the effect is identified with no adjustment.
 - **The computation does not critique the graph.** It answers for the DAG it was
   given. Challenging that DAG for missing confounders, colliders, M-bias and
   over-adjustment is a separate adversarial read against the sections above,

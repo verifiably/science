@@ -162,10 +162,10 @@ feature's most frequent exact value.
 ## Where the QA lives
 
 QA that decides what enters an analysis is part of that analysis. Write the
-checks into the workflow the analysis runs under `science spec` and
-`science run`, so the sample and feature counts after each filter, the masks,
-the excluded features and the positive-control result are run outputs a
-`science verify` can replay (read them back with `science run-output`). Write
+checks into the workflow the analysis runs under the `spec` and `run`
+commands, so the sample and feature counts after each filter, the masks,
+the excluded features and the positive-control result are run outputs
+`verify` can replay (read them back with `run-output`). Write
 the verdict, the Halt-On Conditions evaluated and any judgement calls in the
 task or report the analysis belongs to, citing the run.
 
