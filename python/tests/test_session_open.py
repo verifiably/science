@@ -71,13 +71,12 @@ def test_coordination_pinned_at_another_version_refuses_at_open(certified_work):
     """A root that pins a coordination contract other than the one the
     configuration compiles is refused by name too, not left to the kernel's
     bare pin mismatch."""
-    from beliefs.consulted import CorpusPins
     from beliefs.profile import compile_profile, shipped_base_contract, shipped_coordination, shipped_domain_contract
     from beliefs.root import init_corpus_root, init_store_root, init_world_root, open_corpus, open_world
     from beliefs.world import Fresh, WorldConfig
     import secrets
 
-    from helpers.world import DOMAINS, FIXTURE_AUTHORITY, PROFILE
+    from helpers.world import DOMAINS, FIXTURE_AUTHORITY, PROFILE, pins_for
     from science.config import ScienceConfig
     from science.session import open_session
 
@@ -87,10 +86,7 @@ def test_coordination_pinned_at_another_version_refuses_at_open(certified_work):
     world = WorldConfig(certified_work / "world", secrets.token_hex(16), (root,))
     init_world_root(world, authority=FIXTURE_AUTHORITY)
     init_corpus_root(root, authority=FIXTURE_AUTHORITY)
-    open_corpus(root, authority=FIXTURE_AUTHORITY, profile=v1).adopt_manifest(profile=CorpusPins(
-        science_contract="science:" + v1.base_contract_identity,
-        domains={ns: f"{ns}:{identity}" for ns, identity in v1.activated_contracts.items()},
-    ))
+    open_corpus(root, authority=FIXTURE_AUTHORITY, profile=v1).adopt_manifest(profile=pins_for(v1))
     open_world(world, authority=FIXTURE_AUTHORITY).admit(root, provenance=Fresh())
     init_store_root(certified_work / "store", authority=FIXTURE_AUTHORITY)
     cfg = ScienceConfig(world=world, operations_root=certified_work / "ops", profile=PROFILE,

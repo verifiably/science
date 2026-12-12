@@ -12,6 +12,7 @@ from beliefs.contract.domain import DomainContract
 from beliefs.consulted import CorpusPins
 from beliefs.permit import Authority, WritePermit
 from beliefs.profile import (
+    ProfileSpec,
     compile_profile,
     shipped_base_contract,
     shipped_coordination,
@@ -33,15 +34,19 @@ PROFILE = compile_profile(
     [shipped_domain_contract(namespace) for namespace in DOMAINS],
     coordination=shipped_coordination(COORDINATION),
 )
-# Derived, never authored: `require_pins_agree` refuses a manifest whose pins do
-# not name exactly the identities this profile compiled from.
-PINS = CorpusPins(
-    science_contract="science:" + PROFILE.base_contract_identity,
-    domains={
-        namespace: f"{namespace}:{identity}"
-        for namespace, identity in PROFILE.activated_contracts.items()
-    },
-)
+
+
+def pins_for(profile: ProfileSpec) -> CorpusPins:
+    """The manifest pins `profile` compiled from. Derived, never authored:
+    `require_pins_agree` refuses a manifest whose pins do not name exactly the
+    identities its profile compiled from."""
+    return CorpusPins(
+        science_contract="science:" + profile.base_contract_identity,
+        domains={ns: f"{ns}:{identity}" for ns, identity in profile.activated_contracts.items()},
+    )
+
+
+PINS = pins_for(PROFILE)
 # Coordination v3, whose markers carry attribution entries: the commons fixture's two
 # installations compile it (with the test contract on top), the shipped fixtures above
 # stay on v2. Their manifests' base and coordination pins are these.
@@ -51,13 +56,7 @@ PROFILE_V3 = compile_profile(
     [shipped_domain_contract(namespace) for namespace in DOMAINS],
     coordination=shipped_coordination(COORDINATION_V3),
 )
-PINS_V3 = CorpusPins(
-    science_contract="science:" + PROFILE_V3.base_contract_identity,
-    domains={
-        namespace: f"{namespace}:{identity}"
-        for namespace, identity in PROFILE_V3.activated_contracts.items()
-    },
-)
+PINS_V3 = pins_for(PROFILE_V3)
 # Coordination v4, whose questions, hypotheses, topics and themes are owner-free shared
 # views and which adds the inclusion kind: the fixture the shared-view commands use.
 COORDINATION_V4 = 4
@@ -66,13 +65,7 @@ PROFILE_V4 = compile_profile(
     [shipped_domain_contract(namespace) for namespace in DOMAINS],
     coordination=shipped_coordination(COORDINATION_V4),
 )
-PINS_V4 = CorpusPins(
-    science_contract="science:" + PROFILE_V4.base_contract_identity,
-    domains={
-        namespace: f"{namespace}:{identity}"
-        for namespace, identity in PROFILE_V4.activated_contracts.items()
-    },
-)
+PINS_V4 = pins_for(PROFILE_V4)
 BARE_PROFILE = compile_profile(
     shipped_base_contract(), [shipped_domain_contract(namespace) for namespace in DOMAINS]
 )
@@ -98,25 +91,16 @@ def short_socket(work: Path) -> Path:
 
 
 def build_fixture_world(work: Path, *, coordination=COORDINATION) -> ScienceConfig:
-    profile, pins = {2: (PROFILE, PINS), 3: (PROFILE_V3, PINS_V3), 4: (PROFILE_V4, PINS_V4)}[coordination]
+    profile = {2: PROFILE, 3: PROFILE_V3, 4: PROFILE_V4}[coordination]
     corpus_root = work / "corpus"
-    config = WorldConfig(work / "world", secrets.token_hex(16), (corpus_root,))
-    init_world_root(config, authority=FIXTURE_AUTHORITY)
-    init_corpus_root(corpus_root, authority=FIXTURE_AUTHORITY)
-    writer = open_corpus(corpus_root, authority=FIXTURE_AUTHORITY, profile=profile)
-    writer.adopt_manifest(profile=pins)
-    world = open_world(config, authority=FIXTURE_AUTHORITY)
-    world.admit(corpus_root, provenance=Fresh())
-    writer.add(fixture_proposition_node("p1"))
-    store_root = work / "store"
-    STORE_IDS[work] = init_store_root(store_root, authority=FIXTURE_AUTHORITY)
-    _install_holdings_reducer(world)
+    config = _bootstrap_world(work, {corpus_root: profile})
+    open_corpus(corpus_root, authority=FIXTURE_AUTHORITY, profile=profile).add(fixture_proposition_node("p1"))
     return ScienceConfig(
         world=config,
         operations_root=work / "ops",
         profile=profile,
         service_socket=short_socket(work),
-        store_root=store_root,
+        store_root=work / "store",
         coordination=coordination,
         write_root=corpus_root,
     )
@@ -125,16 +109,7 @@ def build_fixture_world(work: Path, *, coordination=COORDINATION) -> ScienceConf
 def build_world_without_coordination(work: Path) -> ScienceConfig:
     """A corpus adopted before coordination: its pins carry no coordination contract."""
     corpus_root = work / "corpus"
-    config = WorldConfig(work / "world", secrets.token_hex(16), (corpus_root,))
-    init_world_root(config, authority=FIXTURE_AUTHORITY)
-    init_corpus_root(corpus_root, authority=FIXTURE_AUTHORITY)
-    writer = open_corpus(corpus_root, authority=FIXTURE_AUTHORITY, profile=BARE_PROFILE)
-    writer.adopt_manifest(profile=CorpusPins(
-        science_contract="science:" + BARE_PROFILE.base_contract_identity,
-        domains={ns: f"{ns}:{identity}" for ns, identity in BARE_PROFILE.activated_contracts.items()},
-    ))
-    open_world(config, authority=FIXTURE_AUTHORITY).admit(corpus_root, provenance=Fresh())
-    STORE_IDS[work] = init_store_root(work / "store", authority=FIXTURE_AUTHORITY)
+    config = _bootstrap_world(work, {corpus_root: BARE_PROFILE}, holdings_reducer=False)
     return ScienceConfig(world=config, operations_root=work / "ops", profile=BARE_PROFILE,
                          service_socket=short_socket(work), store_root=work / "store",
                          coordination=None, write_root=corpus_root)
@@ -148,6 +123,57 @@ def _install_holdings_reducer(world) -> None:
     install_rule_binding(world, holdings_rule_bundle())
 
 
+def _bootstrap_world(home: Path, roots: dict[Path, ProfileSpec], *,
+                     records: dict[Path, tuple] | None = None, store_first: bool = False,
+                     holdings_reducer: bool = True) -> WorldConfig:
+    """The one fixture bootstrap: a fresh world at `home/world` over `roots` (in
+    order), each corpus initialised, adopted under its profile's pins, given its
+    `records` and admitted; the store at `home/store`, its id recorded in
+    `STORE_IDS[home]`, initialised after the corpora or, with `store_first`,
+    before them; then the holdings reducer unless `holdings_reducer` is false."""
+    config = WorldConfig(home / "world", secrets.token_hex(16), tuple(roots))
+    init_world_root(config, authority=FIXTURE_AUTHORITY)
+    if store_first:
+        STORE_IDS[home] = init_store_root(home / "store", authority=FIXTURE_AUTHORITY)
+    world = open_world(config, authority=FIXTURE_AUTHORITY)
+    for root, profile in roots.items():
+        init_corpus_root(root, authority=FIXTURE_AUTHORITY)
+        writer = open_corpus(root, authority=FIXTURE_AUTHORITY, profile=profile)
+        writer.adopt_manifest(profile=pins_for(profile))
+        for node in (records or {}).get(root, ()):
+            writer.add(node)
+        world.admit(root, provenance=Fresh())
+    if not store_first:
+        STORE_IDS[home] = init_store_root(home / "store", authority=FIXTURE_AUTHORITY)
+    if holdings_reducer:
+        _install_holdings_reducer(world)
+    return config
+
+
+def toml_value(value: object) -> str:
+    """`value` as a TOML value, for the launcher writers: strings and paths as
+    escaped basic strings (TOML also requires an escape for DEL), `None` as
+    `false` (the launcher's "no coordination"), lists and dicts recursively."""
+    if value is None or isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (str, Path)):
+        return json.dumps(str(value), ensure_ascii=False).replace("\x7f", r"\u007f")
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(toml_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        return "{ " + ", ".join(f"{key} = {toml_value(item)}" for key, item in value.items()) + " }"
+    raise TypeError(f"no TOML form for {type(value).__name__}: {value!r}")
+
+
+def write_launcher_toml(path: Path, settings: dict[str, object]) -> Path:
+    """Write `settings` to `path` as top-level TOML keys, one per line."""
+    path.write_text("".join(f"{key} = {toml_value(value)}\n" for key, value in settings.items()),
+                    encoding="utf-8")
+    return path
+
+
 def write_cli_config(
     work: Path, operations_root: Path | None = None, service_socket: Path | None = None, *,
     coordination: int = COORDINATION,
@@ -159,20 +185,20 @@ def write_cli_config(
     ops = cfg.operations_root if operations_root is None else operations_root
     if service_socket is None and operations_root is None:
         service_socket = cfg.service_socket
-    socket_line = "" if service_socket is None else f'service_socket = "{service_socket}"\n'
-    path = work / "science.toml"
-    path.write_text(f'''\
-world_root = "{cfg.world.world_root}"
-world_id = "{cfg.world.world_id}"
-corpus_roots = ["{cfg.world.corpus_roots[0]}"]
-operations_root = "{ops}"
-domains = {list(DOMAINS)!r}
-contracts = []
-store_root = "{cfg.store_root}"
-read_store_roots = {[str(root) for root in cfg.read_store_roots]!r}
-coordination = {coordination}
-{socket_line}''')
-    return path
+    settings = {
+        "world_root": cfg.world.world_root,
+        "world_id": cfg.world.world_id,
+        "corpus_roots": [cfg.world.corpus_roots[0]],
+        "operations_root": ops,
+        "domains": list(DOMAINS),
+        "contracts": [],
+        "store_root": cfg.store_root,
+        "read_store_roots": list(cfg.read_store_roots),
+        "coordination": coordination,
+    }
+    if service_socket is not None:
+        settings["service_socket"] = service_socket
+    return write_launcher_toml(work / "science.toml", settings)
 
 
 def write_config_for(cfg: ScienceConfig, service_socket: Path | None = None, *,
@@ -181,25 +207,18 @@ def write_config_for(cfg: ScienceConfig, service_socket: Path | None = None, *,
     work = cfg.world.world_root.parent
     contract = work / "testing.yaml" if document is None else document
     assert contract.is_file(), "write_config_for needs the contract world's document"
-    path = work / "science.toml"
-    settings = {
-        "world_root": str(cfg.world.world_root),
+    return write_launcher_toml(work / "science.toml", {
+        "world_root": cfg.world.world_root,
         "world_id": cfg.world.world_id,
-        "corpus_roots": [str(root) for root in cfg.world.corpus_roots],
-        "operations_root": str(cfg.operations_root),
+        "corpus_roots": list(cfg.world.corpus_roots),
+        "operations_root": cfg.operations_root,
         "domains": list(domains),
-        "contracts": [str(contract)],
-        "store_root": str(cfg.store_root),
-        "read_store_roots": [str(root) for root in cfg.read_store_roots],
+        "contracts": [contract],
+        "store_root": cfg.store_root,
+        "read_store_roots": list(cfg.read_store_roots),
         "coordination": cfg.coordination,
-        "service_socket": str(cfg.service_socket if service_socket is None else service_socket),
-    }
-    # TOML basic strings also require an escape for DEL.
-    contents = "".join(
-        f"{key} = {json.dumps(value, ensure_ascii=False)}\n" for key, value in settings.items()
-    )
-    path.write_text(contents.replace("\x7f", r"\u007f"), encoding="utf-8")
-    return path
+        "service_socket": cfg.service_socket if service_socket is None else service_socket,
+    })
 
 
 def add_one_more_record(cfg: ScienceConfig) -> None:
@@ -343,21 +362,8 @@ def build_contract_world(work: Path, document: Path, *, domains: tuple[str, ...]
     contract, plan = load_contract_document(document, base)
     profile = compile_profile(base, [shipped_domain_contract(ns) for ns in domains] + [contract, *extra_contracts],
                               coordination=shipped_coordination(coordination))
-    pins = CorpusPins(
-        science_contract="science:" + profile.base_contract_identity,
-        domains={ns: f"{ns}:{identity}" for ns, identity in profile.activated_contracts.items()},
-    )
     corpus_root = work / "corpus"
-    config = WorldConfig(work / "world", secrets.token_hex(16), (corpus_root,))
-    init_world_root(config, authority=FIXTURE_AUTHORITY)
-    init_corpus_root(corpus_root, authority=FIXTURE_AUTHORITY)
-    store_id = init_store_root(work / "store", authority=FIXTURE_AUTHORITY)
-    STORE_IDS[work] = store_id
-    writer = open_corpus(corpus_root, authority=FIXTURE_AUTHORITY, profile=profile)
-    writer.adopt_manifest(profile=pins)
-    world = open_world(config, authority=FIXTURE_AUTHORITY)
-    world.admit(corpus_root, provenance=Fresh())
-    _install_holdings_reducer(world)
+    config = _bootstrap_world(work, {corpus_root: profile}, store_first=True)
     return ScienceConfig(world=config, operations_root=work / "ops", profile=profile,
                          service_socket=short_socket(work), store_root=work / "store",
                          coordination=coordination, write_root=corpus_root,
@@ -382,18 +388,7 @@ def build_two_corpus_world(work: Path, *, coordination: int = COORDINATION) -> S
     writer_profile = compile_profile(base, domain_packs + [testing], coordination=shipped_coordination(coordination))
     archive_profile = compile_profile(base, domain_packs + [archive])
     archive_root, corpus_root = work / "archive", work / "corpus"
-    config = WorldConfig(work / "world", secrets.token_hex(16), (archive_root, corpus_root))
-    init_world_root(config, authority=FIXTURE_AUTHORITY)
-    world = open_world(config, authority=FIXTURE_AUTHORITY)
-    for root, profile in ((archive_root, archive_profile), (corpus_root, writer_profile)):
-        init_corpus_root(root, authority=FIXTURE_AUTHORITY)
-        open_corpus(root, authority=FIXTURE_AUTHORITY, profile=profile).adopt_manifest(profile=CorpusPins(
-            science_contract="science:" + profile.base_contract_identity,
-            domains={ns: f"{ns}:{identity}" for ns, identity in profile.activated_contracts.items()},
-        ))
-        world.admit(root, provenance=Fresh())
-    STORE_IDS[work] = init_store_root(work / "store", authority=FIXTURE_AUTHORITY)
-    _install_holdings_reducer(world)
+    config = _bootstrap_world(work, {archive_root: archive_profile, corpus_root: writer_profile})
     cfg = ScienceConfig(world=config, operations_root=work / "ops", profile=writer_profile,
                         service_socket=short_socket(work), store_root=work / "store",
                         coordination=coordination, write_root=corpus_root, plans=(testing_plan,),
@@ -719,22 +714,19 @@ def build_two_corpus_walked_world(work: Path) -> ScienceConfig:
 def write_two_corpus_config(cfg: ScienceConfig) -> Path:
     """The launcher TOML for `build_two_corpus_world`: both roots, the write
     root, `testing` activated and `archive` available to the read mount only."""
-    work = cfg.world.world_root.parent
-    path = work / "science.toml"
-    path.write_text(f'''\
-world_root = "world"
-world_id = "{cfg.world.world_id}"
-corpus_roots = ["archive", "corpus"]
-write_root = "corpus"
-operations_root = "ops"
-domains = {list(DOMAINS)!r}
-contracts = ["testing.yaml"]
-read_contracts = ["archive.yaml"]
-store_root = "store"
-coordination = {cfg.coordination if cfg.coordination is not None else "false"}
-service_socket = "{cfg.service_socket}"
-''')
-    return path
+    return write_launcher_toml(cfg.world.world_root.parent / "science.toml", {
+        "world_root": "world",
+        "world_id": cfg.world.world_id,
+        "corpus_roots": ["archive", "corpus"],
+        "write_root": "corpus",
+        "operations_root": "ops",
+        "domains": list(DOMAINS),
+        "contracts": ["testing.yaml"],
+        "read_contracts": ["archive.yaml"],
+        "store_root": "store",
+        "coordination": cfg.coordination,
+        "service_socket": cfg.service_socket,
+    })
 
 
 def build_shared_contract_world(work: Path) -> ScienceConfig:
@@ -751,18 +743,7 @@ def build_shared_contract_world(work: Path) -> ScienceConfig:
     writer_profile = compile_profile(base, domain_packs + [testing], coordination=shipped_coordination(COORDINATION))
     mount_profile = compile_profile(base, domain_packs + [testing])
     mount_root, corpus_root = work / "shared", work / "corpus"
-    config = WorldConfig(work / "world", secrets.token_hex(16), (mount_root, corpus_root))
-    init_world_root(config, authority=FIXTURE_AUTHORITY)
-    world = open_world(config, authority=FIXTURE_AUTHORITY)
-    for root, profile in ((mount_root, mount_profile), (corpus_root, writer_profile)):
-        init_corpus_root(root, authority=FIXTURE_AUTHORITY)
-        open_corpus(root, authority=FIXTURE_AUTHORITY, profile=profile).adopt_manifest(profile=CorpusPins(
-            science_contract="science:" + profile.base_contract_identity,
-            domains={ns: f"{ns}:{identity}" for ns, identity in profile.activated_contracts.items()},
-        ))
-        world.admit(root, provenance=Fresh())
-    STORE_IDS[work] = init_store_root(work / "store", authority=FIXTURE_AUTHORITY)
-    _install_holdings_reducer(world)
+    config = _bootstrap_world(work, {mount_root: mount_profile, corpus_root: writer_profile})
     cfg = ScienceConfig(world=config, operations_root=work / "ops", profile=writer_profile,
                         service_socket=short_socket(work), store_root=work / "store",
                         coordination=COORDINATION, write_root=corpus_root, plans=(plan,),
@@ -792,21 +773,18 @@ def build_shared_contract_world(work: Path) -> ScienceConfig:
 def write_shared_config(cfg: ScienceConfig) -> Path:
     """The launcher TOML for `build_shared_contract_world`: both roots pin
     `testing`, so no read contract is needed."""
-    work = cfg.world.world_root.parent
-    path = work / "science.toml"
-    path.write_text(f'''\
-world_root = "world"
-world_id = "{cfg.world.world_id}"
-corpus_roots = ["shared", "corpus"]
-write_root = "corpus"
-operations_root = "ops"
-domains = {list(DOMAINS)!r}
-contracts = ["testing.yaml"]
-store_root = "store"
-coordination = {cfg.coordination if cfg.coordination is not None else "false"}
-service_socket = "{cfg.service_socket}"
-''')
-    return path
+    return write_launcher_toml(cfg.world.world_root.parent / "science.toml", {
+        "world_root": "world",
+        "world_id": cfg.world.world_id,
+        "corpus_roots": ["shared", "corpus"],
+        "write_root": "corpus",
+        "operations_root": "ops",
+        "domains": list(DOMAINS),
+        "contracts": ["testing.yaml"],
+        "store_root": "store",
+        "coordination": cfg.coordination,
+        "service_socket": cfg.service_socket,
+    })
 
 
 
@@ -951,20 +929,9 @@ def build_shared_view_world(work: Path, *, records: dict | None = None, legacy: 
     records = {"a": (fixture_proposition_node("p-a"),), "b": (fixture_proposition_node("p-b"),)} \
         if records is None else records
     roots = {side: work / f"corpus-{side}" for side in (("a", "b", "c") if legacy else ("a", "b"))}
-    config = WorldConfig(work / "world", secrets.token_hex(16), tuple(roots.values()))
-    init_world_root(config, authority=FIXTURE_AUTHORITY)
-    world = open_world(config, authority=FIXTURE_AUTHORITY)
-    for side, root in roots.items():
-        init_corpus_root(root, authority=FIXTURE_AUTHORITY)
-        profile, pins = (PROFILE_V3, PINS_V3) if side == "c" else (PROFILE_V4, PINS_V4)
-        writer = open_corpus(root, authority=FIXTURE_AUTHORITY, profile=profile)
-        writer.adopt_manifest(profile=pins)
-        for node in records.get(side, ()):
-            writer.add(node)
-        world.admit(root, provenance=Fresh())
+    config = _bootstrap_world(work, {root: PROFILE_V3 if side == "c" else PROFILE_V4 for side, root in roots.items()},
+                              records={root: tuple(records.get(side, ())) for side, root in roots.items()})
     store_root = work / "store"
-    STORE_IDS[work] = init_store_root(store_root, authority=FIXTURE_AUTHORITY)
-    _install_holdings_reducer(world)
     ab = ScienceConfig(world=config, operations_root=work / "ops-ab", profile=PROFILE_V4,
                        service_socket=short_socket(work / "ab"), store_root=store_root,
                        coordination=COORDINATION_V4, write_root=roots["a"])
