@@ -2409,6 +2409,7 @@ options = [
   { names = ["--model"], value = "string" },
   { names = ["--registers"], value = "string", repeatable = true },
   { names = ["--dataset"], value = "string", required = true },
+  { names = ["--reads"], value = "string", repeatable = true },
   { names = ["--equivalence-rule"], value = "string", required = true },
   { names = ["--falsification"], value = "string", required = true },
   { names = ["--interpretation-rule"], value = "string", required = true },
