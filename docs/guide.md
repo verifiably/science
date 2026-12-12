@@ -410,7 +410,9 @@ for. Both refusals are `kernel-refused` with `data.kind` `EligibilityUnmet`, and
 message carries the reason: `no-empirical-observation-facet` when the observed dataset
 carries no declaration and inherits none, whatever its mode, and
 `standing-route-mismatch` when it is declared, or inherits a declaration, and is
-observed under a mode other than `observation`. Settle the modes before running.
+observed under a mode other than `observation`. The same envelope carries other reasons
+for other causes, and `standing-route-mismatch` has causes besides the mode, so read the
+message before choosing a remedy. Settle the modes before running.
 
 Rule 1 cannot be followed through acquisition. `acquire-import` and `acquire-seal`
 always declare what they accept as an observation, so a label catalog fetched that way
