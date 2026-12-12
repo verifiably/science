@@ -90,7 +90,8 @@ class Remotes:
 
 
 # The two-installation fixture: A publishes a reproducible view, B binds A's location and
-# adopts it. Every builder returns a snapshot-storable dict; a pytest fixture wraps it with `Installations.of`.
+# adopts it. Every builder returns a snapshot-storable dict; the conftest fixtures over the leaves a test uses wrap
+# it with `Installations.of`.
 QUERY_1A = "version: science.view-query.v1\nclauses:\n  - all:\n      - kinds: [proposition, dataset, analysis-spec, run, assessment]\n"
 DATA_A = b"gene\tvalue\nPHF19\t1\n"
 LOC_A, LOC_B = "https://remote.test/a", "https://remote.test/b"
