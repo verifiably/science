@@ -36,7 +36,7 @@ __all__ = [
     "Export", "FetchRecord", "Follow", "Observation", "Pin", "PinSource", "ProviderBinding", "ProviderPair",
     "SharingLedgerUnreadable", "SharingRegistry", "SharingRegistryMalformed", "SharingRegistryStale",
     "SharingReplayRefused", "active_followed_artifacts", "follow_receipts", "read_followed_artifact",
-    "rebuild_pairs", "replay", "sharing_events", "sharing_lines",
+    "lags_kernel", "rebuild_pairs", "replay", "sharing_events", "sharing_lines",
 ]
 
 _VERSION = 1
@@ -145,6 +145,14 @@ class Pin:
             return False
         binding = bindings.get(self.world)
         return binding is not None and self.source.reference in binding.confirmed_locations
+
+
+def lags_kernel(pin: Pin, kernel) -> bool:
+    """Whether `pin` is short of `mounted` while the kernel's registry (`World.registry()`) admits its corpus:
+    an admission that completed before its pin was marked. The kernel is the truth about admission, live or
+    not, so `adopt` reconciles exactly these pins and `show` reports them as the same recoverable condition."""
+    return pin.state in ("fetched", "admitted") and any(
+        admission.corpus_id == pin.corpus_id for admission in kernel.admissions)
 
 
 class SharingRegistryMalformed(Exception):

@@ -705,3 +705,25 @@ def test_siblings_under_a_never_held_predecessor_refuse_the_same_way(request):
     pins = SharingRegistry(reader.sharing_root).pins()
     assert {pin.corpus_id for pin in pins} == {first, sibling}
     assert SharingRegistry(reader.sharing_root).pin(sibling).state == "fetched"
+
+
+@pytest.mark.parametrize("state", ["fetched", "admitted", "mounted", "retired"])
+@pytest.mark.parametrize("admitted", [False, True])
+def test_reconcile_marks_exactly_the_pins_the_shared_lag_predicate_names(monkeypatch, state, admitted):
+    """`adopt` reconciles, and `show` reports, one condition: a pin short of `mounted` whose corpus the kernel
+    admits."""
+    from types import SimpleNamespace
+
+    import science.commands.adopt as command
+    from science.sharing import FetchRecord, Pin, lags_kernel
+    corpus = "a" * 32
+    pin = Pin(corpus, "marker", "artifact", "b" * 32, "view:x", PinSource("provider", LOC_A),
+              FetchRecord(LOC_A, "now", "validated"), state)
+    kernel = SimpleNamespace(admissions=(SimpleNamespace(corpus_id=corpus),) if admitted else (), statuses=())
+    world = SimpleNamespace(registry=lambda: kernel,
+                            status=lambda corpus_id: SimpleNamespace(known=admitted, live=True))
+    marked = []
+    monkeypatch.setattr(command, "_mark_mounted", lambda writer, pin, record: marked.append(pin))
+    command._reconcile(SimpleNamespace(world=world), None, SimpleNamespace(pins=lambda: (pin,)), None, [])
+    assert (marked == [pin]) is lags_kernel(pin, kernel)
+    assert lags_kernel(pin, kernel) is (admitted and state in ("fetched", "admitted"))

@@ -8,7 +8,8 @@ provider location bound to that world, `recommended` when a followed
 catalog names it, `unsourced` when no source stands. `fetch` is the fetch
 record; `kernel` is this world's registry status (`known`, `live`,
 `present`). `acceptance` says whether your accept policy accepts the world
-and whether the corpus's records count as evidence; `evidence` lists each
+and how many of the corpus's assessments count as evidence (`k of n
+assessments`, or `n/a` when it holds none); `evidence` lists each
 assessment the corpus holds, whether it counts, and the verifications of
 it across the session's corpora with their worlds and how many count under
 the policy. Independence is not shown. When the kernel admitted the corpus

@@ -375,3 +375,33 @@ def test_read_snapshot_scope_uses_only_selected_capture(certified_work, monkeypa
     with pytest.raises(Refused) as caught:
         ReadContext.open(cfg).evaluate("proposition:archived")
     assert caught.value.refusal.code == "epoch-stale"
+
+
+def test_acceptance_inputs_are_one_snapshot_per_context(reopened, monkeypatch):
+    """Belief, the kernel's predicate and `next` read one snapshot, built from one read of the registry's pins;
+    a registry change reaches only a new context."""
+    from helpers.commons import a_identity
+    from science.acceptance import policy, statement
+    from science.commands.belief import handle as belief
+    from science.commands.next import classify
+    from science.sharing import SharingRegistry
+    ids = a_identity(reopened.a)
+    cfg = dataclasses.replace(reopened.b, accept=(ids["world"],))
+    registry = SharingRegistry(cfg.sharing_root)
+    lagging = dataclasses.replace(registry.pin(ids["corpus_id"]), state="admitted")
+    reads, pins = [], SharingRegistry.pins
+    monkeypatch.setattr(SharingRegistry, "pins", lambda self: reads.append(self) or pins(self))
+    ctx = ReadContext.open(cfg)
+    first = ctx.acceptance_inputs()
+    assert ids["corpus_id"] in first.pins
+    registry.write_pin(lagging)
+    assert ctx.acceptance_inputs() is first
+    assert policy(ctx).statement == statement(first)
+    assert tuple(ctx.claim_view(ids["proposition"]).beliefs) == (ids["key"],)
+    assert len(ctx.gather_inputs(ids["proposition"], key=ids["key"]).assessments) == 1
+    assert classify(ctx, ids["proposition"]) == "assessed-not-admitted"
+    belief(ctx, proposition=ids["proposition"])
+    assert len(reads) == 1
+    later = dataclasses.replace(ctx)
+    assert ids["corpus_id"] not in later.acceptance_inputs().pins
+    assert later.gather_inputs(ids["proposition"], key=ids["key"]).assessments == ()

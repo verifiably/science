@@ -126,6 +126,9 @@ def test_calibration_authoring_reader_has_no_epoch_dependency(certified_work):
         config, world = cfg, ctx.world
         def mounts(self): return ctx.mounts()
         def session_mounts(self): return ctx.session_mounts()
+        def acceptance_inputs(self):
+            from science.acceptance import acceptance_inputs
+            return acceptance_inputs(self)  # built over this spy, so an epoch read here fails too
         def world_read(self): raise AssertionError("authoring accessed epoch")
     with session_records(AuthoringContext()) as records:
         assert records.read(analysis_nodes(cfg.profile)[0].id).kind == "procedure"

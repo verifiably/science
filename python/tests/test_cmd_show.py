@@ -52,11 +52,11 @@ def test_show_distinguishes_accepted_evidence_from_confirmed_origin(reopened):
     ids = a_identity(reopened.a)
     unaccepted = _show(reopened.b, ids["corpus_id"])
     assert "confirmation: origin-confirmed" in unaccepted and "world accepted: no" in unaccepted
-    assert "counts as evidence: no" in unaccepted and "present: yes" in unaccepted
+    assert "counts as evidence: 0 of 1 assessments" in unaccepted and "present: yes" in unaccepted
     assert (f"{ids['assessment']}: counts no; verifications 0 from worlds none, 0 count under the policy"
             in unaccepted)
     accepted = _show(replace(reopened.b, accept=(ids["world"],)), ids["corpus_id"])
-    assert "world accepted: yes" in accepted and "counts as evidence: yes" in accepted
+    assert "world accepted: yes" in accepted and "counts as evidence: 1 of 1 assessments" in accepted
     assert f"{ids['assessment']}: counts yes; verifications 0" in accepted
 
 
@@ -348,3 +348,35 @@ def test_live_retention_inputs_reject_an_unreadable_admitted_root(adopted):
     ctx = ReadContext.open(adopted.b)
     refusal = refused(lambda: live_mounts(adopted.b, ctx.world, registry))
     assert refusal.code == "invalid-input" and corpus in refusal.message
+
+
+def test_show_reports_how_many_of_the_corpus_assessments_count():
+    """The acceptance row counts every assessment: a carrier's own can count while one it carries does not."""
+    from science.commands.show import _counted
+    from test_acceptance import A_ASSESSMENT, B_OWN_ASSESSMENT, CID_A, CID_B, INPUTS_ACCEPT_A_AND_PIN_A, INPUTS_ACCEPT_B
+    # B accepted and origin-confirmed; A's assessment carried from A, which is unpinned and unaccepted.
+    assert _counted(INPUTS_ACCEPT_B, CID_B, [A_ASSESSMENT, B_OWN_ASSESSMENT]) == "1 of 2 assessments"
+    assert _counted(INPUTS_ACCEPT_B, CID_B, [B_OWN_ASSESSMENT, A_ASSESSMENT]) == "1 of 2 assessments"
+    assert _counted(INPUTS_ACCEPT_A_AND_PIN_A, CID_B, [A_ASSESSMENT]) == "1 of 1 assessments"
+    assert _counted(INPUTS_ACCEPT_B, CID_A, [A_ASSESSMENT]) == "0 of 1 assessments"
+    assert _counted(INPUTS_ACCEPT_B, CID_B, []) == "n/a"
+
+
+def test_show_reports_the_lag_adopt_reconciles_for_a_corpus_no_longer_live(adopted):
+    """`adopt` marks a lagging pin mounted from the kernel's admission alone, live or not; `show` names the same
+    condition."""
+    from beliefs.root import open_world
+    from helpers.world import FIXTURE_AUTHORITY
+    ids = a_identity(adopted.a)
+    registry = SharingRegistry(adopted.b.sharing_root)
+    registry.write_pin(replace(registry.pin(ids["corpus_id"]), state="admitted"))
+    open_world(adopted.b.world, authority=FIXTURE_AUTHORITY).retire(ids["corpus_id"])
+    text = _show(adopted.b, ids["corpus_id"])
+    assert "state: admitted" in text and "known: yes" in text and "live: no" in text
+    assert f"! {LAG}" in text
+
+
+def test_show_reports_no_lag_for_a_pin_the_kernel_never_admitted(bound_fetched_only):
+    corpus_id = a_identity(bound_fetched_only.a)["corpus_id"]
+    text = _show(bound_fetched_only.b, corpus_id)
+    assert "state: fetched" in text and LAG not in text

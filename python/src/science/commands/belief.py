@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from beliefs.belief import Belief, NoBelief
 
-from science.acceptance import acceptance_inputs, explain
+from science.acceptance import explain
 from science.closure import select_answer
 from science.report import Heading, KeyVals, Report
 
@@ -35,5 +35,5 @@ def belief_report(ctx, *, proposition, key=None, bound_key=None) -> Report:
     if answer.acceptance is None:
         return report
     return (*report, KeyVals("acceptance", explain(
-        answer.acceptance, acceptance_inputs(ctx),
+        answer.acceptance, ctx.acceptance_inputs(),
         lambda address: tuple(m.corpus_id for m in ctx.session_mounts() if m.view.holds(address)))))
