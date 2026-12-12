@@ -199,8 +199,11 @@ it and link them relatively. Each skill is self-contained and never links into
 another skill's directory. If rules are shared, keep one copy in each skill and
 hold the copies byte-equal with a test. A methodology skill may name a guide in
 another packaged skill as a backticked relative path (`../ml/SKILL.md`), never
-as a Markdown link; the adapter tests check that each such path, and each
-backticked bare guide name, resolves in the packaged tree. Frontmatter carries
+as a Markdown link. The adapter tests resolve every relative Markdown link
+target and every backticked Markdown path in an authored skill, bare guide
+names and anchored paths included, to a file in the packaged tree; the one
+exemption is a guide another repository ships, which the test lists.
+Frontmatter carries
 `name`, `description` and, where a guide draws on upstream work, `sources`:
 keys into a `sources.yaml` beside the skill's `SKILL.md`, which holds each
 work's title, authors, URL and any licence notice.
