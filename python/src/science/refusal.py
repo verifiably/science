@@ -8,9 +8,10 @@ from dataclasses import dataclass, field
 
 from beliefs.errors import (ClaimError, CoordinationHistoryMalformed, DecodeError, EstimandError, IdentityError,
                             InclusionTargetRefused, MalformedRecord, MalformedSpec, MeasurementError,
-                            ProjectNotResolvable, ResolutionError, ResolutionRefused, RuleNotHeld, RuleUnbound,
-                            StandingRefused, SubclassRefused, UnfreezableSpec,
-                            WithdrawnFromAuthoring, WorldIdMismatch, WorldReadUnavailable,
+                            ProjectNotResolvable, PublicationArrivalRefused, PublicationReadingRefused,
+                            PublicationRefused, ResolutionError, ResolutionRefused, RuleNotHeld, RuleUnbound,
+                            SelectionRefused, SharingEvidenceDisagrees, StandingRefused, SubclassRefused,
+                            UnfreezableSpec, WithdrawnFromAuthoring, WorldIdMismatch, WorldReadUnavailable,
                             WorldUninitialized)
 from beliefs.permit import PermitExceeded
 from beliefs.session import KernelRefusalValue
@@ -73,9 +74,12 @@ def mint_token() -> str:
     return secrets.token_hex(16)
 
 
-def kernel_refusal(error: Exception, *, root: str | None = None) -> Refusal:
-    """The one normalization path for every kernel refusal shape."""
+def kernel_refusal(error: Exception, *, root: str | None = None, message: str | None = None) -> Refusal:
+    """The one normalization path for every kernel refusal shape. `message`
+    replaces the error's own text when a caller explains it further; `data` is
+    the kernel's either way."""
     code = "kernel-refused"
+    override = message
     message = str(error)
     if isinstance(error, PermitExceeded):
         code = "permit-exceeded"
@@ -96,6 +100,15 @@ def kernel_refusal(error: Exception, *, root: str | None = None) -> Refusal:
         if isinstance(error, CoordinationHistoryMalformed):
             data["holder"] = str(error.holder)
             data["record"] = error.record
+        if isinstance(error, (SelectionRefused, PublicationRefused, PublicationArrivalRefused,
+                              PublicationReadingRefused)):
+            data["reason"] = error.reason
+        if isinstance(error, SelectionRefused):
+            data["refs"] = list(error.refs)
+        if isinstance(error, SharingEvidenceDisagrees):
+            data["field"] = error.field
+    if override is not None:
+        message = override
     if root is not None:
         data["root"] = root
         message = f"{root}: {message}"

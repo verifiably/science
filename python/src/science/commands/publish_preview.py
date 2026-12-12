@@ -10,7 +10,7 @@ from nodes.core.ids import NodeId
 
 from science.coordination import resolve_project_ref
 from science.publication import parse_destination, publication_detail, require_live_session, selection_detail
-from science.refusal import Refusal, Refused
+from science.refusal import Refusal, Refused, kernel_refusal
 from science.report import Heading, KeyVals, Report, Text
 from science.reservation import claimed_events, differing_events
 from science.world_belief import REMEDY
@@ -40,11 +40,9 @@ def handle(ctx, *, target, to) -> Report:
     except EpochUnknown:
         raise Refused(Refusal("no-epoch", f"this world has published no epoch; {REMEDY}")) from None
     except SelectionRefused as refused:
-        raise Refused(Refusal("kernel-refused", selection_detail(refused),
-                              {"kind": type(refused).__name__, "reason": refused.reason})) from None
+        raise Refused(kernel_refusal(refused, message=selection_detail(refused))) from None
     except PublicationRefused as refused:
-        raise Refused(Refusal("kernel-refused", publication_detail(ctx, refused),
-                              {"kind": type(refused).__name__, "reason": refused.reason})) from None
+        raise Refused(kernel_refusal(refused, message=publication_detail(ctx, refused))) from None
     kinds = Counter(NodeId.parse(address).kind for address in preview.selected)
     selection = (*((kind, str(count)) for kind, count in sorted(kinds.items())),
                  *(("record", address) for address in preview.selected))
