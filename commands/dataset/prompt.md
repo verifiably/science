@@ -8,3 +8,9 @@ record only; if it refuses, report the refusal and change nothing.
 
 Use `--tree` to hold a directory as one resource named `data`. Its identity
 includes each relative member path. Use `--resources` to select specific files.
+
+Give `locator` only for measured values: it declares the bytes an empirical
+observation, and no command inspects them. Hold a file of labels (annotations,
+class assignments, predictions) with no `locator`. Split a file that mixes
+measured values and labels into two datasets before a spec cites either: a
+dataset carries the declaration for all of its bytes or for none.
