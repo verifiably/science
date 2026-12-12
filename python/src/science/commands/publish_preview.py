@@ -8,7 +8,6 @@ from beliefs.publish import publication_preview
 from beliefs.view_query import stored_query
 from nodes.core.ids import NodeId
 
-from science.acceptance import acceptance_inputs
 from science.coordination import resolve_project_ref
 from science.publication import parse_destination, publication_detail, require_live_session, selection_detail
 from science.refusal import Refusal, Refused
@@ -32,7 +31,7 @@ def _exposure_claims(ctx, preview) -> KeyVals:
 
 def handle(ctx, *, target, to) -> Report:
     require_live_session(ctx)
-    own_corpora = acceptance_inputs(ctx).own_roots
+    own_corpora = ctx.acceptance_inputs().own_roots
     view = resolve_project_ref(ctx, target)
     destination = parse_destination(to)
     try:

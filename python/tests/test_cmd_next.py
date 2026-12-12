@@ -95,3 +95,17 @@ def test_next_keeps_other_rows_at_missing_and_stale_epochs(certified_work):
     after = rows()
     assert after["proposition:shared"].startswith("assessed-unevaluated (epoch-stale)")
     assert "proposition:fresh" in after and "proposition:later" in after
+
+
+def test_next_reads_the_registry_pins_once_for_every_row(reopened, monkeypatch):
+    """One acceptance snapshot per invocation: every row's assessed check and belief read share it."""
+    from dataclasses import replace
+    from helpers.commons import a_identity
+    from science.sharing import SharingRegistry
+    ids = a_identity(reopened.a)
+    reads, pins = [], SharingRegistry.pins
+    monkeypatch.setattr(SharingRegistry, "pins", lambda self: reads.append(self) or pins(self))
+    report = handle(ReadContext.open(replace(reopened.b, accept=(ids["world"],))), limit=None)
+    rows = dict(next(b for b in report if isinstance(b, KeyVals) and b.title == "propositions").pairs)
+    assert rows[ids["proposition"]].startswith("assessed-not-admitted:")
+    assert len(reads) == 1

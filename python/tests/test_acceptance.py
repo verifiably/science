@@ -306,3 +306,12 @@ def test_explain_names_no_counting_holder_when_the_other_holder_is_outside_the_s
     pairs = dict(explain(context, INPUTS_ACCEPT_B, lambda address: (CID_B,)))
     assert pairs[f"excluded {A_ASSESSMENT} ({CID_B})"] == (
         f"corpus {CID_B}; world {W_A} (carried from corpus {CID_A})")
+
+
+@pytest.mark.parametrize("wrapper,extra", [("gather_inputs", {"key": "key"}), ("claim_view", {}), ("evaluate", {})])
+def test_the_closure_wrappers_require_an_acceptance_policy(wrapper, extra):
+    """A caller that leaves the policy out is refused by the signature, never read as "no policy"."""
+    from science import closure
+    with pytest.raises(TypeError, match="acceptance"):
+        getattr(closure, wrapper)(None, "proposition:p1", observations={}, context=None, profile=None,
+                                  resolution=None, **extra)

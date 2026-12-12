@@ -808,6 +808,18 @@ class ReadContext:
         mount = self.mount_holding(proposition)
         return found_observations(((mount.corpus_id, mount.view),), self.world)
 
+    @cached_property
+    def _acceptance(self):
+        from science import acceptance
+        return acceptance.acceptance_inputs(self)
+
+    def acceptance_inputs(self):
+        """The accept policy's inputs, read once per context: the kernel's predicate, `next`'s classification,
+        `show` and belief's explanation all describe this one snapshot, whatever the registry does meanwhile.
+        A dispatcher's per-invocation `replace` builds a fresh context, so the next invocation reads the
+        registry again; a refusal is never cached."""
+        return self._acceptance
+
     def _evaluation_context(self, proposition: str):
         from science.acceptance import policy
         mount = self.mount_holding(proposition)

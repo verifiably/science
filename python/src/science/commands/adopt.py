@@ -29,7 +29,7 @@ from science.refusal import Refusal, Refused
 from science.report import Finding, KeyVals, Report
 from science.overlap import conflicts
 from science.retention import live_observations, required
-from science.sharing import Pin, PinSource, SharingRegistry, replay, sharing_lines
+from science.sharing import Pin, PinSource, SharingRegistry, lags_kernel, replay, sharing_lines
 
 
 def handle(ctx, writer, *, location, corpus_id) -> Report:
@@ -110,10 +110,9 @@ def _already_adopted(pin):
 
 def _reconcile(ctx, writer, registry: SharingRegistry, record, tail) -> None:
     state = ctx.world.registry()
-    admitted = {admission.corpus_id for admission in state.admissions}
     terminal = {item.corpus_id: item.status for item in state.statuses}
     for pin in registry.pins():
-        if pin.state in ("fetched", "admitted") and pin.corpus_id in admitted:
+        if lags_kernel(pin, state):
             _mark_mounted(writer, pin, record)
         elif pin.state == "mounted":
             status = ctx.world.status(pin.corpus_id)
