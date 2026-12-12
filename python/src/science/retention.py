@@ -96,6 +96,12 @@ def _references(node, profile):
         references.update(stored.verification_derivation(node) or ())
     elif node.kind == "retraction":
         references.update(r.target for r in node.relations if r.predicate == stored.RETRACTS)
+        facet = node.facets.get(stored.RETRACTION_FACET)
+        target_facet = facet.get("target") if isinstance(facet, Mapping) else None
+        if isinstance(target_facet, Mapping) and target_facet.get("arm") == "route":
+            dataset_ref = target_facet.get("dataset")
+            if isinstance(dataset_ref, str) and dataset_ref:
+                references.add(dataset_ref)
     elif node.kind in _RECORD_READERS:
         value = _RECORD_READERS[node.kind](node)
         references.update(record_references(value, profile))

@@ -171,3 +171,32 @@ def test_publication_refuses_any_nonlive_session_corpus_before_the_kernel(reopen
     assert refusal.code == "corpus-retired" and refusal.data == {"corpus": cid}
     assert cid in refusal.message and "reopen the session" in refusal.message
     assert not destination.exists() and _pending(cfg) == ()
+
+
+def test_preview_surfaces_signature_refused_with_kernel_text(fresh, monkeypatch):
+    from beliefs.errors import PublicationRefused
+    import science.commands.publish_preview as cmd
+
+    def fail(*args, **kwargs):
+        raise PublicationRefused("signature-refused", refs=("run:bad",))
+
+    monkeypatch.setattr(cmd, "publication_preview", fail)
+    r = refused(lambda: read_rig(fresh.a, "publish-preview").invoke(
+        "publish-preview", {"target": "a", "to": LOC_A}))
+    assert r.code == "kernel-refused" and r.data["reason"] == "signature-refused"
+    assert "signature-refused" in r.message and "run:bad" in r.message
+
+
+def test_publish_surfaces_signature_refused_with_kernel_text(fresh, monkeypatch):
+    from beliefs.errors import PublicationRefused
+    import beliefs.publish as kernel_publish
+
+    def fail(*args, **kwargs):
+        raise PublicationRefused("signature-refused", refs=("run:bad",))
+
+    monkeypatch.setattr(kernel_publish, "publication_preview", fail)
+    with with_remotes(fresh), open_rig(fresh.a, ("publish",)) as (d, _):
+        r = refused(lambda: d.invoke("publish", {"target": "a", "to": LOC_A}))
+    assert r.code == "kernel-refused" and r.data["reason"] == "signature-refused"
+    assert "signature-refused" in r.message and "run:bad" in r.message
+    assert commit_count(Remotes(fresh.remotes).bare("a")) == 0
