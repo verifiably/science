@@ -110,10 +110,17 @@ discovery before feasibility assessment in an eight-part report. It makes no
 scientific record writes or biological analyses. Authored skills are product inputs;
 the adapter build includes them in the harness plugin.
 
+Two authored skills carry methodology guidance rather than a workflow:
+`/science:transcriptomics` routes single-cohort expression QA (matrix state,
+identifiers, filter positive controls, modal ties) and names the microarray
+practice pack in beliefs; `/science:ml` covers embedding, projection and
+clustering QA, including hierarchical-linkage tail peeling. Both keep their QA
+inside the governed `spec`/`run` workflow, not in a free-standing results tree.
+
 ## Layout
 
 - `commands/` — one declaration and prompt per command.
-- `skills/` — authored research workflows.
+- `skills/` — authored research workflows and methodology QA guides.
 - `adapters/` — generated harness adapters.
 - `python/` — package, dispatcher, CLI, MCP and tests.
 - `docs/` — current public references. Task records and historical working documents
