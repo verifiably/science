@@ -359,11 +359,11 @@ def test_reads_inputs_freeze_beside_the_one_observes_input(reads_rig):
                                 SpecInput(role="reads", dataset=address[annotation], mode="annotation"))
 
 
-@pytest.mark.parametrize("entry", ["{a}", "{a}=", "=annotation", "{a}=guess", "{o}=annotation", "duplicate"])
+@pytest.mark.parametrize("entry", ["{a}", "{a}=", "=annotation", "{a}=guess", "{o}=annotation",
+                                   "{a}=annotation {a}=derivation"])
 def test_malformed_or_repeated_reads_entries_refuse_and_replay(reads_rig, entry):
     d, ctx, ref, annotation = reads_rig
-    entries = ([f"{annotation}=annotation", f"{annotation}=derivation"] if entry == "duplicate"
-               else [entry.format(a=annotation, o=ref)])
+    entries = entry.format(a=annotation, o=ref).split()
     refusal = refuse_and_replay(d, ctx, inputs(ctx.config, dataset=ref, reads=entries))
     assert refusal.message.startswith("reads entry ")
 
