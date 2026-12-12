@@ -23,6 +23,9 @@ cursor is the only way to see the rest. A command's declared inputs are its
 whole interface; there is nothing to reach around.
 
 Run `spec` to freeze an analysis for a proposition and its one observes dataset.
+Declare every other dataset the analysis reads with `reads` as dataset-ref=mode,
+giving that dataset's own evidence mode. A reads input is staged for `run` and
+followed by the closure; a dataset named only in the method text is neither.
 Supply a UTF-8 native estimand JSON document, explicit standing and evidence mode,
 and rule-identity=procedure-id bindings for held procedures. The interpretation
 rule must have a binding. Supply a held model or assumptions registers when the
