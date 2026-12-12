@@ -247,3 +247,21 @@ def test_authored_skills_carry_no_retired_output_boilerplate():
         text = source.read_text(encoding="utf-8")
         for marker in retired:
             assert marker not in text, f"{source}: {marker}"
+
+
+def test_packaged_router_leaf_names_resolve(tmp_path):
+    """A backticked bare leaf name in a packaged SKILL.md names a file beside it."""
+    import re
+
+    from science.adapters import build_adapter
+
+    build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
+    pattern = re.compile(r"`([A-Za-z0-9_.-]+\.md)`")
+    checked = 0
+    for skill_md in sorted((tmp_path / "skills").glob("*/SKILL.md")):
+        for name in pattern.findall(skill_md.read_text(encoding="utf-8")):
+            if name == "SKILL.md":
+                continue
+            checked += 1
+            assert (skill_md.parent / name).is_file(), f"{skill_md}: {name}"
+    assert checked >= 2

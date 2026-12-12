@@ -73,7 +73,7 @@ Detect matrix orientation before computing any per-axis metric — never assume
 | Integer-like fraction of the primary expression matrix (200-row sample) | ≈1.0 for claimed raw counts; ≈0 for claimed transformed | matrix scale contradicts the README → wrong transformation assumed downstream |
 | Per-group fraction of samples dropped by a QC filter | comparable across stratification groups | a group over-represented in the dropped fraction → filter is confounded with the question |
 | Per-feature `frac_modal` (fraction of samples sharing the feature's most frequent exact value) on a continuous matrix | a few ties per feature, e.g. ≤ 0.10 for n ≥ 30 | floor clamping, detection-limit censoring or zero inflation; the feature is not continuous where it matters |
-| Synthetic positive-control subgroup retained by each filter | all members kept and unflagged | the filter removes biology along with artifacts |
+| Synthetic positive-control subgroup retained by each filter | no member dropped or halted; any flagged members recognised as one cohesive group | the filter removes biology along with artifacts |
 
 ## Positive controls for filters
 
@@ -89,8 +89,10 @@ look like outliers to these rules.
 - **Run the filter on a positive control first.** Spike a synthetic subgroup
   into a copy of the matrix: for example `n_sub = 10` of `N = 200` (5%)
   samples carrying a coordinated 50-gene program shifted by `+3 log2` units.
-  The filter must keep every member and must not flag it. A filter that fails
-  this control is not used as a hard filter on the real cohort.
+  The filter must not drop or halt any member. A member it flags must be
+  recognisable as part of a cohesive group by the next check, not read as a
+  bad array. A filter that drops or halts members of this control is not used
+  as a hard filter on the real cohort.
 - **Tell a subgroup from an artifact.** Flagged samples that correlate strongly
   with *one another* (for example nearest-neighbour correlation among the
   flagged set above ~0.85) and keep normal RLE spread form a cohesive
@@ -154,8 +156,8 @@ feature's most frequent exact value.
 - Sample identifiers are non-unique and no collapse/exclusion rule is defined.
 - A QC filter drops a stratification group asymmetrically and no filter mask was
   logged.
-- A filter fails its positive control (drops or flags the synthetic subgroup)
-  and is still proposed as a hard filter.
+- A filter fails its positive control (drops or halts members of the synthetic
+  subgroup) and is still proposed as a hard filter.
 
 ## Where the QA lives
 

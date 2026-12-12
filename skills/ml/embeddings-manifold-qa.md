@@ -84,9 +84,10 @@ naming it:
    cohort's median nearest-neighbour distance. Members far apart from one
    another but each close to the bulk are a tail, not a group.
 4. **Rerun with Ward linkage** on the same space and report the partition sizes
-   at each `k`. Average linkage giving `[1, 558]` or `[5, 554]` while Ward gives
-   balanced partitions (`[150, 409]` at `k = 2`) is the signature of tail
-   peeling.
+   at each `k`. Average linkage peeling a singleton or a few samples while Ward
+   gives balanced partitions is the signature of tail peeling. In one 559-array
+   cohort on `PC1`–`PC10`, average linkage gave `[1, 558]` at `k = 2` and Ward
+   gave `[150, 409]`.
 
 A peeled tail can still carry biology: the extreme samples may share a subtype
 or a technical feature, so cross-tabulate them against annotations. Describe
