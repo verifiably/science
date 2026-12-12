@@ -217,7 +217,7 @@ def test_packaged_authored_skills_name_their_directory(tmp_path):
 
     build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
     authored = sorted(p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir())
-    assert {"transcriptomics", "ml"} <= set(authored)
+    assert {"transcriptomics", "ml", "statistics", "study-design"} <= set(authored)
     for name in authored:
         skill_md = tmp_path / "skills" / name / "SKILL.md"
         assert skill_md.is_file(), name
@@ -242,15 +242,16 @@ def test_packaged_skill_guide_paths_resolve(tmp_path):
 
 def test_authored_skills_carry_no_retired_output_boilerplate():
     """Retired Frictionless output-package guidance stays out of shipped skills."""
-    retired = ("datapackage.json", "frictionless.md", "data-management/")
+    retired = ("datapackage.json", "frictionless.md", "data-management/",
+               "science inquiry", "critique-approach", "INDEX.md")
     for source in sorted((REPO_ROOT / "skills").rglob("*.md")):
         text = source.read_text(encoding="utf-8")
         for marker in retired:
             assert marker not in text, f"{source}: {marker}"
 
 
-def test_packaged_router_leaf_names_resolve(tmp_path):
-    """A backticked bare leaf name in a packaged SKILL.md names a file beside it."""
+def test_packaged_guide_names_resolve(tmp_path):
+    """A backticked bare guide name in a packaged skill file names a file beside it."""
     import re
 
     from science.adapters import build_adapter
@@ -258,10 +259,56 @@ def test_packaged_router_leaf_names_resolve(tmp_path):
     build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
     pattern = re.compile(r"`([A-Za-z0-9_.-]+\.md)`")
     checked = 0
-    for skill_md in sorted((tmp_path / "skills").glob("*/SKILL.md")):
-        for name in pattern.findall(skill_md.read_text(encoding="utf-8")):
-            if name == "SKILL.md":
-                continue
+    for source in sorted((tmp_path / "skills").rglob("*.md")):
+        for name in pattern.findall(source.read_text(encoding="utf-8")):
             checked += 1
-            assert (skill_md.parent / name).is_file(), f"{skill_md}: {name}"
+            assert (source.parent / name).is_file(), f"{source}: {name}"
     assert checked >= 2
+
+
+def _frontmatter(source: Path) -> dict:
+    import yaml
+
+    text = source.read_text(encoding="utf-8")
+    if not text.startswith("---\n"):
+        return {}
+    return yaml.safe_load(text.split("---", 2)[1])
+
+
+def test_authored_skill_frontmatter_keys_are_declared():
+    """Authored skill files carry a name, a description and at most their sources."""
+    for source in sorted((REPO_ROOT / "skills").rglob("*.md")):
+        extra = set(_frontmatter(source)) - {"name", "description", "sources"}
+        assert not extra, f"{source}: {sorted(extra)}"
+
+
+def test_authored_skill_sources_are_attributed():
+    """Each cited source resolves in its own skill's sources.yaml, licence notice included."""
+    import yaml
+
+    registries = {}
+    cited: dict[str, set[str]] = {}
+    for source in sorted((REPO_ROOT / "skills").rglob("*.md")):
+        keys = _frontmatter(source).get("sources", [])
+        if not keys:
+            continue
+        skill = source.relative_to(REPO_ROOT / "skills").parts[0]
+        registry_path = REPO_ROOT / "skills" / skill / "sources.yaml"
+        assert registry_path.is_file(), f"{source}: no {registry_path.name} beside its skill"
+        registry = registries.setdefault(
+            skill, yaml.safe_load(registry_path.read_text(encoding="utf-8")))
+        for key in keys:
+            assert key in registry, f"{source}: {key}"
+            cited.setdefault(skill, set()).add(key)
+    assert {"statistics", "study-design"} <= set(registries)
+    for skill, registry in registries.items():
+        assert set(registry) == cited[skill], skill
+        for key, entry in registry.items():
+            assert entry["title"] and entry["authors"] and entry["url"], (skill, key)
+            if "license" in entry:
+                assert entry.get("attribution_notice"), (skill, key)
+    assert registries["statistics"]["baygent-skills"]["license"] == "MIT"
+    shared = set(registries["statistics"]) & set(registries["study-design"])
+    assert "baygent-skills" in shared
+    for key in shared:
+        assert registries["statistics"][key] == registries["study-design"][key], key

@@ -110,12 +110,20 @@ discovery before feasibility assessment in an eight-part report. It makes no
 scientific record writes or biological analyses. Authored skills are product inputs;
 the adapter build includes them in the harness plugin.
 
-Two authored skills carry methodology guidance rather than a workflow:
+Four authored skills carry methodology guidance rather than a workflow:
 `/science:transcriptomics` routes single-cohort expression QA (matrix state,
 identifiers, filter positive controls, modal ties) and names the microarray
 practice pack in beliefs; `/science:ml` covers embedding, projection and
-clustering QA, including hierarchical-linkage tail peeling. Both keep their QA
-inside the governed `spec`/`run` workflow, not in a free-standing results tree.
+clustering QA, including hierarchical-linkage tail peeling; `/science:statistics`
+routes model fitting and comparison (survival and hierarchical, compositional,
+longitudinal, likelihood comparison, population-genetics likelihoods, Bayesian
+workflow); `/science:study-design` routes the certification and arbitration of a
+numeric verdict (replicate counts, estimator and cost-gate certification,
+bias against variance, sensitivity arbitration, causal identification). All
+four keep their outputs inside the governed `spec`/`run` workflow, not in a
+free-standing results tree. The last two each ship the list of upstream works
+their guides cite (`skills/statistics/sources.yaml`,
+`skills/study-design/sources.yaml`).
 
 ## Layout
 
