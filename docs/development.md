@@ -197,7 +197,13 @@ Author skills as `skills/<name>/SKILL.md` with `name` and `description`
 frontmatter; the name matches its directory. Put supporting ordinary files beside
 it and link them relatively. Each skill is self-contained and never links into
 another skill's directory. If rules are shared, keep one copy in each skill and
-hold the copies byte-equal with a test.
+hold the copies byte-equal with a test. A methodology skill may name a guide in
+another packaged skill as a backticked relative path (`../ml/SKILL.md`), never
+as a Markdown link; the adapter tests check that each such path, and each
+backticked bare guide name, resolves in the packaged tree. Frontmatter carries
+`name`, `description` and, where a guide draws on upstream work, `sources`:
+keys into a `sources.yaml` beside the skill's `SKILL.md`, which holds each
+work's title, authors, URL and any licence notice.
 
 The adapter copies authored files byte for byte and does not prepend the command
 preamble. Each skill therefore states its own write boundaries. It names commands

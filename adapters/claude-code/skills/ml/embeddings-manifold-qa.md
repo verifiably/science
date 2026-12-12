@@ -133,10 +133,10 @@ For CKA, Procrustes, nearest-neighbor overlap, or cross-manifold alignment:
 ## Where the QA lives
 
 Run the diagnostics inside the workflow that produces the embedding or
-clustering, under `science spec` and `science run`, so the row universe, the
+clustering, under the `spec` and `run` commands, so the row universe, the
 representation manifest, the PC/covariate correlations, the seed,
-hyperparameter and linkage sweeps and the negative controls are run outputs a
-`science verify` can replay (read them back with `science run-output`). State in
+hyperparameter and linkage sweeps and the negative controls are run outputs
+`verify` can replay (read them back with `run-output`). State in
 the task or report which structures survived the nuisance-axis,
 seed/hyperparameter, linkage and negative-control checks, citing the run.
 
