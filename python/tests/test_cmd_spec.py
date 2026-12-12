@@ -372,3 +372,11 @@ def test_an_unheld_reads_dataset_refuses_naming_it(reads_rig):
     d, ctx, ref, _ = reads_rig
     refusal = refuse_and_replay(d, ctx, inputs(ctx.config, dataset=ref, reads=["dataset:absent=annotation"]))
     assert "dataset:absent" in refusal.message
+
+
+def test_an_unknown_reads_mode_refusal_names_the_accepted_modes(reads_rig):
+    from typing import get_args
+    from beliefs.spec import EvidenceMode
+    d, ctx, ref, annotation = reads_rig
+    refusal = refuse_and_replay(d, ctx, inputs(ctx.config, dataset=ref, reads=[f"{annotation}=Annotation"]))
+    assert all(mode in refusal.message for mode in get_args(EvidenceMode))

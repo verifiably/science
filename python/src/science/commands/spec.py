@@ -4,14 +4,14 @@ from __future__ import annotations
 from dataclasses import fields
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import NoReturn, cast
+from typing import NoReturn, cast, get_args
 
 from beliefs import stored
 from beliefs.applicability import ScopedRestriction, build_applicability
 from beliefs.claim import Referent
 from beliefs.dataset import dataset_address
 from beliefs.decode import claim_from_stored
-from beliefs.errors import MalformedSpec, ScienceError
+from beliefs.errors import ScienceError
 from beliefs.estimand import build_estimand, estimand_referents
 from beliefs.restriction import TermRestriction
 from beliefs.rules import REFERENCE_RULES
@@ -90,10 +90,9 @@ def _address(records, ref: str) -> str:
 def _reads_input(entry: str, address: str, mode: str, observed: str) -> SpecInput:
     if address == observed:
         _refuse(f"reads entry {entry!r} names the observes dataset; a spec declares each input once")
-    try:
-        return SpecInput(role="reads", dataset=address, mode=cast(EvidenceMode, mode))
-    except MalformedSpec as caught:
-        _refuse(f"reads entry {entry!r}: {caught}")
+    if mode not in get_args(EvidenceMode):
+        _refuse(f"reads entry {entry!r} has mode {mode!r}; the evidence modes are {', '.join(get_args(EvidenceMode))}")
+    return SpecInput(role="reads", dataset=address, mode=cast(EvidenceMode, mode))
 
 
 def _applicability(profile, entries):
