@@ -49,6 +49,13 @@ def _runtime_paths():
     runtime = Path(sys.base_prefix)
     sources = [Path(module.__file__).resolve().parent for module in (coordinator, root, core, science)]
     roots = [next(p for p in (path, *path.parents) if p.name == "src") for path in sources]
+    # Isolated subprocesses (`-I`) ignore PYTHONPATH and resolve editable installs from `.pth` files.
+    site = env / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
+    for pth in sorted(site.glob("_editable_impl_*.pth")):
+        for line in pth.read_text(encoding="utf-8").splitlines():
+            target = Path(line.strip())
+            if line.strip() and not line.startswith("import ") and target.is_dir():
+                roots.append(target.resolve())
     # uv's interpreter symlink often names its minor-version alias.
     interpreter_target = Path(os.readlink(env / "bin/python")) if (env / "bin/python").is_symlink() else None
     links = ()

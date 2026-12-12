@@ -107,6 +107,18 @@ def test_dependency_closure_follows_correction_record_targets(certified_work, ar
     assert dependency_closure(write, (), observations={}).addresses == frozenset({correction.id, address, "source:grounds"})
 
 
+def test_dependency_closure_follows_route_retraction_dataset_from_facet_without_retracts_edge(certified_work):
+    address = "dataset:target"
+    target = stored.RouteTarget(address, address, "identity", "route")
+    correction = stored.retraction_node(title="correction", target=target, reason="authored-error",
+        rationale="incorrect", grounds=("source:grounds",), actor="fixture", event_token="event")
+    correction = correction.model_copy(
+        update={"relations": [r for r in correction.relations if r.predicate != stored.RETRACTS]}
+    )
+    write = holder(certified_work / "write", correction)
+    assert dependency_closure(write, (), observations={}).addresses == frozenset({correction.id, address, "source:grounds"})
+
+
 def test_required_by_dependency_lists_only_addresses_no_other_live_corpus_holds_equal(certified_work, graph):
     config, spec, dataset, proposition, assessment, run, replay, verification = graph
     profile = config.profile

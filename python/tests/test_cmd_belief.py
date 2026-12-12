@@ -100,7 +100,7 @@ def test_target_keys_are_explicit_and_never_pool_evidence(certified_work):
     node = ctx.write_view().get(second_ref)
     correction = stored.retraction_node(title="withdraw second target", target=stored.NodeTarget(
         node.id, node.id, stored.stored_semantic_hash(node)), reason="authored-error",
-        rationale="Withdraw the second assessed target.", grounds=(node.id,), actor="fixture", event_token="second")
+        rationale="Withdraw the second assessed target.", grounds=("source:withdraw",), actor="fixture", event_token="second")
     open_corpus(cfg.write_root, authority=FIXTURE_AUTHORITY, profile=cfg.profile).retract(correction)
     ctx = ReadContext.open(cfg)
     assert tuple(ctx.claim_view("proposition:p1").beliefs) == (first.key(),)

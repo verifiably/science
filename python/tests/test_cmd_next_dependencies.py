@@ -18,7 +18,7 @@ def test_next_single_key_admission_uses_dependency_evidence(certified_work):
     procedure = ReadContext.open(cfg).write_view().get(analysis_nodes(cfg.profile)[0].id)
     correction = stored.retraction_node(title="withdraw procedure", target=stored.NodeTarget(
         procedure.id, procedure.id, stored.stored_semantic_hash(procedure)), reason="authored-error",
-        rationale="The fixture procedure is withdrawn.", grounds=(procedure.id,), actor="fixture", event_token="withdraw")
+        rationale="The fixture procedure is withdrawn.", grounds=("source:withdraw",), actor="fixture", event_token="withdraw")
     open_corpus(cfg.write_root, authority=FIXTURE_AUTHORITY, profile=cfg.profile).retract(correction)
     ctx = ReadContext.open(cfg)
     (key,) = ctx.claim_view(proposition).beliefs

@@ -96,6 +96,8 @@ def _clean_env(fixture_root: Path, cache_dir: str | None) -> dict[str, str]:
     }
     if cache_dir:
         env["UV_CACHE_DIR"] = cache_dir
+    if os.environ.get("PYTHONPATH"):
+        env["PYTHONPATH"] = os.environ["PYTHONPATH"]
     return env
 
 
