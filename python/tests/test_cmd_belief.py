@@ -138,3 +138,27 @@ def test_no_assessment_does_not_invent_a_target_key(certified_work):
         ctx.evaluate("proposition:p1", key="invented")
     assert caught.value.refusal.code == "invalid-input"
     assert caught.value.refusal.data["available_keys"] == []
+
+
+def test_belief_explains_the_policy_the_kernel_read_when_the_registry_changes_mid_read(reopened, monkeypatch):
+    """The explanation describes the predicate the kernel was given, not a registry re-read after it."""
+    import science.commands.belief as command
+    from science.sharing import SharingRegistry
+    ids = a_identity(reopened.a)
+    cfg = replace(reopened.b, accept=(ids["world"],))
+    registry = SharingRegistry(cfg.sharing_root)
+    lagging = replace(registry.pin(ids["corpus_id"]), state="admitted")
+    select = command.select_answer
+
+    def changed_after_the_kernel_read(view, key):
+        registry.write_pin(lagging)
+        return select(view, key)
+
+    monkeypatch.setattr(command, "select_answer", changed_after_the_kernel_read)
+    _, acceptance = _belief(cfg, ids["proposition"])
+    assert acceptance[f"pin {ids['corpus_id']}"].endswith("origin-confirmed; mounted")
+    assert acceptance["excluded"] == "none"
+    # The next invocation reads the changed registry: the pin no longer vouches for A's assessment.
+    _, later = _belief(cfg, ids["proposition"])
+    assert f"pin {ids['corpus_id']}" not in later
+    assert f"excluded {ids['assessment']} ({ids['corpus_id']})" in later

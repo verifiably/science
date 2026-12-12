@@ -81,15 +81,18 @@ def _refuse_claimed_duplicates(found, registry_roots: set) -> None:
 
 
 def acceptance_inputs(ctx) -> AcceptanceInputs:
-    """The policy's inputs for a read context. Every configured mount is read: with coordination on that is the
-    session, and with it off a corpus-local read of a non-write root is still decided here. A root under the
-    sharing registry (any pin's, whatever its state) is never the reader's own; a hand-listed root is its own
-    only while it holds no marker."""
+    """The policy's inputs, built from the configuration, the registry and the mounts as they stand now. A
+    command reads them through `ctx.acceptance_inputs()`, which builds them once per context. Every configured
+    mount is read: with coordination on that is the session, and with it off a corpus-local read of a non-write
+    root is still decided here. A root under the sharing registry (any pin's, whatever its state) is never the
+    reader's own; a hand-listed root is its own only while it holds no marker. The registry's pins are read
+    once, so the mounted pins and the registry roots describe one state of it."""
     config = ctx.config
     registry = None if config.sharing_root is None else SharingRegistry(config.sharing_root)
-    pins = {} if registry is None else {pin.corpus_id: pin for pin in registry.pins() if pin.state == "mounted"}
+    recorded = () if registry is None else registry.pins()
+    pins = {pin.corpus_id: pin for pin in recorded if pin.state == "mounted"}
     registry_roots = (set() if registry is None
-                      else {registry.root_for(pin.corpus_id).resolve() for pin in registry.pins()})
+                      else {registry.root_for(pin.corpus_id).resolve() for pin in recorded})
     mounts = ctx.mounts()
     found = [(mount, _carrier(mount)) for mount in mounts]
     _refuse_claimed_duplicates(found, registry_roots)
@@ -163,7 +166,8 @@ def statement(inputs: AcceptanceInputs) -> str:
 
 
 def policy(ctx) -> AcceptancePolicy:
-    inputs = acceptance_inputs(ctx)
+    """The kernel's predicate and statement over the context's one snapshot of the inputs."""
+    inputs = ctx.acceptance_inputs()
     return AcceptancePolicy(counts=partial(counts, inputs), statement=statement(inputs))
 
 

@@ -119,7 +119,7 @@ def test_a_transport_fault_closes_kernel_refused_and_a_fresh_attempt_is_blocked_
             frozen = decode_snapshot(snapshot_path.read_bytes())
             def no_reclassification(ctx):
                 pytest.fail("resume recomputed ownership from current mounts")
-            monkeypatch.setattr("science.commands.publish.acceptance_inputs", no_reclassification)
+            monkeypatch.setattr("science.config.ReadContext.acceptance_inputs", no_reclassification)
             text = d.invoke("publish", {"target": "a", "to": LOC_A, "resume": token}, invocation_id="p3").text
             assert decode_snapshot(snapshot_path.read_bytes()) == frozen
     finally:

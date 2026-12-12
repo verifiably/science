@@ -99,7 +99,7 @@ def _bindings(config):
         manifest = load_manifest(root)
         mounts.append((manifest.corpus_id, manifest.profile.science_contract, sorted(manifest.profile.domains.items()),
                        profile.compiled_identity, sorted(profile.activated_contracts.items())))
-    inputs = acceptance.acceptance_inputs(ReadContext(world=None, config=config))
+    inputs = ReadContext(world=None, config=config).acceptance_inputs()
     return {
         "policy": [closure.BINDING.rule, closure.BINDING.implementation],
         "acceptance": acceptance.statement(inputs),

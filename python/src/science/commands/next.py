@@ -6,7 +6,7 @@ from beliefs.admission import Admitted, admit
 from beliefs.dataset import Held, admission_state
 from beliefs.errors import InputOutsideCorpus
 
-from science.acceptance import acceptance_inputs, counts
+from science.acceptance import counts
 from science.coordination import live_selection, selected_project
 from science.holdings import dataset_at
 from science.refusal import Refusal, Refused
@@ -26,7 +26,7 @@ def _targeting_specs(mounts, proposition):
 def _assessed(ctx, mounts, proposition) -> bool:
     """Whether an assessment the reader's accept policy counts assesses `proposition`: an assessment belief
     never reads leaves the proposition as unassessed as it finds it."""
-    inputs = acceptance_inputs(ctx)
+    inputs = ctx.acceptance_inputs()
     return any(node.kind == "assessment" and counts(inputs, mount.corpus_id, node.id)
                and stored.assessment_value(node, profile=mount.profile).proposition == proposition
                for mount in mounts for node in mount.view.iter_stored())

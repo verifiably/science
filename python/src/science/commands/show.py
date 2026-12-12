@@ -9,12 +9,12 @@ from beliefs.corpus import ReadView
 from beliefs.world.registry import content_identity
 
 from science import publication, supersession
-from science.acceptance import AcceptanceInputs, acceptance_inputs, counts
+from science.acceptance import AcceptanceInputs, counts
 from science.config import live_mounts
 from science.retention import live_observations, required
 from science.refusal import Refusal, Refused
 from science.report import Finding, Heading, KeyVals, Report, Text
-from science.sharing import STATE_ORDER, Pin, SharingRegistry, sharing_lines
+from science.sharing import Pin, SharingRegistry, lags_kernel, sharing_lines
 
 LAG = "registry lags the kernel: `adopt` reconciles it"
 
@@ -55,6 +55,15 @@ def _verifications(ctx) -> dict[str, dict[tuple[str, str], list[str]]]:
                 if relation.predicate == stored.VERIFIES:
                     found.setdefault(relation.target, {}).setdefault(identity, []).append(mount.corpus_id)
     return found
+
+
+def _counted(inputs: AcceptanceInputs, corpus_id: str, assessments: list[str]) -> str:
+    """How many of the corpus's assessments count toward belief. A carrier's own records and the ones it carries
+    are decided separately, so one assessment never speaks for the rest; a corpus holding none has no answer."""
+    if not assessments:
+        return "n/a"
+    counted = sum(counts(inputs, corpus_id, address) for address in assessments)
+    return f"{counted} of {len(assessments)} assessments"
 
 
 def _evidence(ctx, inputs: AcceptanceInputs, corpus_id: str, assessments: list[str]) -> tuple[tuple[str, str], ...]:
@@ -143,7 +152,7 @@ def handle(ctx, *, corpus_id) -> Report:
     if pin is None:
         raise Refused(Refusal("invalid-input", f"no pin for corpus {corpus_id} in the sharing registry",
                               {"corpus_id": corpus_id}))
-    inputs = acceptance_inputs(ctx)
+    inputs = ctx.acceptance_inputs()
     status = ctx.world.status(corpus_id)
     # The corpus's own records, read from the copy the registry holds, whether or not this context mounts it.
     assessments = sorted(node.id for node in ReadView.opened_at(registry.root_for(corpus_id)).iter_stored()
@@ -160,12 +169,11 @@ def handle(ctx, *, corpus_id) -> Report:
         KeyVals("kernel", (("known", _yes(status.known)), ("live", _yes(status.live)),
                            ("present", _yes(status.present)))),
         KeyVals("acceptance", (("world accepted", _yes(pin.world in inputs.verifiers)),
-                               ("counts as evidence",
-                                _yes(counts(inputs, corpus_id, assessments[0])) if assessments else "n/a"))),
+                               ("counts as evidence", _counted(inputs, corpus_id, assessments)))),
         KeyVals("evidence", _evidence(ctx, inputs, corpus_id, assessments)),
         Text("independence: not exposed by the kernel's inputs"),
     ]
     blocks.extend(_supersession(ctx, registry, pin, status))
-    if status.known and status.live and STATE_ORDER.index(pin.state) < STATE_ORDER.index("mounted"):
+    if lags_kernel(pin, ctx.world.registry()):
         blocks.append(Finding(LAG))
     return tuple(blocks)

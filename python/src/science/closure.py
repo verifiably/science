@@ -1,7 +1,8 @@
 """Belief evaluation in one call: the availability and
 supplied context the evaluator does not compute itself, built from the
 world, then the keyed claim view under the shipped policy and the reader's accept
-policy."""
+policy. The accept policy is a required argument of every wrapper: a caller that
+left it out would read every mounted record as counting."""
 from __future__ import annotations
 
 from beliefs.belief import AcceptancePolicy, Availability, Belief, NoBelief, SuppliedContext
@@ -40,13 +41,13 @@ def supplied_context(view: ReadView, *, corpus_id: str, pins, epoch_identity: st
 
 
 def gather_inputs(view, proposition, *, key: str, observations, context, profile: ProfileSpec,
-                  resolution: ResolutionSnapshot, acceptance: AcceptancePolicy | None = None) -> EvaluationInputs:
+                  resolution: ResolutionSnapshot, acceptance: AcceptancePolicy) -> EvaluationInputs:
     return gather(view, proposition, key=key, observations=observations, context=context, profile=profile,
                   resolution=resolution, binding=BINDING, acceptance=acceptance)
 
 
 def claim_view(view, proposition, *, observations, context, profile, resolution,
-               acceptance: AcceptancePolicy | None = None) -> ClaimView:
+               acceptance: AcceptancePolicy) -> ClaimView:
     return kernel_claim_view(view, proposition, availability=availability(observations), context=context,
                              profile=profile, resolution=resolution, binding=BINDING, acceptance=acceptance)
 
