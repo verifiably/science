@@ -330,3 +330,45 @@ def test_rule_input_docs_name_exactly_the_rules_the_kernel_ships():
         shipped[role].add(identity)
     for role, identities in shipped.items():
         assert set(re.findall(r"`([^`]+)`", docs[role])) == identities, role
+
+
+def build_spec_reads_rig_world(work):
+    """The spec rig with a second held dataset: an annotation a spec reads."""
+    cfg, ref = build_spec_rig_world(work)
+    return cfg, ref, hold_fixture_dataset(cfg, "genes.gtf", b"gene\tPHF19\n", "gencode annotation")
+
+
+@pytest.fixture
+def reads_rig(certified_worker_work):
+    snap = snapshot(certified_worker_work, "spec-reads-rig", build_spec_reads_rig_world)
+    snap.restore()
+    cfg, ref, annotation = snap.value
+    with open_rig(cfg, ("spec",)) as (d, ctx):
+        yield d, ctx, ref, annotation
+
+
+def test_reads_inputs_freeze_beside_the_one_observes_input(reads_rig):
+    from beliefs.dataset import dataset_address
+    from beliefs.spec import SpecInput
+    d, ctx, ref, annotation = reads_rig
+    d.invoke("spec", inputs(ctx.config, dataset=ref, reads=[f"{annotation}=annotation"]))
+    spec = stored.analysis_spec_value(specs(ctx)[0], profile=ctx.config.profile)
+    view = ctx.write_view()
+    address = {r: dataset_address(stored.dataset_declaration(view.get(r))) for r in (ref, annotation)}
+    assert spec.input_roles == (SpecInput(role="observes", dataset=address[ref], mode="observation"),
+                                SpecInput(role="reads", dataset=address[annotation], mode="annotation"))
+
+
+@pytest.mark.parametrize("entry", ["{a}", "{a}=", "=annotation", "{a}=guess", "{o}=annotation", "duplicate"])
+def test_malformed_or_repeated_reads_entries_refuse_and_replay(reads_rig, entry):
+    d, ctx, ref, annotation = reads_rig
+    entries = ([f"{annotation}=annotation", f"{annotation}=derivation"] if entry == "duplicate"
+               else [entry.format(a=annotation, o=ref)])
+    refusal = refuse_and_replay(d, ctx, inputs(ctx.config, dataset=ref, reads=entries))
+    assert refusal.message.startswith("reads entry ")
+
+
+def test_an_unheld_reads_dataset_refuses_naming_it(reads_rig):
+    d, ctx, ref, _ = reads_rig
+    refusal = refuse_and_replay(d, ctx, inputs(ctx.config, dataset=ref, reads=["dataset:absent=annotation"]))
+    assert "dataset:absent" in refusal.message

@@ -136,6 +136,9 @@ assay validity.
 `spec` takes `--estimand PATH`, required `--standing` and `--evidence-mode`, and
 repeatable `--rule-procedures rule-identity=procedure-id`, along with the target,
 observed dataset, method, assumptions prose, falsification and two rule identities.
+Repeatable `--reads REF=MODE` declares each further dataset the analysis reads, with
+its own evidence mode (a gene annotation read beside the observed cohort, for
+example), so `run` stages it and the closure follows it.
 The [complete example JSON](../python/tests/fixtures/analysis/estimand.json)
 authors form, functional, named bindings, output specifications, reference,
 control, uncertainty and typed assumptions. `schema_version` is integer `1`.

@@ -378,9 +378,13 @@ Exact current inputs, defaults and prompts are the public files under
   literals become exact finite Decimals; booleans/NaN/Infinity, duplicate/unknown
   keys and frozen-only fields refuse. Applicability flags support term restrictions
   on applicability-placed dimensions only. Authoring reads accepted live session
-  records and cross-mount retractions without requiring an epoch. One observes
-  dataset and deterministic nondeterminism remain the command's authoring scope;
-  supersedes must resolve in the write root before effects. See the complete
+  records and cross-mount retractions without requiring an epoch. The command
+  authors one observes dataset (`--dataset`, mode `--evidence-mode`) and any number
+  of `--reads REF=MODE` inputs, each with its own evidence mode; every reads ref must
+  be held in the session and declare a content identity, and a malformed entry, an
+  unknown mode or a dataset named twice refuses before effects. Deterministic
+  nondeterminism remains the command's authoring scope; supersedes must resolve in
+  the write root before effects. See the complete
   [example and field rules](guide.md#author-a-native-estimand).
 - `run` requires the spec's declared observed dataset (and stages any `reads` role
   datasets declared on the spec), a code directory, an existing entrypoint relative

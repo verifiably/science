@@ -4,17 +4,18 @@ from __future__ import annotations
 from dataclasses import fields
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import NoReturn, cast
 
 from beliefs import stored
 from beliefs.applicability import ScopedRestriction, build_applicability
 from beliefs.claim import Referent
 from beliefs.dataset import dataset_address
 from beliefs.decode import claim_from_stored
-from beliefs.errors import ScienceError
+from beliefs.errors import MalformedSpec, ScienceError
 from beliefs.estimand import build_estimand, estimand_referents
 from beliefs.restriction import TermRestriction
 from beliefs.rules import REFERENCE_RULES
-from beliefs.spec import Deterministic, SpecDraft, SpecInput, freeze
+from beliefs.spec import Deterministic, EvidenceMode, SpecDraft, SpecInput, freeze
 from science.authoring_records import session_records
 from science.estimand_input import read_estimand_input
 from science.refusal import AUTHORING_INPUT_ERRORS, Refusal, Refused, kernel_refusal
@@ -22,7 +23,7 @@ from science.report import Report, record_block
 from science.vocabulary import require_performed
 
 
-def _refuse(message: str):
+def _refuse(message: str) -> NoReturn:
     raise Refused(Refusal("invalid-input", message))
 
 
@@ -65,6 +66,36 @@ def _rule_procedures(entries):
     return bindings
 
 
+def _reads_entries(entries) -> tuple[tuple[str, str, str], ...]:
+    """(entry, ref, mode) for each well-formed `ref=mode`; a ref named twice refuses."""
+    parsed, seen = [], set()
+    for entry in entries or ():
+        ref, sep, mode = entry.partition("=")
+        if not sep or not ref or not mode:
+            _refuse(f"reads entry {entry!r} is not dataset-ref=evidence-mode")
+        if ref in seen:
+            _refuse(f"reads entry {entry!r} names {ref} a second time; a spec declares each input once")
+        seen.add(ref)
+        parsed.append((entry, ref, mode))
+    return tuple(parsed)
+
+
+def _address(records, ref: str) -> str:
+    address = dataset_address(stored.dataset_declaration(records.read(ref)))
+    if address is None:
+        _refuse(f"{ref} declares no content identity")
+    return address
+
+
+def _reads_input(entry: str, address: str, mode: str, observed: str) -> SpecInput:
+    if address == observed:
+        _refuse(f"reads entry {entry!r} names the observes dataset; a spec declares each input once")
+    try:
+        return SpecInput(role="reads", dataset=address, mode=cast(EvidenceMode, mode))
+    except MalformedSpec as caught:
+        _refuse(f"reads entry {entry!r}: {caught}")
+
+
 def _applicability(profile, entries):
     scoped, referents = {}, {}
     for entry in entries or ():
@@ -86,7 +117,8 @@ def _applicability(profile, entries):
 
 def handle(ctx, writer, *, target, dataset, estimand, standing, evidence_mode, rule_procedures,
            method, assumptions, falsification, interpretation_rule, equivalence_rule,
-           model=None, registers=None, applicability=None, parameters=None, supersedes=None) -> Report:
+           model=None, registers=None, reads=None, applicability=None, parameters=None,
+           supersedes=None) -> Report:
     profile = ctx.config.profile
     try:
         document = read_estimand_input(Path(estimand), profile=profile)
@@ -96,16 +128,18 @@ def handle(ctx, writer, *, target, dataset, estimand, standing, evidence_mode, r
             ctx.own(supersedes)
         held_rules = {interpretation_rule: _rule(interpretation_rule), equivalence_rule: _rule(equivalence_rule)}
         bindings = _rule_procedures(rule_procedures)
+        reads_entries = _reads_entries(reads)
         with session_records(ctx) as records:
             # Keep the established missing/outside-session citation diagnostic;
             # accepted equal copies are chosen by the captured session reader.
-            for ref in (target, dataset):
+            for ref in (target, dataset, *(ref for _, ref, _ in reads_entries)):
                 if not records.holds(ref):
                     ctx.cited(ref)
-            target_node, dataset_node = records.read(target), records.read(dataset)
-            address = dataset_address(stored.dataset_declaration(dataset_node))
-            if address is None:
-                _refuse(f"{dataset} declares no content identity")
+            target_node = records.read(target)
+            address = _address(records, dataset)
+            input_roles = (SpecInput(role="observes", dataset=address, mode=evidence_mode),
+                           *(_reads_input(entry, _address(records, ref), mode, address)
+                             for entry, ref, mode in reads_entries))
             snapshot = ctx.authoring_snapshot(records=records)
             claim, _ = claim_from_stored(target_node, profile=profile, snapshot=snapshot)
             scoped, scope_refs = _applicability(profile, applicability)
@@ -117,7 +151,7 @@ def handle(ctx, writer, *, target, dataset, estimand, standing, evidence_mode, r
             require_performed(profile, receipt, {f"estimand:{label}": ref for label, ref in estimand_referents(value).items()})
             require_performed(profile, scope_receipt, scope_refs)
             draft = SpecDraft(target=target_node.id, estimand=value, method=method, assumptions=assumptions,
-                falsification=falsification, input_roles=(SpecInput(role="observes", dataset=address, mode=evidence_mode),),
+                falsification=falsification, input_roles=input_roles,
                 applicability=scoped, interpretation_rule=interpretation_rule, equivalence_rule=equivalence_rule,
                 parameters=parse_parameters(parameters), nondeterminism=Deterministic(),
                 standing=standing, model=model, registers=tuple(registers or ()))
