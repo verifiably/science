@@ -201,9 +201,9 @@ hold the copies byte-equal with a test. A methodology skill may name a guide in
 another packaged skill as a backticked relative path (`../ml/SKILL.md`), never
 as a Markdown link. The adapter tests resolve every relative Markdown link
 target and every backticked Markdown path in an authored skill, bare guide
-names and anchored paths included, to a file in the packaged tree; the one
-exemption is a guide another repository ships, which the test lists.
-Frontmatter carries
+names and anchored paths included, from the directory of the file that names
+it to a file in the packaged tree; the one exemption is a guide another
+repository ships, which the test lists. Frontmatter carries
 `name`, `description` and, where a guide draws on upstream work, `sources`:
 keys into a `sources.yaml` beside the skill's `SKILL.md`, which holds each
 work's title, authors, URL and any licence notice.
@@ -222,8 +222,11 @@ restores a selection it cleared for one read, selects a project whose creation t
 person approved, and revises a project's query only on a disposable world. Check
 quarry runs when needed, without locating or installing it. Follow a workspace's exposure policy before reading results.
 
-Packaging and frontmatter checks live in `python/tests/test_research_skills.py`;
-adapter regeneration is checked by `python/tests/test_adapters.py`. Behavioral
+`python/tests/test_research_skills.py` checks the byte-for-byte packaging of the
+research and discussion skills, their shared rule files and the rule against
+cross-skill Markdown links. `python/tests/test_adapters.py` checks frontmatter
+names and keys, source attribution, guide references and that the committed
+adapter matches a fresh build. Behavioral
 acceptance exercises real commands in a disposable world, including refusal and
 record-order boundaries, separately from byte-for-byte packaging checks.
 
