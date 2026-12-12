@@ -23,3 +23,6 @@ cursor is the only way to see the rest. A command's declared inputs are its
 whole interface; there is nothing to reach around.
 
 Execute the dataset-production workflow at `entrypoint` under `code` for `targets` over `dataset` (and any `reads` datasets), hold its outputs in the store, and mint the run and derived dataset records under `title`.
+
+The derived dataset inherits the empirical standing of `dataset`, whatever the workflow computes. A model's numerical output (fitted values, predictions, imputed values, embeddings, estimated parameters, characterization summaries) is therefore cited in a later `spec` under `reads`, with mode `derivation`, or `simulation` when no data went into it, and never as the observes dataset. Only values that are still measurements of the same unit, re-expressed without reference to the outcome or labels under test (a subset, a unit conversion, a normalization, aggregated replicates), are observed as `observation`.
+To separate measured values from labels held in one dataset, run `derive` once for each half. Both halves inherit the container's standing; the split is what lets a spec observe the measurements and read the labels as `annotation`.

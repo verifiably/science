@@ -159,6 +159,8 @@ binding. Foreign prerequisites must be accepted by the author's configuration.
 `--registers` may be omitted for an empty register list; it does not manufacture
 one. Evidence modes are observation, annotation, simulation, derivation and
 literature-extraction; standing is empirical, model or calibrated-model.
+[Labels, model outputs and prior looks](#labels-model-outputs-and-prior-looks) says
+which mode fits which input.
 
 The retained `--applicability dimension=quantifier:term` input accepts only
 dimensions placed in applicability with term restrictions. For the demo contract,
@@ -369,6 +371,110 @@ references a `closure-incomplete` refusal names. A reader who adopts the publica
 the same `--check` and gate options against a clone with no project selected (no
 `--project`, no session selection and no `default_project`), from a configuration that
 mounts only the program's publication beside its own empty write root.
+
+## Labels, model outputs and prior looks
+
+Under empirical standing a belief rests on observations: measured values that their
+author declared as such. A label (an annotation, a class assignment, a cell-type call)
+is someone's reading of the data, and a model's output is a computation on it. Neither
+is an observation, and only what the author declares keeps them apart: no command
+inspects contents, and none claims to. The kernel admits two declarations that go
+against the rule. A label file declared as an observation, held with a locator or
+accepted by `acquire-import` or `acquire-seal`, and then observed with mode
+`observation`, is admitted. So is a model output that `derive` produced and a spec
+observes with mode `observation`, because a derived dataset inherits the standing of the
+dataset it transforms. The six rules below are met by truthful authoring. Each is stated
+in the prompt of the command that takes the flag; the reasons are here.
+
+| Rule | At | What the kernel does |
+| --- | --- | --- |
+| 1. Hold a label file without the observation declaration: no `--locator`. | `dataset`, `dataset-declare` | Without the declaration, `assess` refuses an assessment whose spec observes the dataset; as a `reads` input the dataset is admitted. |
+| 2. An input that supplies class membership enters a spec as `--reads REF=annotation`, never as the observed `--dataset`. | `spec` | `spec` accepts either. `assess` refuses declared labels observed as `annotation` and admits them observed as `observation`. |
+| 3. A model's numerical output enters a spec as `--reads REF=derivation` when it was computed from data, or `REF=simulation` when it was generated from a model without data, never as the observed dataset with mode `observation`. | `spec`, `derive` | A `derive` output inherits its source's standing, so `assess` admits it observed as `observation` and refuses it observed as `derivation` or `simulation`. |
+| 4. Split a file that mixes measured values and labels into two datasets before a spec cites either. | `dataset`, `derive` | A dataset carries the declaration for all of its bytes or for none. |
+| 5. When labels decide which units enter an analysis or how they are grouped, `--assumptions` says so, and says where the labels came from. | `spec` | Nothing; the assumptions prose is part of the spec's identity. |
+| 6. Record every look at a spec's own data with `exposure-event` before the spec is minted. | `spec`, `exposure-event` | Nothing; the order of the event and the spec on the corpus chain records which came first. |
+
+The mode follows the role an input plays, not what produced it. An input that tells
+the analysis which class a unit belongs to, or which units to select or group, is read
+as `annotation`, whether a curator wrote it or a clustering run computed it. An input
+used as a quantity (a fitted score, a predicted value, an embedding coordinate, an
+estimated parameter) is read as `derivation`, or as `simulation` when no data went into
+it. A cluster assignment that `derive` produced and the analysis uses to group units is
+therefore an `annotation`, with its origin named under rule 5; the same run's numerical
+scores, used as scores, are a `derivation`. One input has one mode.
+
+The refusal arrives late. `spec` accepts any mode on the observed dataset, so a mode
+the empirical route cannot accept is refused by `assess`, after the run has been paid
+for. Both refusals are `kernel-refused` with `data.kind` `EligibilityUnmet`, and the
+message carries the reason: `no-empirical-observation-facet` when the observed dataset
+carries no declaration and inherits none, whatever its mode, and
+`standing-route-mismatch` when it is declared, or inherits a declaration, and is
+observed under a mode other than `observation`. The same envelope carries other reasons
+for other causes, and `standing-route-mismatch` has causes besides the mode, so read the
+message before choosing a remedy. Settle the modes before running.
+
+Rule 1 cannot be followed through acquisition. `acquire-import` and `acquire-seal`
+always declare what they accept as an observation, so a label catalog fetched that way
+carries the declaration whatever its author intends, and rule 2 is then the only guard.
+
+Rule 3 turns on what counts as a model's output. A `derive` output may be observed with
+mode `observation` only when each value is still a measurement of the same unit,
+re-expressed without reference to the outcome or labels under test: a subset, a unit
+conversion, a normalization, aggregated replicates. Fitted values, predictions, imputed
+values, embeddings, estimated parameters and characterization summaries are
+derivations. Where the line falls for a given output is the author's judgment when the
+spec is written; nothing checks it.
+
+Splitting with `derive` under rule 4 leaves both halves inheriting the container's
+standing, the label half included. The split still matters: it is what lets a spec
+observe the measurements and read the labels as `annotation`.
+
+### The record trail of a look and a test
+
+A look at data, and a later test of an idea formed from it, leave this trail. The list
+says what each step writes; how much ceremony surrounds a step is the program's choice.
+
+1. Hold the data with `acquire-import`, `acquire-seal`, `dataset` or `dataset-declare`,
+   under rules 1 and 4.
+2. Hold some back, when a test on this dataset is foreseen. Before any value is read,
+   split by the true unit (donor, site, time block) into two datasets with two `derive`
+   runs, each transforming the measurements and reading only the unit key; one run mints
+   one dataset. Root a `reservation-assignment`, or supersede the head, with groups that
+   name the two datasets as record units, one `open` and one `reserved`. A program with
+   its own unit vocabulary uses term or interval units under its rule instead. Record
+   the split as one `non-exposing` event whose `evidence` cites both runs. No command
+   draws a holdout, at random or otherwise.
+3. Look. Characterize with `derive` when the product is worth holding for others, and
+   explore in workspace files otherwise. Either way each batch of looks is one
+   `exposing` event. Its subjects are the datasets whose values were read, the measured
+   dataset and not only a product derived from it, and they are its record units as
+   well when the look covered them whole. Its `evidence` cites the `run:` when a
+   `derive` run made the look. Its `account` keeps the search: what was examined, under
+   which choices, and how many candidates were considered, abandoned ones included.
+4. Hand over. A `note` in the selected project says what was seen and why the lead
+   stands out. Then `claim` and `spec`, after the looks are recorded and before any test
+   data is read. Minting the spec fixes the declared analysis: its method text,
+   parameters, inputs with their modes, and rule procedures. Its place on the corpus
+   chain, after the exposure events and before the test's own records, is the evidence
+   of order, so no separate freeze receipt is written. The spec does not fix the
+   workflow's code: each run captures its own.
+5. Test with `run`, `assess` and `verify`. Each readout that is looked at is one
+   `exposing` event that cites that run and names only what the run covers: datasets it
+   used and, where a program records looks by cohort or interval, units its spec names.
+   Where the program's rule says the readout ends a reservation, a successor assignment
+   follows.
+6. Read. `belief` computes the answer from the admitted assessments and reads neither
+   kind of record, so the trail is read beside it: `exposure-log` lists the events and
+   `reservation-head` shows the current assignment.
+
+Keep one event on one side of a spec. A batch that covers looks made before a spec was
+minted and looks made after it is written as two events, since an event that mixes
+them can be placed neither before the spec nor after it.
+
+A spec written against the data that was looked at gives a post-look assessment, and a
+spec written against the held-back dataset gives a held-back one. Both are minted the
+same way; the trail is what tells them apart.
 
 ## Recording what was seen and what is held back
 

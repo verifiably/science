@@ -23,3 +23,4 @@ cursor is the only way to see the rest. A command's declared inputs are its
 whole interface; there is nothing to reach around.
 
 Accept a converted acquisition log together with its members and original journals. Supply partial acceptance only when the researcher explicitly accepts the missing members. Report the governed dataset and act-report references.
+The accepted dataset always carries the empirical-observation declaration, whatever its bytes are, so a label catalog accepted this way is declared an observation: cite it in a `spec` only under `reads` with mode `annotation`, never as the observes dataset.
