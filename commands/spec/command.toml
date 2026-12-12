@@ -27,6 +27,10 @@ type = "enum"
 choices = ["observation", "annotation", "simulation", "derivation", "literature-extraction"]
 required = true
 doc = "The evidence mode of the one observes dataset."
+[inputs.reads]
+type = "list-of-string"
+required = false
+doc = "Further input datasets in the reads role, each as dataset-ref=evidence-mode with a mode from evidence_mode's choices. Each dataset appears once across the observes and reads inputs."
 [inputs.rule_procedures]
 type = "list-of-string"
 required = true

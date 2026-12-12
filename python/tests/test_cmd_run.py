@@ -325,9 +325,7 @@ def test_run_stages_reads_roles_on_multi_role_spec(certified_work, monkeypatch):
     from beliefs import stored
     from beliefs.confinement import host_prerequisites
     from beliefs.recipe import MINIMAL_POLICY
-    from beliefs.root import open_corpus
-    from beliefs.spec import SpecInput
-    from helpers.world import FIXTURE_AUTHORITY, OBSERVED
+    from helpers.world import OBSERVED
 
     if host_prerequisites() is not None:
         monkeypatch.setattr(run_module, "POLICY", MINIMAL_POLICY)
@@ -354,15 +352,11 @@ def test_run_stages_reads_roles_on_multi_role_spec(certified_work, monkeypatch):
     )
 
     with open_rig(cfg, ("spec", "run", "assess", "verify")) as (d, ctx):
-        base_spec_out = d.invoke("spec", spec_inputs(cfg, target="proposition:p1", dataset=obs_ref))
-        base_spec_ref = next(t for t in base_spec_out.text.split() if t.startswith("analysis-spec:"))
-        existing_spec = stored.analysis_spec_value(ctx.write_view().get(base_spec_ref), profile=cfg.profile)
-        multi_role_spec = refreeze_spec(cfg, existing_spec, input_roles=(
-                    SpecInput(role="observes", dataset=obs_ref, mode="observation"),
-                    SpecInput(role="reads", dataset=aux_ref, mode="annotation"),
-                ))
-        writer = open_corpus(cfg.write_root, authority=FIXTURE_AUTHORITY, profile=cfg.profile)
-        spec_ref = writer.add(stored.analysis_spec_node(multi_role_spec)).id
+        spec_out = d.invoke("spec", spec_inputs(cfg, target="proposition:p1", dataset=obs_ref,
+                                                reads=[f"{aux_ref}=annotation"]))
+        spec_ref = next(t for t in spec_out.text.split() if t.startswith("analysis-spec:"))
+        roles = stored.analysis_spec_value(ctx.write_view().get(spec_ref), profile=cfg.profile).input_roles
+        assert [(r.role, r.mode) for r in roles] == [("observes", "observation"), ("reads", "annotation")]
 
         run_out = d.invoke(
             "run",
