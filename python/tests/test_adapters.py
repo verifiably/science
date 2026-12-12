@@ -200,3 +200,68 @@ def test_preamble_states_the_selected_project_rule(tmp_path):
     assert "A task, decision or note needs a selected project; a fact does not." in prose
     assert "Corpus writes are kernel acts that return their own records" in prose
     assert "session writes return the selection they recorded." in prose
+
+
+def _frontmatter_name(skill_md: Path) -> str | None:
+    lines = skill_md.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "---", skill_md
+    for line in lines[1 : lines.index("---", 1)]:
+        if line.startswith("name:"):
+            return line.removeprefix("name:").strip()
+    return None
+
+
+def test_packaged_authored_skills_name_their_directory(tmp_path):
+    """A harness discovers a skill as skills/<name>/SKILL.md whose name is <name>."""
+    from science.adapters import build_adapter
+
+    build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
+    authored = sorted(p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir())
+    assert {"transcriptomics", "ml"} <= set(authored)
+    for name in authored:
+        skill_md = tmp_path / "skills" / name / "SKILL.md"
+        assert skill_md.is_file(), name
+        assert _frontmatter_name(skill_md) == name
+
+
+def test_packaged_skill_guide_paths_resolve(tmp_path):
+    """A backticked ./ or ../ guide path in an authored skill names a packaged file."""
+    import re
+
+    from science.adapters import build_adapter
+
+    build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
+    pattern = re.compile(r"`(\.{1,2}/[^`\s]+\.md)`")
+    checked = 0
+    for source in sorted((tmp_path / "skills").rglob("*.md")):
+        for target in pattern.findall(source.read_text(encoding="utf-8")):
+            checked += 1
+            assert (source.parent / target).resolve().is_file(), f"{source}: {target}"
+    assert checked >= 4
+
+
+def test_authored_skills_carry_no_retired_output_boilerplate():
+    """Retired Frictionless output-package guidance stays out of shipped skills."""
+    retired = ("datapackage.json", "frictionless.md", "data-management/")
+    for source in sorted((REPO_ROOT / "skills").rglob("*.md")):
+        text = source.read_text(encoding="utf-8")
+        for marker in retired:
+            assert marker not in text, f"{source}: {marker}"
+
+
+def test_packaged_router_leaf_names_resolve(tmp_path):
+    """A backticked bare leaf name in a packaged SKILL.md names a file beside it."""
+    import re
+
+    from science.adapters import build_adapter
+
+    build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
+    pattern = re.compile(r"`([A-Za-z0-9_.-]+\.md)`")
+    checked = 0
+    for skill_md in sorted((tmp_path / "skills").glob("*/SKILL.md")):
+        for name in pattern.findall(skill_md.read_text(encoding="utf-8")):
+            if name == "SKILL.md":
+                continue
+            checked += 1
+            assert (skill_md.parent / name).is_file(), f"{skill_md}: {name}"
+    assert checked >= 2
