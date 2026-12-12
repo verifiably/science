@@ -6,7 +6,6 @@ import json
 import pytest
 
 from beliefs.root import chain_head_reader, init_corpus_root, install_shipped_world_rules, open_corpus, open_world
-from beliefs.consulted import CorpusPins
 from beliefs.corpus import Finding
 from beliefs.world import Fresh, WorldConfig
 from beliefs.world.read import current_epoch
@@ -14,7 +13,7 @@ from beliefs.world.rules import shipped_rule_bundles
 from helpers.snapshot import snapshot
 from helpers.world import (
     FIXTURE_AUTHORITY, QUERY, build_shared_world_with_evidence, fixture_proposition_node,
-    mount_config, open_rig, write_shared_config,
+    mount_config, open_rig, pins_for, write_shared_config,
 )
 from science.cli import main
 from science.config import ReadContext
@@ -199,9 +198,7 @@ def test_coverage_with_an_extra_corpus_is_stale_and_the_verb_rebuilds_exactly(sh
     extra_root = certified_work / "extra"
     init_corpus_root(extra_root, authority=FIXTURE_AUTHORITY)
     profile = ReadContext.open(shared)._profiles[shared.write_root]
-    open_corpus(extra_root, authority=FIXTURE_AUTHORITY, profile=profile).adopt_manifest(profile=CorpusPins(
-        science_contract="science:" + profile.base_contract_identity,
-        domains={ns: f"{ns}:{identity}" for ns, identity in profile.activated_contracts.items()}))
+    open_corpus(extra_root, authority=FIXTURE_AUTHORITY, profile=profile).adopt_manifest(profile=pins_for(profile))
     wide = dataclasses.replace(shared, world=WorldConfig(
         shared.world.world_root, shared.world.world_id, shared.world.corpus_roots + (extra_root,)))
     open_world(wide.world, authority=FIXTURE_AUTHORITY).admit(extra_root, provenance=Fresh())

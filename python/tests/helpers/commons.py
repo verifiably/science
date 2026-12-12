@@ -14,13 +14,11 @@ from pathlib import Path
 import pytest
 
 from beliefs import stored
-from beliefs.consulted import CorpusPins
 from beliefs.profile import compile_profile, shipped_base_contract, shipped_coordination, shipped_domain_contract
-from beliefs.root import init_corpus_root, init_store_root, init_world_root, open_corpus, open_world
-from beliefs.world import Fresh, WorldConfig
+from beliefs.root import open_corpus
 
 from helpers.snapshot import Derived, Root
-from helpers.world import (CONCEPTS, COORDINATION_V3, DOMAINS, FIXTURE_AUTHORITY, LEVELS, OBSERVED, STORE_IDS, _install_holdings_reducer, _list_address, _minted_ref, concept_list_address, fixture_bundle, fixture_contract_document, hold_fixture_dataset, level_list_address, mint_fixture_run, open_rig)
+from helpers.world import (CONCEPTS, COORDINATION_V3, DOMAINS, FIXTURE_AUTHORITY, LEVELS, OBSERVED, _bootstrap_world, _list_address, _minted_ref, concept_list_address, fixture_bundle, fixture_contract_document, hold_fixture_dataset, level_list_address, mint_fixture_run, open_rig, toml_value, write_launcher_toml)
 from science.config import FetchPolicy, ReadContext, ScienceConfig, load_config
 from science.contracts import load_contract_document
 from science.dispatch import Dispatcher
@@ -30,22 +28,10 @@ from science.sharing import SharingRegistry
 from test_config import write_config
 
 
-def _toml(value: object) -> str:
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (int, float)):
-        return str(value)
-    if isinstance(value, (list, tuple)):
-        return "[" + ", ".join(_toml(item) for item in value) + "]"
-    if isinstance(value, dict):
-        return "{ " + ", ".join(f"{key} = {_toml(item)}" for key, item in value.items()) + " }"
-    return '"' + str(value) + '"'
-
-
 def write_minimal_config(work: Path, **overrides: object) -> Path:
     """A loadable configuration under `work`; each override (`accept`, `fetch`,
     `sharing_root`) becomes a top-level key."""
-    extra = "".join(f"{key} = {_toml(value)}\n" for key, value in overrides.items())
+    extra = "".join(f"{key} = {toml_value(value)}\n" for key, value in overrides.items())
     return write_config(work, extra=extra)
 
 
@@ -104,7 +90,8 @@ class Remotes:
 
 
 # The two-installation fixture: A publishes a reproducible view, B binds A's location and
-# adopts it. Every builder returns a snapshot-storable dict; a pytest fixture wraps it with `Installations.of`.
+# adopts it. Every builder returns a snapshot-storable dict; the conftest fixtures over the leaves a test uses wrap
+# it with `Installations.of`.
 QUERY_1A = "version: science.view-query.v1\nclauses:\n  - all:\n      - kinds: [proposition, dataset, analysis-spec, run, assessment]\n"
 DATA_A = b"gene\tvalue\nPHF19\t1\n"
 LOC_A, LOC_B = "https://remote.test/a", "https://remote.test/b"
@@ -139,20 +126,9 @@ def build_installation(work: Path, name: str, *, hold_vocabulary: bool) -> Scien
     contract, plan = load_contract_document(fixture_contract_document(work), base)
     profile = compile_profile(base, [shipped_domain_contract(ns) for ns in DOMAINS] + [contract],
                               coordination=shipped_coordination(COORDINATION_V3))
-    pins = CorpusPins(
-        science_contract="science:" + profile.base_contract_identity,
-        domains={ns: f"{ns}:{identity}" for ns, identity in profile.activated_contracts.items()},
-    )
     home = work / name
     corpus_root = home / "corpus"
-    config = WorldConfig(home / "world", secrets.token_hex(16), (corpus_root,))
-    init_world_root(config, authority=FIXTURE_AUTHORITY)
-    init_corpus_root(corpus_root, authority=FIXTURE_AUTHORITY)
-    STORE_IDS[home] = init_store_root(home / "store", authority=FIXTURE_AUTHORITY)
-    open_corpus(corpus_root, authority=FIXTURE_AUTHORITY, profile=profile).adopt_manifest(profile=pins)
-    world = open_world(config, authority=FIXTURE_AUTHORITY)
-    world.admit(corpus_root, provenance=Fresh())
-    _install_holdings_reducer(world)
+    config = _bootstrap_world(home, {corpus_root: profile}, store_first=True)
     cfg = ScienceConfig(world=config, operations_root=home / "ops", profile=profile,
                         service_socket=home / "ops" / "service.sock", store_root=home / "store",
                         coordination=COORDINATION_V3, write_root=corpus_root, plans=(plan,),
@@ -251,9 +227,7 @@ def write_commons_config(cfg: ScienceConfig) -> Path:
     }
     if cfg.default_project is not None:
         keys["default_project"] = str(cfg.default_project)
-    path = home / "science.toml"
-    path.write_text("".join(f"{key} = {_toml(value)}\n" for key, value in keys.items()))
-    return path
+    return write_launcher_toml(home / "science.toml", keys)
 
 
 def reopen(cfg: ScienceConfig) -> ScienceConfig:

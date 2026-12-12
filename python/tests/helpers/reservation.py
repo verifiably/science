@@ -9,14 +9,13 @@ from pathlib import Path
 
 import pytest
 from beliefs import stored
-from beliefs.consulted import CorpusPins
 from beliefs.permit import Authority, WritePermit
 from beliefs.profile import compile_profile, shipped_base_contract, shipped_domain_contract
 from beliefs.reservation import exposure_event_from_facet, reservation_assignment_from_facet
 from beliefs.root import init_corpus_root, open_corpus, open_world
 from beliefs.session.writer import ScopedWriter
 from beliefs.world import Fresh
-from helpers.world import DOMAINS, FIXTURE_AUTHORITY, TEST_CONTRACT, concept_list_address, level_list_address
+from helpers.world import DOMAINS, FIXTURE_AUTHORITY, TEST_CONTRACT, concept_list_address, level_list_address, pins_for
 from nodes.core.node import Node
 from nodes.core.relations import Relation
 from science.config import ScienceConfig
@@ -136,10 +135,7 @@ def add_foreign_mount(cfg: ScienceConfig) -> tuple[ScienceConfig, Path, object]:
     profile = compile_profile(base, [*(shipped_domain_contract(ns) for ns in DOMAINS), contract])
     root = work / "foreign"
     init_corpus_root(root, authority=FIXTURE_AUTHORITY)
-    open_corpus(root, authority=FIXTURE_AUTHORITY, profile=profile).adopt_manifest(profile=CorpusPins(
-        science_contract="science:" + profile.base_contract_identity,
-        domains={ns: f"{ns}:{identity}" for ns, identity in profile.activated_contracts.items()},
-    ))
+    open_corpus(root, authority=FIXTURE_AUTHORITY, profile=profile).adopt_manifest(profile=pins_for(profile))
     cfg = replace(cfg, world=replace(cfg.world, corpus_roots=(*cfg.world.corpus_roots, root)),
                   available_contracts=(*cfg.available_contracts, contract))
     open_world(cfg.world, authority=FIXTURE_AUTHORITY).admit(root, provenance=Fresh())

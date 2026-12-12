@@ -16,7 +16,7 @@ from beliefs.session import open_run_session
 from beliefs.session.ledger import ledger_path
 
 from science.config import ScienceConfig, configured_stores, corpus_id_at, load_config, mount_profiles, require_write_root_pins
-from science.refusal import Refusal, Refused
+from science.refusal import Refusal, Refused, kernel_refusal
 from science.serve import MAX_SOCKET_PATH_BYTES
 from science.run_endpoint.basis import BasisInventory, open_basis
 
@@ -190,5 +190,5 @@ def open_run(launch: RunLaunch) -> OpenedRun:
     except ChainClaimed as error:
         raise Refused(Refusal("corpus-claimed", str(error))) from error
     except ScienceError as error:
-        raise Refused(Refusal("kernel-refused", str(error))) from error
+        raise Refused(kernel_refusal(error)) from error
     return OpenedRun(session, basis, launch.research.digest if launch.research else None)

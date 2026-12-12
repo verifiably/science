@@ -334,7 +334,9 @@ def test_minting_under_a_diverged_selected_project_refuses_with_its_tips(certifi
 
 
 def _normalization_cases():
-    from beliefs.errors import PermitExceeded, PermitFact, PermitSummary, ProjectNotResolvable
+    from beliefs.errors import (PermitExceeded, PermitFact, PermitSummary, ProjectNotResolvable,
+                                PublicationArrivalRefused, PublicationReadingRefused, PublicationRefused,
+                                SelectionRefused, SharingEvidenceDisagrees)
     from beliefs.session import KernelRefusalValue
     class RunRefused:
         reason = "closure-unsupported"
@@ -349,6 +351,17 @@ def _normalization_cases():
          "permit-exceeded", "permit exceeded: family run is not permitted",
          {"requirement": "PermitFact(dimension='family', name='run')",
           "capability": "PermitSummary(kinds=(), act_families=(), ungoverned=False)"}),
+        (SelectionRefused("address-unknown", refs=("b:2", "a:1")), "kernel-refused",
+         "view evaluation refused (address-unknown): a:1, b:2",
+         {"kind": "SelectionRefused", "reason": "address-unknown", "refs": ["a:1", "b:2"]}),
+        (PublicationRefused("attribution-ambiguous", field="x"), "kernel-refused", "attribution-ambiguous: x",
+         {"kind": "PublicationRefused", "reason": "attribution-ambiguous"}),
+        (SharingEvidenceDisagrees("artifact", "a", "b"), "kernel-refused",
+         "sharing evidence artifact is 'a'; the root holds 'b'", {"kind": "SharingEvidenceDisagrees", "field": "artifact"}),
+        (PublicationArrivalRefused("not-a-publication"), "kernel-refused", "not-a-publication",
+         {"kind": "PublicationArrivalRefused", "reason": "not-a-publication"}),
+        (PublicationReadingRefused("tip-unreadable", None), "kernel-refused", "tip-unreadable",
+         {"kind": "PublicationReadingRefused", "reason": "tip-unreadable"}),
     ]
 
 
@@ -356,6 +369,15 @@ def _normalization_cases():
 def test_kernel_refusal_preserves_existing_shapes(error, code, message, data):
     from science.refusal import kernel_refusal
     assert kernel_refusal(error) == Refusal(code, message, data)
+
+
+def test_kernel_refusal_message_override_keeps_data():
+    from beliefs.errors import SelectionRefused
+    from science.refusal import kernel_refusal
+    error = SelectionRefused("corpus-drifted", refs=("a:1",))
+    refusal = kernel_refusal(error, message="drifted; run science epoch")
+    assert refusal == Refusal("kernel-refused", "drifted; run science epoch",
+                              {"kind": "SelectionRefused", "reason": "corpus-drifted", "refs": ["a:1"]})
 
 
 @pytest.mark.parametrize("error,code,message,data", _normalization_cases())

@@ -11,9 +11,6 @@ from hashlib import sha256
 
 from beliefs.corpus import ReadView
 from beliefs.errors import (
-    PublicationArrivalRefused,
-    PublicationReadingRefused,
-    SharingEvidenceDisagrees,
     StatusTargetUnknown,
     StatusTerminal,
     WriteRefused,
@@ -25,7 +22,7 @@ from beliefs.world.verify import ArtifactCarrier, ObserverSet
 
 from science import publication, supersession
 from science.config import live_mounts
-from science.refusal import Refusal, Refused
+from science.refusal import Refusal, Refused, kernel_refusal
 from science.report import Finding, KeyVals, Report
 from science.overlap import conflicts
 from science.retention import live_observations, required
@@ -94,7 +91,7 @@ def _adopt(ctx, writer, config, destination, transport, registry, corpus_id) -> 
         try:
             admitted = writer.admit_publication(root, observers, evidence=evidence)
         except WriteRefused as caught:
-            raise _kernel_refused(caught) from None
+            raise Refused(kernel_refusal(caught)) from None
         record(admitted)
         _mark_mounted(writer, registry.pin(corpus_id), record)
     tail.extend(_reevaluate(ctx, writer, registry, record))
@@ -219,7 +216,7 @@ def _retire(ctx, writer, registry: SharingRegistry, pin: Pin, record):
     try:
         line = writer.retire(registry.root_for(pin.corpus_id), observers, evidence=_evidence(pin))
     except (WriteRefused, StatusTargetUnknown, StatusTerminal) as caught:
-        raise _kernel_refused(caught) from None
+        raise Refused(kernel_refusal(caught)) from None
     record(line)
     return KeyVals(f"retirement {pin.corpus_id}", (("keep", str(list(ctx.config.keep))),
                    ("mounts", "the session's mounts are fixed at open; reopen the session and run science epoch")))
@@ -268,7 +265,7 @@ def _fetch(writer, transport, destination, registry: SharingRegistry, corpus_id:
         try:
             line = writer.restore_root(root, CorpusSubject(corpus_id), observers, evidence=evidence)
         except WriteRefused as caught:
-            raise _kernel_refused(caught) from None
+            raise Refused(kernel_refusal(caught)) from None
     except Refused:
         _discard(registry, corpus_id)
         raise
@@ -304,13 +301,3 @@ def _discard(registry: SharingRegistry, corpus_id: str) -> None:
         if directory.exists():
             shutil.rmtree(directory)
     registry.head_artifact_for(corpus_id).unlink(missing_ok=True)
-
-
-def _kernel_refused(caught: WriteRefused | StatusTargetUnknown | StatusTerminal) -> Refused:
-    """A sharing door's refusal before its line, with the kind and what the kernel says refused it."""
-    data = {"kind": type(caught).__name__}
-    if isinstance(caught, SharingEvidenceDisagrees):
-        data["field"] = caught.field
-    elif isinstance(caught, (PublicationArrivalRefused, PublicationReadingRefused)):
-        data["reason"] = caught.reason
-    return Refused(Refusal("kernel-refused", str(caught), data))

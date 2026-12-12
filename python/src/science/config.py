@@ -662,13 +662,8 @@ class ReadContext:
         self.coordination()
         try:
             return capture_coordination(self.world, self._profiles, kinds)
-        except SelectionRefused as caught:
-            raise Refused(Refusal(
-                "kernel-refused", str(caught),
-                {"kind": "SelectionRefused", "reason": caught.reason, "refs": list(caught.refs)},
-            )) from None
         except (AddressMapConflict, BuildContended, CaptureDrift, ContractMismatch, CoordinationHistoryMalformed,
-                CorpusStateMalformed, ResolutionRefused) as caught:
+                CorpusStateMalformed, ResolutionRefused, SelectionRefused) as caught:
             raise Refused(kernel_refusal(caught)) from None
 
     def pins(self, root: Path | None = None):

@@ -224,55 +224,10 @@ def conflicting_publication(certified_worker_work):
 
 
 @pytest.fixture
-def published_b(certified_worker_work):
-    from helpers.commons import Installations, PUBLISHED_B
-    from helpers.snapshot import copy_value, materialize
-    snap = materialize(certified_worker_work, PUBLISHED_B)
-    snap.restore()
-    return Installations.of(copy_value(snap.value))
-
-
-@pytest.fixture
-def published_b_unkept(certified_worker_work):
-    from helpers.commons import Installations, PUBLISHED_B_UNKEPT
-    from helpers.snapshot import copy_value, materialize
-    snap = materialize(certified_worker_work, PUBLISHED_B_UNKEPT)
-    snap.restore()
-    return Installations.of(copy_value(snap.value))
-
-
-@pytest.fixture
-def a_bound_b(certified_worker_work):
-    from helpers.commons import Installations, A_BOUND_B
-    from helpers.snapshot import copy_value, materialize
-    snap = materialize(certified_worker_work, A_BOUND_B)
-    snap.restore()
-    return Installations.of(copy_value(snap.value))
-
-
-@pytest.fixture
-def a_bound_b_unkept(certified_worker_work):
-    from helpers.commons import Installations, A_BOUND_B_UNKEPT
-    from helpers.snapshot import copy_value, materialize
-    snap = materialize(certified_worker_work, A_BOUND_B_UNKEPT)
-    snap.restore()
-    return Installations.of(copy_value(snap.value))
-
-
-@pytest.fixture
 def overlapping(certified_worker_work):
     from helpers.commons import Installations, OVERLAPPING
     from helpers.snapshot import copy_value, materialize
     snap = materialize(certified_worker_work, OVERLAPPING)
-    snap.restore()
-    return Installations.of(copy_value(snap.value))
-
-
-@pytest.fixture
-def overlapping_unkept(certified_worker_work):
-    from helpers.commons import Installations, OVERLAPPING_UNKEPT
-    from helpers.snapshot import copy_value, materialize
-    snap = materialize(certified_worker_work, OVERLAPPING_UNKEPT)
     snap.restore()
     return Installations.of(copy_value(snap.value))
 
@@ -318,16 +273,6 @@ def sibling_publications(certified_worker_work):
     from helpers.commons import Installations, SIBLING_PUBLICATIONS
     from helpers.snapshot import copy_value, materialize
     snap = materialize(certified_worker_work, SIBLING_PUBLICATIONS)
-    snap.restore()
-    value, *refs = copy_value(snap.value)
-    return Installations.of(value), *refs
-
-
-@pytest.fixture
-def late_chain(certified_worker_work):
-    from helpers.commons import Installations, LATE_CHAIN
-    from helpers.snapshot import copy_value, materialize
-    snap = materialize(certified_worker_work, LATE_CHAIN)
     snap.restore()
     value, *refs = copy_value(snap.value)
     return Installations.of(value), *refs

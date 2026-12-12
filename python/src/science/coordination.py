@@ -6,7 +6,7 @@ from typing import NoReturn
 
 import yaml
 
-from science.refusal import Refusal, Refused
+from science.refusal import Refusal, Refused, kernel_refusal
 
 # Stored in the coordination facet beside the content fields; never content: a project's
 # `project`, a scoped record's `project` and `local`, a v4 shared view's `view_id`.
@@ -246,10 +246,5 @@ def live_selection(ctx, project):
 
     try:
         return live.evaluate_live_query(ctx.world, stored_query(project))
-    except SelectionRefused as caught:
-        raise Refused(Refusal(
-            "kernel-refused", str(caught),
-            {"kind": "SelectionRefused", "reason": caught.reason, "refs": list(caught.refs)},
-        )) from None
-    except (AddressMapConflict, BuildContended, CaptureDrift, ResolutionRefused) as caught:
-        raise Refused(Refusal("kernel-refused", str(caught), {"kind": type(caught).__name__})) from None
+    except (AddressMapConflict, BuildContended, CaptureDrift, ResolutionRefused, SelectionRefused) as caught:
+        raise Refused(kernel_refusal(caught)) from None

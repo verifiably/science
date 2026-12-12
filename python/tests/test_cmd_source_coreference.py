@@ -5,7 +5,6 @@ from dataclasses import replace
 
 import pytest
 from beliefs import errors, stored
-from beliefs.consulted import CorpusPins
 from beliefs.permit import WritePermit
 from beliefs.root import init_corpus_root, open_corpus, open_world
 from beliefs.session import ScopedWriter, open_run_session
@@ -13,7 +12,7 @@ from beliefs.world import Fresh
 from beliefs.world.view import WorldReadView
 from helpers.research import add_shared_source, add_source, correct_source, raw_write_node, research_rig
 from helpers.snapshot import snapshot
-from helpers.world import FIXTURE_AUTHORITY, build_two_corpus_world
+from helpers.world import FIXTURE_AUTHORITY, build_two_corpus_world, pins_for
 from nodes.core.corpus import Corpus
 from nodes.core.errors import RefError
 from science.config import ReadContext, corpus_id_at
@@ -213,10 +212,7 @@ def _build_mounted_pair(work):
     right = add_source(cfg, "archive", "Index record", pmid="123")
     extra = work / "third"
     init_corpus_root(extra, authority=FIXTURE_AUTHORITY)
-    open_corpus(extra, authority=FIXTURE_AUTHORITY, profile=cfg.profile).adopt_manifest(profile=CorpusPins(
-        science_contract="science:" + cfg.profile.base_contract_identity,
-        domains={ns: f"{ns}:{identity}" for ns, identity in cfg.profile.activated_contracts.items()},
-    ))
+    open_corpus(extra, authority=FIXTURE_AUTHORITY, profile=cfg.profile).adopt_manifest(profile=pins_for(cfg.profile))
     cfg = replace(cfg, world=replace(cfg.world, corpus_roots=cfg.world.corpus_roots + (extra,)))
     open_world(cfg.world, authority=FIXTURE_AUTHORITY).admit(extra, provenance=Fresh())
     return cfg, left.id, right.id, extra

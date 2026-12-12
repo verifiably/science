@@ -17,7 +17,7 @@ from beliefs.world.read import current_epoch
 from beliefs.world.rules import shipped_rule_bundles
 from beliefs.world.view import WorldReadView, open_world_view
 
-from science.refusal import Refusal, Refused
+from science.refusal import Refusal, Refused, kernel_refusal
 
 EPOCH_CODES = frozenset({"no-epoch", "epoch-stale"})
 REMEDY = "run `science epoch` to publish one over the session's corpora"
@@ -57,8 +57,7 @@ def _kernel_refused(caught: Exception, *, remedy: bool = False) -> Refused:
     7). `BuildContended` is a covered corpus mid-write: retryable, so no remedy
     is named; a read's `ResolutionRefused` names `science epoch`, which
     rebuilds over the present carriers."""
-    message = f"{caught}; {REMEDY}" if remedy else str(caught)
-    return Refused(Refusal("kernel-refused", message, {"kind": type(caught).__name__}))
+    return Refused(kernel_refusal(caught, message=f"{caught}; {REMEDY}" if remedy else None))
 
 
 def epoch_currency(world, session_ids: frozenset[str], *, require_present: bool = False) -> Current:

@@ -179,6 +179,19 @@ def test_adopt_after_bind_admits_and_marks_mounted(bound):
     assert status.known and status.live
 
 
+def test_a_permit_refusal_at_admission_names_requirement_and_capability(bound, monkeypatch):
+    from beliefs.errors import PermitExceeded, PermitFact, PermitSummary
+
+    def exceed(self, *args, **kwargs):
+        raise PermitExceeded(PermitFact("family", "sharing"), PermitSummary((), (), False))
+
+    monkeypatch.setattr(ScopedWriter, "admit_publication", exceed)
+    refusal = refused(lambda: _adopt(bound, LOC_A, a_identity(bound.a)["corpus_id"]))
+    assert refusal.code == "permit-exceeded"
+    assert refusal.data == {"requirement": "PermitFact(dimension='family', name='sharing')",
+                            "capability": "PermitSummary(kinds=(), act_families=(), ungoverned=False)"}
+
+
 def _fixture_pair(installations, ids):
     write_session(installations.b.operations_root, "0" * 32, fixture_sharing_line(
         "bound", location=LOC_A, corpus=ids["corpus_id"], marker=ids["marker"], artifact=ids["artifact"],

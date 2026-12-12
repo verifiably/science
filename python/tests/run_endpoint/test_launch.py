@@ -24,6 +24,23 @@ def test_open_report_matches_kernel_session_and_read_only_store(launch_file):
         opened.session.close()
 
 
+def test_kernel_refusal_at_open_names_its_kind(launch_file, monkeypatch):
+    from beliefs.errors import SessionRefused
+    from science.run_endpoint import launch as launch_module
+    source, _ = launch_file
+    run_launch = launch_module.read_launch(source)
+
+    def refuse(*args, **kwargs):
+        raise SessionRefused("no well-formed chain")
+
+    monkeypatch.setattr(launch_module, "open_run_session", refuse)
+    with pytest.raises(Refused) as caught:
+        launch_module.open_run(run_launch)
+    assert caught.value.refusal.code == "kernel-refused"
+    assert caught.value.refusal.message == "no well-formed chain"
+    assert caught.value.refusal.data == {"kind": "SessionRefused"}
+
+
 @pytest.mark.parametrize("fault", ["lease", "timeout", "chain", "overlap", "mode", "occupied", "permit", "alias"])
 def test_malformed_launch_has_no_session_or_listener(launch_file, fault):
     from science.run_endpoint.launch import read_launch
