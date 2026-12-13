@@ -432,8 +432,10 @@ observe the measurements and read the labels as `annotation`.
 
 ### The record trail of a look and a test
 
-A look at data, and a later test of an idea formed from it, leave this trail. The list
-says what each step writes; how much ceremony surrounds a step is the program's choice.
+A look at data and a later test of an idea formed from it leave this trail.
+Use [Research stages](research-stages.md) to decide what you may read, which
+handoff and approvals you need, and how to carry prior looks forward. Check
+the shared-world restriction there before starting a batch.
 
 1. Hold the data with `acquire-import`, `acquire-seal`, `dataset` or `dataset-declare`,
    under rules 1 and 4.
@@ -446,10 +448,12 @@ says what each step writes; how much ceremony surrounds a step is the program's 
    the split as one `non-exposing` event whose `evidence` cites both runs. No command
    draws a holdout, at random or otherwise.
 3. Look. Characterize with `derive` when the product is worth holding for others, and
-   explore in workspace files otherwise. Either way each batch of looks is one
-   `exposing` event. Its subjects are the datasets whose values were read, the measured
-   dataset and not only a product derived from it, and they are its record units as
-   well when the look covered them whole. Its `evidence` cites the `run:` when a
+   explore in workspace files otherwise. On a world, write one `exposing` event
+   per batch. For file-only work, keep the account with the task and enter it
+   when bringing the work into a world. Name the datasets whose values were
+   read as subjects, including the measured dataset behind a derived product.
+   Use them as record units too when the look covered them whole.
+   The event's `evidence` cites the `run:` when a
    `derive` run made the look. Its `account` keeps the search: what was examined, under
    which choices, and how many candidates were considered, abandoned ones included.
 4. Hand over. A `note` in the selected project says what was seen and why the lead
@@ -458,7 +462,8 @@ says what each step writes; how much ceremony surrounds a step is the program's 
    parameters, inputs with their modes, and rule procedures. Its place on the corpus
    chain, after the exposure events and before the test's own records, is the evidence
    of order, so no separate freeze receipt is written. The spec does not fix the
-   workflow's code: each run captures its own.
+   workflow's code. For [Confirm](research-stages.md#confirm), the handoff
+   identifies the reviewed code and calibration for comparison with the run.
 5. Test with `run`, `assess` and `verify`. Each readout that is looked at is one
    `exposing` event that cites that run and names only what the run covers: datasets it
    used and, where a program records looks by cohort or interval, units its spec names.
