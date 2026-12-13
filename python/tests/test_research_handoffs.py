@@ -61,8 +61,9 @@ def test_steps_name_shipped_commands():
 
 
 def test_unit_check_reads_identity_assignments_and_history():
-    assert _commands(_section("SKILL.md", "The unit check")) == [
-        "record", "reservation-head", "exposure-log"]
+    body = _section("SKILL.md", "The unit check")
+    assert _commands(body) == ["record", "reservation-head", "exposure-log"]
+    assert "--scope <proposition>" in _flat(_steps(body)[1])
 
 
 def test_probe_records_its_grant_and_earlier_looks_before_the_pre_statement():
@@ -128,6 +129,7 @@ def test_amendment_is_checked_approved_and_recorded_before_the_successor_spec():
     assert "independent check" in steps[0]
     assert "explicit approval" in steps[1]
     assert steps[2].startswith("3. `decide`")
+    assert "Off a shared world, record it on the task" in steps[2]
     assert steps[3].startswith("4. `spec --supersedes")
     assert "post-look" in _flat(body)
 
@@ -137,6 +139,8 @@ def test_claim_rereads_the_query_before_revising_and_verifies_after():
     assert commands == ["exposure-event", "record", "record", "revise", "record"]
     body = _flat(_section("grant.md", "Claim each event"))
     assert "keeps every clause unchanged" in body
+    preface = _flat(_section("grant.md", "Claim each event").split("\n1. ", 1)[0])
+    assert "before step 1" in preface and "approves" in preface
     assert "exposure-log --claimed" in body
 
 
@@ -163,6 +167,8 @@ def test_interim_restriction_defers_shared_world_probe_and_confirm():
     interim = _flat(_section("SKILL.md", "Interim restriction: unguarded query writes"))
     assert "Defer shared-world Probe and Confirm." in interim
     assert "need the owner present" in interim and "Sketch included" in interim
+    assert "A deferred visit writes nothing to the world" in interim
+    assert "records its stop and its drafts on the task" in interim
     for name in ("probe.md", "confirm.md"):
         opening = _flat(_text(name).split("\n## ", 1)[0])
         assert "interim restriction" in opening, name
@@ -173,8 +179,21 @@ def test_explore_names_its_data_and_stops_on_a_reserved_alias():
     body = _flat(_section("explore.md", "Adding to the list"))
     assert "stop: no read until" in body
     assert "the other task's handoff is revisited" in body
-    split = _flat(_steps(_section("explore.md", "Steps"))[3])
+    steps = _steps(_section("explore.md", "Steps"))
+    split = _flat(steps[3])
     assert "before any value is read" in split and "`non-exposing`" in split
+    assert _commands(_section("explore.md", "Steps")) == [
+        "derive", "reservation-head", "exposure-event"]
+    recheck = _flat(steps[4])
+    assert "immediately before access" in recheck and "Stop if" in recheck
+    assert _flat(steps[5]).startswith("6. Look")
+    assert "recheck" in body
+
+
+def test_explore_split_names_its_commands_in_order():
+    split = _flat(_steps(_section("explore.md", "Steps"))[3])
+    assert split.index("`derive`") < split.index("`reservation-assignment`") < split.index(
+        "`exposure-event`")
 
 
 def test_cases_cover_the_six_design_cases():

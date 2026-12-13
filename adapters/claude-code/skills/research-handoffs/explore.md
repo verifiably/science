@@ -39,26 +39,32 @@ later handoff is allowed; spending data early for no reason is not.
    reads, and record it with `decide` once the owner approves. Off a shared
    world, record the approval on the task. Either way write the read list on
    the task.
-4. With only one dataset and a test on it foreseen, split it before any value
-   is read: two `derive` runs, each transforming the measurements and reading
-   only the unit key, then `reservation-assignment` with one group `open` and
-   one `reserved` naming the two datasets, then one `exposure-event` with effect
-   `non-exposing` whose evidence cites both runs. The grant names both
-   derivations, the assignment and the event. If no split is made, record on
-   the task that an independent test will need new data.
-5. Look, in batches. Keep useful products with `derive` and leads in notes.
+4. `derive` twice, when only one dataset exists and a test on it is foreseen,
+   to split it before any value is read: each run transforms the measurements
+   and reads only the unit key. Then `reservation-assignment` with one group
+   `open` and one `reserved` naming the two datasets, then one
+   `exposure-event` with effect `non-exposing` whose evidence cites both runs.
+   The grant names both derivations, the assignment and the event. If no
+   split is made, record on the task that an independent test will need new
+   data.
+5. `reservation-head` and `exposure-log` once more on every entry and alias,
+   immediately before access. Stop if a role or the history changed since
+   step 1; the read waits until the change is settled as in step 1.
+6. Look, in batches. Keep useful products with `derive` and leads in notes.
    Try looking before applying familiar labels, then bring in community models
    where they help.
-6. `exposure-event` for each batch on a world, then its claim under
+7. `exposure-event` for each batch on a world, then its claim under
    `grant.md`. Under the interim restriction the owner approves each batch's
-   event and claim together. In files, append the batch account to the task.
+   event and claim together, before the event is written. In files, append
+   the batch account to the task.
 
 ## Adding to the list
 
 Before reading an added dataset, run the unit check on it and its aliases,
 update the read list (a new digest), and get any extension of permission the
-grant needs: an addition outside the grant's reads is new authority. Include
-the addition in the next batch. If the addition names a cohort another task
+grant needs: an addition outside the grant's reads is new authority. Repeat
+the recheck of step 5 immediately before its first read, and include the
+addition in the next batch. If the addition names a cohort another task
 holds reserved, under any alias, stop: no read until the conflict, the release,
 the successor assignment and the read permission are settled, and the other
 task's handoff is revisited.

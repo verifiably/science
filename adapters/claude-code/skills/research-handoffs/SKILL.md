@@ -68,7 +68,9 @@ write, and this section changes with it:
   one such approval.
 - **Defer shared-world Probe and Confirm.** Draft the handoff, check the units
   and get the review, then stop before the first world write of the visit and
-  say why. Files and disposable worlds may proceed under the same rules.
+  say why. A deferred visit writes nothing to the world: it records its stop
+  and its drafts on the task, with their digests, in place of the receipt.
+  Files and disposable worlds may proceed under the same rules.
 - A guarded write would protect concurrent edits only. Permission would still
   come from the owner.
 
@@ -112,7 +114,9 @@ For each dataset or unit a visit will read:
    identifiers. List its aliases, overlapping samples and derived copies,
    asking the person for any the world does not hold.
 2. `reservation-head --chain <chain>` for every chain the program's rules
-   govern. Note the current assignment and the role of each unit and alias.
+   govern, adding `--scope <proposition>` for each chain scoped to a
+   proposition. Note the current assignment and the role of each unit and
+   alias.
 3. `exposure-log --subject <address>` for each subject, then compare with the
    task's own batch log, sibling tasks, earlier attempts and other worlds that
    used the same units or aliases.
@@ -158,6 +162,7 @@ recorded now covers only recording earlier work, never permission for it.
 
 ## Close
 
-End every visit with the receipt in [grant.md](grant.md), then report the
+End every visit with the receipt in [grant.md](grant.md), or a deferred
+visit with its note on the task, then report the
 addresses minted, what was not done and why, and each outstanding obligation
 with its owner. Start no further stage unasked.

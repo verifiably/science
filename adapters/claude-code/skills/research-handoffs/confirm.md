@@ -114,7 +114,8 @@ pinned input needs:
 2. A revised handoff with refreshed pins, its revision number raised, and the
    owner's explicit approval of that revision.
 3. `decide` recording the revised decision, pins, evidence and grant bounds,
-   before any further write.
+   before any further write. Off a shared world, record it on the task
+   instead, as `grant.md` shows.
 4. `spec --supersedes <spec>` minting the approved successor before access,
    when a spec already exists. The approval covers that write.
 

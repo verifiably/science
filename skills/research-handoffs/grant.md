@@ -64,11 +64,12 @@ units; only then come `claim`, `spec` and the test.
 On a shared world an exposure event and its claim in the project's query are
 one step with two durable writes. The claim is a query clause naming the
 event; it is distinct from the scientific `claim` before a spec, and it gives
-no general permission to edit the query.
+no general permission to edit the query. Under the interim restriction, show
+the owner the event payload and the clause to be added; the owner approves
+both together, in person, before step 1.
 
 1. `exposure-event` records the batch, with references to the question and to
-   the pinned grant in its evidence. Under the interim restriction the owner
-   approves this event and the query change below together, in person.
+   the pinned grant in its evidence.
 2. `record --address <project>` gives the current query. The proposed query
    keeps every clause unchanged and adds one:
    `{"all": [{"addresses": ["<event address>"]}]}`.
