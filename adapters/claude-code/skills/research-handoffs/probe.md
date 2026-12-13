@@ -7,14 +7,17 @@ writes no assessment, and its result stays a lead. The owner approves the exact
 pre-statement and the data it spends on every route.
 
 On a shared world, the interim restriction in the skill defers a Probe: draft,
-check and stop before the first world write of the visit.
+check and stop before the first world write of the visit. On files only, stop
+at the approved draft: the pre-statement must be minted as a project note
+before access, on a disposable world or, once the restriction lifts, a shared
+one.
 
 ## The pre-statement
 
     Probe pre-statement: <the lead in a few words>
     Question: <the wording, or coord:<question>@<revision>>
     Task: <task>
-    World: <world, disposable world, or files only>
+    World: <shared or disposable world, and its project>
     What was seen: <the lead, and the batches it came from by event address or
       task log entry>
     Why it stands out: <...>
@@ -51,7 +54,8 @@ Do not list units whose program rules forbid this use.
 5. `note --name "Probe pre-statement: <the lead>"` mints the approved text
    verbatim in the selected project, before any access.
 6. `reservation-head` and `exposure-log` once more, immediately before
-   access. Stop if a unit's role or history changed since step 1.
+   access. Stop if a unit's role or history changed since step 1, other than
+   by this visit's own writes in step 4.
 7. Read the units and compute the estimate in the analysis files, which are
    kept.
 8. `exposure-event` records the readout as an exposing look at the units read,

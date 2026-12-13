@@ -6,7 +6,10 @@ sized, independently reviewed, approved by the owner on every route, and pins
 the exact inputs the run must use.
 
 On a shared world, the interim restriction in the skill defers a Confirm:
-draft, size, review and stop before the first world write of the visit.
+draft, size, review and stop before the first world write of the visit. On
+files only, stop at the approved draft: the handoff note, `claim`, `spec` and
+the run chain need a disposable world or, once the restriction lifts, a shared
+one.
 
 ## The handoff
 
@@ -14,7 +17,7 @@ draft, size, review and stop before the first world write of the visit.
     Revision: <n>
     Question: <the wording, or coord:<question>@<revision>>
     Task: <task>
-    World: <world, disposable world, or files only>
+    World: <shared or disposable world, and its project>
     What was seen: <the lead and the batches it came from>
     Why it stands out: <...>
     Alternatives: <each other thing seen, and why it was not followed>
@@ -52,9 +55,10 @@ draft, size, review and stop before the first world write of the visit.
 
 1. **Check the units.** Run the unit check from the skill on every test unit
    and its aliases before review. Name any closed units still to be reserved.
-2. **Size the test.** Use the Probe's observed precision. Skip the Probe only
-   when it would spend the only independent sample, and say so. When it is
-   skipped, estimate the noise from exploration and cohort metadata for both
+2. **Size the test.** Use the Probe's observed precision. The Probe must be
+   skipped when it would spend the only independent sample, and may be skipped
+   for another stated reason; record why either way. When it is skipped,
+   estimate the noise from exploration and cohort metadata for both
    the sizing and the calibration, and state the assumptions, the uncertainty
    and the limits of transferring that estimate. A simulation alone cannot
    supply the noise estimate. State whether the test can support the
@@ -69,9 +73,12 @@ draft, size, review and stop before the first world write of the visit.
 5. `decide` records the Confirm grant on a shared world (`grant.md`), naming
    the handoff digest, the pins and every write below. Off a shared world,
    record the approval on the task.
-6. `dataset-declare`, `acquire-import`, `acquire-seal` or `source` holds any
-   input or source the handoff binds by identity that the world does not
-   hold yet. Check each held reference against its pin before use.
+6. `acquire-import`, `acquire-seal`, `dataset` or `fetch` holds the bytes of
+   each input the handoff binds by identity that the world does not hold yet,
+   and `source` records a missing source. `dataset-declare` records pins and
+   holds no bytes, so a declared input still needs `fetch` before `run` can
+   stage it. Check each held reference's identity against its pin, and that
+   its bytes are held, before use.
 7. `exposure-event` enters each earlier look not yet in the world, and its
    claim follows on a shared world.
 8. `note --name "Confirm handoff: <the prediction>"` records the reviewed

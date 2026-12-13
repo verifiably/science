@@ -75,6 +75,7 @@ def test_probe_records_its_grant_and_earlier_looks_before_the_pre_statement():
     steps = _steps(_section("probe.md", "Steps"))
     assert "before any access" in _flat(steps[4])
     assert "immediately before access" in _flat(steps[5])
+    assert "other than by this visit's own writes in step 4" in _flat(steps[5])
 
 
 def test_probe_reports_precision_and_writes_no_assessment():
@@ -90,7 +91,7 @@ def test_probe_reports_precision_and_writes_no_assessment():
 
 def test_confirm_mints_claim_and_spec_after_its_grant_looks_handoff_and_reservation():
     assert _commands(_section("confirm.md", "Steps")) == [
-        "decide", "dataset-declare", "exposure-event", "note", "reservation-assignment",
+        "decide", "acquire-import", "exposure-event", "note", "reservation-assignment",
         "claim", "reservation-head", "run", "assess", "reservation-assignment"]
     steps = [_flat(step) for step in _steps(_section("confirm.md", "Steps"))]
     claim = next(step for step in steps if step.startswith("10. `claim`"))
@@ -186,6 +187,7 @@ def test_explore_names_its_data_and_stops_on_a_reserved_alias():
         "derive", "reservation-head", "exposure-event"]
     recheck = _flat(steps[4])
     assert "immediately before access" in recheck and "Stop if" in recheck
+    assert "other than by this visit's own writes in step 4" in recheck
     assert _flat(steps[5]).startswith("6. Look")
     assert "recheck" in body
 
@@ -206,3 +208,80 @@ def test_cases_cover_the_six_design_cases():
         "The estimator changes after approval",
         "An event lands but its claim fails",
     ]
+
+
+def test_unit_check_reads_every_exposure_event_not_only_by_subject():
+    """A knowledge event names units and no subject, so a subject filter alone misses it."""
+    body = _flat(_section("SKILL.md", "The unit check"))
+    assert "every page of the unfiltered `exposure-log`" in body
+    assert "events with no subjects included" in body
+    assert "`exposure-log --subject <address>` narrows the list as an aid only" in body
+    assert "`record --address <event>`" in body
+
+
+def test_recheck_is_recorded_beside_the_approved_draft_not_in_it():
+    body = _flat(_section("SKILL.md", "The unit check"))
+    assert "The first check goes in the draft" in body
+    assert "recorded separately against the approved draft's digest" in body
+    assert "leaves the approval standing" in body
+
+
+def test_claims_and_recovery_use_the_grant_project_not_the_selection():
+    claim = _flat(_section("grant.md", "Claim each event"))
+    assert "`project-show`" in claim and "the grant's project" in claim
+    assert "`exposure-log --claimed --project <grant project>`" in claim
+    assert "`claimed by`" in claim
+    resume = _section("grant.md", "Resume an interrupted claim")
+    first = _flat(_steps(resume)[0])
+    assert "`project-show`" in first and "stop" in first
+    assert "`exposure-log --claimed --project <grant project>`" in _flat(resume)
+    close = _flat(_section("grant.md", "Close the visit"))
+    assert "in the grant's project" in close
+
+
+def test_files_only_needs_no_project_and_stops_before_world_records():
+    boundaries = _flat(_section("SKILL.md", "Boundaries and preconditions"))
+    assert "Choose the route first" in boundaries
+    assert "Files only needs no selected project" in boundaries
+    for name in ("probe.md", "confirm.md"):
+        opening = _flat(_text(name).split("\n## ", 1)[0])
+        assert "On files only, stop at the approved draft" in opening, name
+        template = _section(name, "The pre-statement" if name == "probe.md" else "The handoff")
+        assert "files only" not in template, name
+
+
+def test_confirm_holds_input_bytes_not_only_their_declaration():
+    hold = _flat(_steps(_section("confirm.md", "Steps"))[5])
+    assert "`dataset-declare` records pins and holds no bytes" in hold
+    assert "`fetch`" in hold
+    grant = _flat(_section("grant.md", "What a grant covers"))
+    assert "acquiring or fetching the bytes" in grant
+
+
+def test_confirm_allows_a_reasoned_probe_skip_beyond_the_last_sample():
+    sizing = _flat(_steps(_section("confirm.md", "Steps"))[1])
+    assert "Skip the Probe only" not in sizing
+    assert "must be skipped when it would spend the only independent sample" in sizing
+    assert "may be skipped for another stated reason" in sizing
+
+
+def test_files_only_split_and_proceed_lines_match_the_route():
+    split = _flat(_steps(_section("explore.md", "Steps"))[3])
+    assert "On files only, the split's runs, assignment and event need a world" in split
+    interim = _flat(_section("SKILL.md", "Interim restriction: unguarded query writes"))
+    assert "Files and disposable worlds may proceed" not in interim
+    assert "Disposable worlds may proceed under the same rules" in interim
+
+
+def test_world_and_project_checks_name_commands_that_report_them():
+    grant = _flat(_text("grant.md"))
+    assert "in the grant's world" not in grant
+    assert grant.count("the `world:` line `views` prints") >= 2
+
+
+def test_cases_follow_the_corrected_routes():
+    straight = _flat(_section("cases.md", "A file-only Explore goes straight to Confirm"))
+    assert "On a disposable world no shared-world grant or query claim applies" in straight
+    repair = _flat(_section("cases.md", "An event lands but its claim fails"))
+    assert "`exposure-log --claimed --project <grant project>`" in repair
+    assert "`project-show`" in repair

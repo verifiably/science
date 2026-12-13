@@ -21,10 +21,17 @@ does; this skill starts where Explore names its data.
 Write world records only through the science commands named here, by their
 declaration names. Edit no existing record except where a step says so: a
 successor assignment, a spec superseded under an approved amendment, and the
-narrow claim of an exposure event in the project's query. First check that
-science commands are reachable and a project is selected. If either is missing,
-stop with a plain message; tell the person to run `project-select` when needed,
-and never select a project yourself.
+narrow claim of an exposure event in the project's query.
+
+Choose the route first, under "Which world" below. On a shared or disposable
+world, check that science commands are reachable and that the destination
+world's project is selected; on a shared world that is the project the grant
+names. If either is missing, stop with a plain message; tell the person to run
+`project-select` when needed, and never select a project yourself. Files only
+needs no selected project: it identifies units by their local identity (file
+path and digest, accession, or the program's unit names) in the task's batch
+log. It still reads every world that governs those units, as the unit check
+says, and stops on a hold it cannot resolve.
 
 The skill departs from a science skill's usual boundaries in two ways. It writes
 handoff drafts and batch accounts as files where the task keeps its analysis,
@@ -50,7 +57,11 @@ refusal verbatim and stop that path.
   original order. Preserve the only copy until its retention is checked.
 - **Files only**: work outside any world. Keep each batch account with the task,
   abandoned work included, and enter it as exposure events when the work first
-  writes to a world.
+  writes to a world. Sketch and Explore can run entirely in files. Probe and
+  Confirm cannot: a Probe's pre-statement is a project note minted before
+  access, and a Confirm's chain lives on a world. On files only they stop at
+  the approved draft until a disposable world, or a shared world once the
+  interim restriction lifts, can take those records.
 
 On every route the owner approves each Probe, each Confirm, each amendment and
 each release of reserved units. Off a shared world, record that decision on the
@@ -70,7 +81,8 @@ write, and this section changes with it:
   and get the review, then stop before the first world write of the visit and
   say why. A deferred visit writes nothing to the world: it records its stop
   and its drafts on the task, with their digests, in place of the receipt.
-  Files and disposable worlds may proceed under the same rules.
+  Disposable worlds may proceed under the same rules; files only stop at the
+  approved draft of a Probe or Confirm, as "Which world" says.
 - A guarded write would protect concurrent edits only. Permission would still
   come from the owner.
 
@@ -111,20 +123,33 @@ A return to a stage is a new visit.
 For each dataset or unit a visit will read:
 
 1. `record --address <dataset or source>` for its identity and its other
-   identifiers. List its aliases, overlapping samples and derived copies,
-   asking the person for any the world does not hold.
-2. `reservation-head --chain <chain>` for every chain the program's rules
-   govern, adding `--scope <proposition>` for each chain scoped to a
-   proposition. Note the current assignment and the role of each unit and
-   alias.
-3. `exposure-log --subject <address>` for each subject, then compare with the
-   task's own batch log, sibling tasks, earlier attempts and other worlds that
-   used the same units or aliases.
+   identifiers, or its local identity on files only. List its aliases,
+   overlapping samples and derived copies, asking the person for any the world
+   does not hold.
+2. `reservation-head --chain <chain>` on every world that governs these units,
+   for every chain the program's rules govern, adding `--scope <proposition>`
+   for each chain scoped to a proposition. Note the current assignment and the
+   role of each unit and alias. A governing world that cannot be read leaves
+   the holds unresolved: stop.
+3. `exposure-log` on the same worlds: read every page of the unfiltered
+   `exposure-log`, events with no subjects included (prior knowledge names
+   units, not records), and keep each event whose units overlap the units to
+   be read or whose coverage cannot be resolved. `exposure-log --subject
+   <address>` narrows the list as an aid only, never as the whole check. Read
+   each kept event's facet with `record --address <event>` and apply the
+   program's rule.
+4. Compare with the task's own batch log, sibling tasks, earlier attempts and
+   other worlds that used the same units or aliases.
 
-Write the result in the draft: each unit, its role, the assignment address,
-the looks found, and the time of the check. Uncertain coverage is resolved
-before any read. Missing or ambiguous history leaves independence
+The first check goes in the draft: each unit, its role, the assignment
+address, the looks found, and the time of the check. Uncertain coverage is
+resolved before any read. Missing or ambiguous history leaves independence
 unestablished: choose other units or keep the result exploratory.
+
+The recheck just before access does not edit the draft. It is recorded
+separately against the approved draft's digest, in the task's batch log, with
+its time and its result. An unchanged result leaves the approval standing; a
+change other than the visit's own writes stops the read.
 
 Reserved units are spent or released only with the owner's explicit approval
 under the program's release conditions, wherever the analysis runs. To open a

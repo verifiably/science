@@ -40,11 +40,14 @@ because it would spend the only independent sample.
 The Confirm handoff records why Probe was skipped. Its sizing and calibration
 both draw their noise estimate from the exploration batches and cohort
 metadata, with the assumptions, uncertainty and limits of transfer stated.
-The approved Confirm grant names every supporting write, and they run in
-this order: hold any missing inputs, record the earlier batches as exposure
-events and claim them, write the handoff note, make the first reservation
-assignment for the test units, and only then `claim` and `spec`. On a shared
-world the interim restriction defers this until guarded query writes ship.
+The supporting writes run in this order: hold any missing inputs, record the
+earlier batches as exposure events, write the handoff note, make the first
+reservation assignment for the test units, and only then `claim` and `spec`.
+The Confirm runs on a world. On a disposable world no shared-world grant or
+query claim applies: the owner's decision is recorded on the task. On a shared
+world, once guarded query writes ship (the interim restriction defers it until
+then), the approved Confirm grant names every supporting write, the claim of
+each earlier batch included.
 
 Rule: steps 2 and 5 to 10 of `confirm.md`; what a grant covers (`grant.md`).
 
@@ -83,9 +86,11 @@ Rule: amendments (`confirm.md`).
 A batch's `exposure-event` was recorded, but the `revise` adding its claim to
 the project's query failed, or its outcome is unknown.
 
-Check that the grant still holds. Find the original event with `exposure-log`
-and `record`, matching the question and pinned grant in its evidence and the
-batch account. Check `exposure-log --claimed`. Add only the missing claim,
+Check that the grant still holds and that `project-show` and `views` show the
+grant's project and world. Find the original event with `exposure-log` and
+`record`, matching the question and pinned grant in its evidence and the batch
+account. Check `exposure-log --claimed --project <grant project>`; a claim by
+another project does not count. Add only the missing claim,
 once, re-reading the query before the write, and verify it. Never mint the
 event again. The closing receipt names the event as repaired and links it to
 the grant. If the grant has ended, the repair waits for new authority and is

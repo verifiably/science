@@ -44,12 +44,15 @@ later handoff is allowed; spending data early for no reason is not.
    and reads only the unit key. Then `reservation-assignment` with one group
    `open` and one `reserved` naming the two datasets, then one
    `exposure-event` with effect `non-exposing` whose evidence cites both runs.
-   The grant names both derivations, the assignment and the event. If no
-   split is made, record on the task that an independent test will need new
-   data.
+   The grant names both derivations, the assignment and the event. On files
+   only, the split's runs, assignment and event need a world: make them on
+   the world whose reservation the program honours, under its own authority
+   (a grant on a shared world), before any value is read. If no split is
+   made, record on the task that an independent test will need new data.
 5. `reservation-head` and `exposure-log` once more on every entry and alias,
    immediately before access. Stop if a role or the history changed since
-   step 1; the read waits until the change is settled as in step 1.
+   step 1, other than by this visit's own writes in step 4; the read waits
+   until the change is settled as in step 1.
 6. Look, in batches. Keep useful products with `derive` and leads in notes.
    Try looking before applying familiar labels, then bring in community models
    where they help.
