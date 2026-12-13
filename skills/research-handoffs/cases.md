@@ -43,8 +43,9 @@ metadata, with the assumptions, uncertainty and limits of transfer stated.
 The approved Confirm grant names every supporting write, and they run in
 this order: hold any missing inputs, record the earlier batches as exposure
 events and claim them, write the handoff note, make the first reservation
-assignment for the test units, and only then `claim` and `spec`. On a shared
-world the interim restriction defers this until guarded query writes ship.
+assignment for the test units, and only then `claim` and `spec`. The Confirm
+itself runs on a world: a disposable one now, or a shared one once guarded
+query writes ship, since the interim restriction defers it there.
 
 Rule: steps 2 and 5 to 10 of `confirm.md`; what a grant covers (`grant.md`).
 

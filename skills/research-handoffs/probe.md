@@ -7,14 +7,17 @@ writes no assessment, and its result stays a lead. The owner approves the exact
 pre-statement and the data it spends on every route.
 
 On a shared world, the interim restriction in the skill defers a Probe: draft,
-check and stop before the first world write of the visit.
+check and stop before the first world write of the visit. On files only, stop
+at the approved draft: the pre-statement must be minted as a project note
+before access, on a disposable world or, once the restriction lifts, a shared
+one.
 
 ## The pre-statement
 
     Probe pre-statement: <the lead in a few words>
     Question: <the wording, or coord:<question>@<revision>>
     Task: <task>
-    World: <world, disposable world, or files only>
+    World: <shared or disposable world, and its project>
     What was seen: <the lead, and the batches it came from by event address or
       task log entry>
     Why it stands out: <...>

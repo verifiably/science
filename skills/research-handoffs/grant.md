@@ -45,8 +45,8 @@ notes; Probe's pre-statement, readout and result note; Confirm's handoff
 note, `claim`, `spec`, `run`, readouts, `assess` and `verify`), name each of
 these the work needs:
 
-- holding or declaring inputs and sources; recording earlier looks; writing
-  handoff notes;
+- acquiring or fetching the bytes of inputs, and declaring datasets and
+  sources; recording earlier looks; writing handoff notes;
 - for a split, both `derive` runs and the `non-exposing` event;
 - each initial or successor `reservation-assignment`, naming the specific
   units and the change of role;
@@ -66,7 +66,11 @@ one step with two durable writes. The claim is a query clause naming the
 event; it is distinct from the scientific `claim` before a spec, and it gives
 no general permission to edit the query. Under the interim restriction, show
 the owner the event payload and the clause to be added; the owner approves
-both together, in person, before step 1.
+both together, in person, before step 1. Every step works on the grant's
+project, by its unpinned address, never on whatever happens to be selected:
+`project-show` must show the grant's project in the grant's world before the
+first write, and if it shows another, stop and ask the person to select it with
+`project-select`.
 
 1. `exposure-event` records the batch, with references to the question and to
    the pinned grant in its evidence.
@@ -77,27 +81,33 @@ both together, in person, before step 1.
    the query differs from step 2, stop and propose again.
 4. `revise --address <project> --query '<the complete proposed query>'`.
 5. `record --address <project>` shows every earlier clause and the new one,
-   and `exposure-log --claimed` lists the event for the selected project. If
-   either does not hold, report what both print and stop.
+   and `exposure-log --claimed --project <grant project>` lists the event with
+   a `claimed by` row naming the grant's project. If either does not hold,
+   report what both print and stop.
 
 ## Resume an interrupted claim
 
 When an event landed but its claim did not, or the outcome is uncertain:
 
-1. Check the grant: its limit, the stage and the task are still current. If
-   it has ended, stop; the repair needs new authority.
+1. Check the grant: its limit, the stage and the task are still current, and
+   `project-show` shows the grant's project in the grant's world. If the grant
+   has ended, stop; the repair needs new authority. If another project is
+   selected, stop and ask the person to select the grant's project.
 2. `exposure-log` lists candidate events. `record --address <event>` reads
    each candidate's facet; match the question and the pinned grant in its
    evidence, and the batch account. Stop if the original event cannot be
    identified.
-3. `exposure-log --claimed` shows whether the project already claims it.
+3. `exposure-log --claimed --project <grant project>` shows whether the
+   grant's project already claims it; a claim by any other project does not
+   count.
 4. If it does not, claim it with steps 2 to 5 above, once. Never mint the
    event again. The interim restriction still applies to the repair.
 5. The receipt names the event and says its claim was repaired.
 
 ## Close the visit
 
-Close with `note --name "Visit closed: <Stage>, <task>"` and this body.
+Close with `note --name "Visit closed: <Stage>, <task>"` and this body, in the
+grant's project: check `project-show` first, as for a claim.
 
     Grant: <pinned grant address>
     Amendments: <pinned addresses of revised decisions, or none>
