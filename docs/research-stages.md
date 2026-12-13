@@ -1,8 +1,9 @@
 # Research stages
 
 Type: guide; document types 1. Choose a stage by what the next look should
-accomplish. Apply these rules by hand. Automatic lookup, guidance at task
-pickup, flow selection and handoff templates are pending.
+accomplish. Apply these rules by hand. The `research-handoffs` skill carries
+the handoff and grant templates, the closing receipt and six worked cases.
+Automatic lookup, guidance at task pickup and flow selection are pending.
 
 | Stage | Question | What you can read | What you leave |
 | --- | --- | --- | --- |

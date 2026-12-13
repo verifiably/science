@@ -1,0 +1,130 @@
+# Grants and receipts
+
+On a shared world one bounded grant normally covers one visit to one stage on
+one task. It is a `decide` in the selected project recording the owner's
+permission, before the first act it covers, the first look included. Draft the
+handoff first; the grant names it by digest.
+
+## The grant
+
+Record it with `decide --name "Grant: <Stage> visit, <task>"` and this body.
+
+    Focus: <coord:<question>@<revision>, or the question's wording>
+
+    World: <world>
+    Project: <name> <pinned project address>
+    Task: <task>
+    Stage entry: <Stage>, entered <UTC time, read from the clock>
+    Not retrospective: recorded before the first act it covers.
+
+    The owner, on <date, read from the clock>, in these words:
+    "<their approval, verbatim>"
+
+    Handoff: sha256 <digest> (<read list | pre-statement | Confirm handoff
+      revision <n>>). The file is kept at <location>.
+    Reads: <the datasets and units, exactly as the handoff names them>
+    Inputs to hold: <identity and approved acquisition of each input not yet
+      held; or none>
+    Writes: <each write kind it covers, with its count or bound>
+    Limits: <counts, time, compute or spend>
+    Ends: at <the stated limit>, a change of stage or the task's closing,
+      whichever comes first.
+
+    It covers no other read or write. It releases no reserved unit beyond
+    those named and cannot authorize a scientific amendment.
+
+When the visit records looks made earlier, add after `Ends`: `Earlier work:
+<what, and when>, done under its own authority; this grant covers recording
+it only.` A grant never gives permission retroactively. Keep the `pinned:`
+address the command prints: events cite it.
+
+## What a grant covers
+
+Beyond the stage's own writes (Explore's exposure events, products and lead
+notes; Probe's pre-statement, readout and result note; Confirm's handoff
+note, `claim`, `spec`, `run`, readouts, `assess` and `verify`), name each of
+these the work needs:
+
+- holding or declaring inputs and sources; recording earlier looks; writing
+  handoff notes;
+- for a split, both `derive` runs and the `non-exposing` event;
+- each initial or successor `reservation-assignment`, naming the specific
+  units and the change of role;
+- each exposure event's claim in the project's query, below;
+- the closing receipt.
+
+Work beyond the named reads, writes, limits or end needs new authority first.
+For example, a file-only Explore going straight to a shared-world Confirm on
+previously unassigned units uses its Confirm grant to hold missing inputs,
+record and claim the earlier batches, write the handoff and reserve the test
+units; only then come `claim`, `spec` and the test.
+
+## Claim each event
+
+On a shared world an exposure event and its claim in the project's query are
+one step with two durable writes. The claim is a query clause naming the
+event; it is distinct from the scientific `claim` before a spec, and it gives
+no general permission to edit the query.
+
+1. `exposure-event` records the batch, with references to the question and to
+   the pinned grant in its evidence. Under the interim restriction the owner
+   approves this event and the query change below together, in person.
+2. `record --address <project>` gives the current query. The proposed query
+   keeps every clause unchanged and adds one:
+   `{"all": [{"addresses": ["<event address>"]}]}`.
+3. `record --address <project>` once more, immediately before the write. If
+   the query differs from step 2, stop and propose again.
+4. `revise --address <project> --query '<the complete proposed query>'`.
+5. `record --address <project>` shows every earlier clause and the new one,
+   and `exposure-log --claimed` lists the event for the selected project. If
+   either does not hold, report what both print and stop.
+
+## Resume an interrupted claim
+
+When an event landed but its claim did not, or the outcome is uncertain:
+
+1. Check the grant: its limit, the stage and the task are still current. If
+   it has ended, stop; the repair needs new authority.
+2. `exposure-log` lists candidate events. `record --address <event>` reads
+   each candidate's facet; match the question and the pinned grant in its
+   evidence, and the batch account. Stop if the original event cannot be
+   identified.
+3. `exposure-log --claimed` shows whether the project already claims it.
+4. If it does not, claim it with steps 2 to 5 above, once. Never mint the
+   event again. The interim restriction still applies to the repair.
+5. The receipt names the event and says its claim was repaired.
+
+## Close the visit
+
+Close with `note --name "Visit closed: <Stage>, <task>"` and this body.
+
+    Grant: <pinned grant address>
+    Amendments: <pinned addresses of revised decisions, or none>
+    Ended by: <the stated limit | a change of stage | the task's closing>
+    Records:
+      - <address> <kind>: <what it is>; claimed: yes | repaired | n/a
+    Attended approvals: <for each batch under the interim restriction, the
+      owner's words and the time>
+    Execution comparison: <the table in `confirm.md`, for a Confirm;
+      otherwise n/a>
+    Discrepancies and exposures reported: <...>
+    Outstanding: <each obligation, with its owner; or none>
+
+A grant ends at its stated limit, a change of stage or the task's closing,
+whichever comes first, and a return to the stage never revives it. Leave an
+unfinished obligation for a separately authorized repair. Write permission
+alone cannot approve a release or a scientific change.
+
+## Off a shared world
+
+Files and disposable worlds need no shared-world grant. Record each owner
+decision on a Probe, a Confirm, an amendment or a release on the task:
+
+    research decision: <Probe | Confirm | amendment | release> — the owner,
+    <date>: "<their words>"; draft sha256 <digest>; route <files | disposable
+    world <name>>
+
+Close with the same receipt, as a `note` on a disposable world or on the task
+for files. A change to a kept world's reservation still needs authority and a
+write on that world. A formal test on any world keeps its ordered records and
+evidence.

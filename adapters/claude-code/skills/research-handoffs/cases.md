@@ -1,0 +1,94 @@
+# Six cases
+
+Each case gives the situation, what to do, and the rule it tests.
+
+## A parent changes stage while a child is paused
+
+A child task inherited Explore from its parent, recorded
+`research stage: Explore — inherited from <parent> note of <date>`, and
+paused. The parent then declared Confirm.
+
+The child resumes in Explore: its own note governs, and a parent's later
+change never alters work already started. A new sibling filed after the
+change, with no declaration of its own, resolves Confirm from the parent and
+records it once at first pickup; that Confirm still needs its handoff and its
+approval. A sibling that only builds tools records
+`research stage: none — tooling only`, even under the research parent.
+
+Rule: declare the stage on the task (SKILL.md).
+
+## Explore adds an alias of a sibling's reserved cohort
+
+During Explore a new dataset is added to the read list. The unit check finds
+that it is the same cohort, under another identifier, as one a sibling task
+holds reserved for its Confirm.
+
+No read. Stop and tell the person. The read waits until the conflict is
+resolved and, if the owner chooses release, the release is approved under the
+program's rule, the successor assignment is recorded before access, the read
+list and grant are extended, and the sibling's handoff has been revisited. A
+read list never overrides a hold.
+
+Rule: adding to the list (`explore.md`) and the unit check (SKILL.md).
+
+## A file-only Explore goes straight to Confirm
+
+Exploration ran in files, with batch accounts on the task. The lead goes
+straight to a Confirm on units no assignment covers yet, skipping Probe
+because it would spend the only independent sample.
+
+The Confirm handoff records why Probe was skipped. Its sizing and calibration
+both draw their noise estimate from the exploration batches and cohort
+metadata, with the assumptions, uncertainty and limits of transfer stated.
+The approved Confirm grant names every supporting write, and they run in
+this order: hold any missing inputs, record the earlier batches as exposure
+events and claim them, write the handoff note, make the first reservation
+assignment for the test units, and only then `claim` and `spec`. On a shared
+world the interim restriction defers this until guarded query writes ship.
+
+Rule: steps 2 and 5 to 10 of `confirm.md`; what a grant covers (`grant.md`).
+
+## A disposable Probe ends and a sibling later selects the same units
+
+A Probe ran on a disposable world, which was discarded after its events and
+evidence were saved with the task. Later a sibling's Confirm handoff names the
+same units.
+
+The sibling's unit check reads the task logs as well as the world's exposure
+log, finds the Probe's readout and treats the units as exposed: they cannot
+be the independent data of a new test. Had the disposable history been lost,
+the gap would not clear the units either: independence would stay
+unestablished, and the sibling would choose other units or keep its result
+exploratory.
+
+Rule: the unit check (SKILL.md) and the disposable-world route (SKILL.md).
+
+## The estimator changes after approval
+
+The owner approved a Confirm handoff and its spec was minted. Then a better
+estimator is proposed.
+
+Before test access: an independent check of the change and its effects,
+verified fixes, a revised handoff with refreshed pins and a raised revision
+number, the owner's explicit approval of it, a `decide` recording the revised
+decision and bounds, then `spec --supersedes` minting the successor, all
+before any read. After access: the original records stay, what was seen is
+logged, and the changed analysis is labelled post-look; a new independent
+Confirm needs unseen units and a fresh handoff.
+
+Rule: amendments (`confirm.md`).
+
+## An event lands but its claim fails
+
+A batch's `exposure-event` was recorded, but the `revise` adding its claim to
+the project's query failed, or its outcome is unknown.
+
+Check that the grant still holds. Find the original event with `exposure-log`
+and `record`, matching the question and pinned grant in its evidence and the
+batch account. Check `exposure-log --claimed`. Add only the missing claim,
+once, re-reading the query before the write, and verify it. Never mint the
+event again. The closing receipt names the event as repaired and links it to
+the grant. If the grant has ended, the repair waits for new authority and is
+listed as outstanding with its owner.
+
+Rule: resume an interrupted claim (`grant.md`).
