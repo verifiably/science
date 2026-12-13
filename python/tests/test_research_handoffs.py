@@ -1,0 +1,208 @@
+"""The research-handoffs skill keeps its packaged content, its record order and its limits."""
+import re
+
+from science.loader import COMMANDS_ROOT, REPO_ROOT, production_tree
+
+SKILL = REPO_ROOT / "skills" / "research-handoffs"
+FILES = ("SKILL.md", "explore.md", "probe.md", "confirm.md", "grant.md", "cases.md")
+
+
+def _text(name: str) -> str:
+    return (SKILL / name).read_text(encoding="utf-8")
+
+
+def _section(name: str, title: str) -> str:
+    """The body of one `## ` section of a skill file."""
+    for block in re.split(r"^## ", _text(name), flags=re.MULTILINE)[1:]:
+        heading, _, body = block.partition("\n")
+        if heading.strip() == title:
+            return body
+    raise AssertionError(f"{name}: no section {title!r}")
+
+
+def _steps(body: str) -> list[str]:
+    """The numbered steps of a section, each with its continuation lines."""
+    return re.findall(r"^\d+\. [^\n]*(?:\n {3,}[^\n]*)*", body, flags=re.MULTILINE)
+
+
+def _commands(body: str) -> list[str]:
+    """The command each numbered step opens with, in order."""
+    return re.findall(r"^\d+\. `([a-z][a-z-]*)", body, flags=re.MULTILINE)
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_research_handoffs_is_packaged_byte_for_byte(tmp_path):
+    from science.adapters import build_adapter
+    build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
+    for name in FILES:
+        source = SKILL / name
+        packaged = tmp_path / "skills" / "research-handoffs" / name
+        assert source.is_file() and packaged.is_file(), name
+        assert source.read_bytes() == packaged.read_bytes(), name
+
+
+def test_skill_links_each_handoff_file():
+    text = _text("SKILL.md")
+    for name in FILES[1:]:
+        assert f"]({name})" in text, name
+
+
+def test_steps_name_shipped_commands():
+    named = set()
+    for name in FILES:
+        named.update(_commands(_text(name)))
+    assert {"decide", "exposure-event", "note", "claim", "run", "assess", "revise",
+            "record", "reservation-head", "reservation-assignment", "spec"} <= named
+    for command in named:
+        assert (COMMANDS_ROOT / command / "command.toml").is_file(), command
+
+
+def test_unit_check_reads_identity_assignments_and_history():
+    body = _section("SKILL.md", "The unit check")
+    assert _commands(body) == ["record", "reservation-head", "exposure-log"]
+    assert "--scope <proposition>" in _flat(_steps(body)[1])
+
+
+def test_probe_records_its_grant_and_earlier_looks_before_the_pre_statement():
+    """The grant, then earlier looks, then the pre-statement, then a fresh unit check
+    just before access; the readout event, the successor and the result note follow."""
+    assert _commands(_section("probe.md", "Steps")) == [
+        "decide", "exposure-event", "note", "reservation-head", "exposure-event",
+        "reservation-assignment", "note"]
+    steps = _steps(_section("probe.md", "Steps"))
+    assert "before any access" in _flat(steps[4])
+    assert "immediately before access" in _flat(steps[5])
+
+
+def test_probe_reports_precision_and_writes_no_assessment():
+    template = _flat(_section("probe.md", "The pre-statement"))
+    for field in ("What was seen:", "Alternatives:", "Quantity:", "Method:",
+                  "Units to spend:", "Unseen afterwards:", "Reservation terms:",
+                  "History:", "No decision rule, no assessment."):
+        assert field in template, field
+    result = _flat(_steps(_section("probe.md", "Steps"))[-1])
+    assert "standard errors" in result and "effective sample sizes" in result
+    assert "assess" not in _commands(_section("probe.md", "Steps"))
+
+
+def test_confirm_mints_claim_and_spec_after_its_grant_looks_handoff_and_reservation():
+    assert _commands(_section("confirm.md", "Steps")) == [
+        "decide", "dataset-declare", "exposure-event", "note", "reservation-assignment",
+        "claim", "reservation-head", "run", "assess", "reservation-assignment"]
+    steps = [_flat(step) for step in _steps(_section("confirm.md", "Steps"))]
+    claim = next(step for step in steps if step.startswith("10. `claim`"))
+    assert "`claim` and then `spec`" in claim and "before any test read" in claim
+    compare = next(step for step in steps if step.startswith("11. "))
+    assert "immediately before access" in compare and "Stop on any mismatch" in compare
+    assert "`assess` and then `verify`" in steps[12]
+
+
+def test_confirm_handoff_is_sized_reviewed_and_pinned():
+    template = _flat(_section("confirm.md", "The handoff"))
+    for field in ("Prediction:", "Counts against it:", "Independent data:",
+                  "Published results on those data:", "Reservation:", "Noise from:",
+                  "fallback, because Probe was skipped", "Limits of transfer:",
+                  "contradiction-only", "Calibration:", "the same noise source",
+                  "Review:", "Draft spec: sha256", "Workflow tree:", "Entrypoint:",
+                  "Targets:", "Environment:", "Calibration receipt: sha256",
+                  "Use of reserved units:"):
+        assert field in template, field
+    sizing = _flat(_steps(_section("confirm.md", "Steps"))[1])
+    assert "for both the sizing and the calibration" in sizing
+    assert "A simulation alone cannot supply the noise estimate" in sizing
+    assert "If it can do neither, stop" in sizing
+
+
+def test_confirm_compares_execution_with_the_pins():
+    table = _section("confirm.md", "The execution comparison")
+    for row in ("Spec", "Workflow tree", "Entrypoint", "Targets", "Environment", "Dataset"):
+        assert f"| {row} |" in table, row
+    assert "A replay alone cannot show" in _flat(table)
+
+
+def test_amendment_is_checked_approved_and_recorded_before_the_successor_spec():
+    body = _section("confirm.md", "Amendments")
+    steps = [_flat(step) for step in _steps(body)]
+    assert "independent check" in steps[0]
+    assert "explicit approval" in steps[1]
+    assert steps[2].startswith("3. `decide`")
+    assert "Off a shared world, record it on the task" in steps[2]
+    assert steps[3].startswith("4. `spec --supersedes")
+    assert "post-look" in _flat(body)
+
+
+def test_claim_rereads_the_query_before_revising_and_verifies_after():
+    commands = _commands(_section("grant.md", "Claim each event"))
+    assert commands == ["exposure-event", "record", "record", "revise", "record"]
+    body = _flat(_section("grant.md", "Claim each event"))
+    assert "keeps every clause unchanged" in body
+    preface = _flat(_section("grant.md", "Claim each event").split("\n1. ", 1)[0])
+    assert "before step 1" in preface and "approves" in preface
+    assert "exposure-log --claimed" in body
+
+
+def test_interrupted_claim_is_repaired_without_reminting():
+    body = _section("grant.md", "Resume an interrupted claim")
+    assert "exposure-event" not in _commands(body)
+    assert "Never mint the event again" in _flat(body)
+    assert "new authority" in _flat(body)
+
+
+def test_grant_names_its_bounds_and_the_receipt_its_records():
+    grant = _flat(_section("grant.md", "The grant"))
+    for field in ("Not retrospective", "in these words:", "Handoff: sha256", "Reads:",
+                  "Inputs to hold:", "Writes:", "Limits:", "Ends:",
+                  "cannot authorize a scientific amendment", "never gives permission retroactively"):
+        assert field in grant, field
+    receipt = _flat(_section("grant.md", "Close the visit"))
+    for field in ("Grant:", "Amendments:", "Ended by:", "Records:", "Attended approvals:",
+                  "Execution comparison:", "Outstanding:", "never revives it"):
+        assert field in receipt, field
+
+
+def test_interim_restriction_defers_shared_world_probe_and_confirm():
+    interim = _flat(_section("SKILL.md", "Interim restriction: unguarded query writes"))
+    assert "Defer shared-world Probe and Confirm." in interim
+    assert "need the owner present" in interim and "Sketch included" in interim
+    assert "A deferred visit writes nothing to the world" in interim
+    assert "records its stop and its drafts on the task" in interim
+    for name in ("probe.md", "confirm.md"):
+        opening = _flat(_text(name).split("\n## ", 1)[0])
+        assert "interim restriction" in opening, name
+        assert "stop before the first world write of the visit" in opening, name
+
+
+def test_explore_names_its_data_and_stops_on_a_reserved_alias():
+    body = _flat(_section("explore.md", "Adding to the list"))
+    assert "stop: no read until" in body
+    assert "the other task's handoff is revisited" in body
+    steps = _steps(_section("explore.md", "Steps"))
+    split = _flat(steps[3])
+    assert "before any value is read" in split and "`non-exposing`" in split
+    assert _commands(_section("explore.md", "Steps")) == [
+        "derive", "reservation-head", "exposure-event"]
+    recheck = _flat(steps[4])
+    assert "immediately before access" in recheck and "Stop if" in recheck
+    assert _flat(steps[5]).startswith("6. Look")
+    assert "recheck" in body
+
+
+def test_explore_split_names_its_commands_in_order():
+    split = _flat(_steps(_section("explore.md", "Steps"))[3])
+    assert split.index("`derive`") < split.index("`reservation-assignment`") < split.index(
+        "`exposure-event`")
+
+
+def test_cases_cover_the_six_design_cases():
+    titles = re.findall(r"^## (.+)$", _text("cases.md"), flags=re.MULTILINE)
+    assert titles == [
+        "A parent changes stage while a child is paused",
+        "Explore adds an alias of a sibling's reserved cohort",
+        "A file-only Explore goes straight to Confirm",
+        "A disposable Probe ends and a sibling later selects the same units",
+        "The estimator changes after approval",
+        "An event lands but its claim fails",
+    ]
