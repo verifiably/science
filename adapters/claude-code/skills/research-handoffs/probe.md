@@ -51,7 +51,8 @@ Do not list units whose program rules forbid this use.
 5. `note --name "Probe pre-statement: <the lead>"` mints the approved text
    verbatim in the selected project, before any access.
 6. `reservation-head` and `exposure-log` once more, immediately before
-   access. Stop if a unit's role or history changed since step 1.
+   access. Stop if a unit's role or history changed since step 1, other than
+   by this visit's own writes in step 4.
 7. Read the units and compute the estimate in the analysis files, which are
    kept.
 8. `exposure-event` records the readout as an exposing look at the units read,

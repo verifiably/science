@@ -49,7 +49,8 @@ later handoff is allowed; spending data early for no reason is not.
    data.
 5. `reservation-head` and `exposure-log` once more on every entry and alias,
    immediately before access. Stop if a role or the history changed since
-   step 1; the read waits until the change is settled as in step 1.
+   step 1, other than by this visit's own writes in step 4; the read waits
+   until the change is settled as in step 1.
 6. Look, in batches. Keep useful products with `derive` and leads in notes.
    Try looking before applying familiar labels, then bring in community models
    where they help.

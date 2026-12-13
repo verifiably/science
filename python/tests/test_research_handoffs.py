@@ -75,6 +75,7 @@ def test_probe_records_its_grant_and_earlier_looks_before_the_pre_statement():
     steps = _steps(_section("probe.md", "Steps"))
     assert "before any access" in _flat(steps[4])
     assert "immediately before access" in _flat(steps[5])
+    assert "other than by this visit's own writes in step 4" in _flat(steps[5])
 
 
 def test_probe_reports_precision_and_writes_no_assessment():
@@ -186,6 +187,7 @@ def test_explore_names_its_data_and_stops_on_a_reserved_alias():
         "derive", "reservation-head", "exposure-event"]
     recheck = _flat(steps[4])
     assert "immediately before access" in recheck and "Stop if" in recheck
+    assert "other than by this visit's own writes in step 4" in recheck
     assert _flat(steps[5]).startswith("6. Look")
     assert "recheck" in body
 
