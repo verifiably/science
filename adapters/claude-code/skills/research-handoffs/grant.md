@@ -68,9 +68,9 @@ no general permission to edit the query. Under the interim restriction, show
 the owner the event payload and the clause to be added; the owner approves
 both together, in person, before step 1. Every step works on the grant's
 project, by its unpinned address, never on whatever happens to be selected:
-`project-show` must show the grant's project in the grant's world before the
-first write, and if it shows another, stop and ask the person to select it with
-`project-select`.
+before the first write, `project-show` must show the grant's project and the
+`world:` line `views` prints must name the grant's world. If either differs,
+stop and ask the person to select the grant's project with `project-select`.
 
 1. `exposure-event` records the batch, with references to the question and to
    the pinned grant in its evidence.
@@ -90,9 +90,10 @@ first write, and if it shows another, stop and ask the person to select it with
 When an event landed but its claim did not, or the outcome is uncertain:
 
 1. Check the grant: its limit, the stage and the task are still current, and
-   `project-show` shows the grant's project in the grant's world. If the grant
-   has ended, stop; the repair needs new authority. If another project is
-   selected, stop and ask the person to select the grant's project.
+   `project-show` shows the grant's project, and the `world:` line `views`
+   prints names the grant's world. If the grant has ended, stop; the repair
+   needs new authority. If another project or world is selected, stop and ask
+   the person to select the grant's project.
 2. `exposure-log` lists candidate events. `record --address <event>` reads
    each candidate's facet; match the question and the pinned grant in its
    evidence, and the batch account. Stop if the original event cannot be

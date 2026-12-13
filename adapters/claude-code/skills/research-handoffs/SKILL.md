@@ -81,7 +81,8 @@ write, and this section changes with it:
   and get the review, then stop before the first world write of the visit and
   say why. A deferred visit writes nothing to the world: it records its stop
   and its drafts on the task, with their digests, in place of the receipt.
-  Files and disposable worlds may proceed under the same rules.
+  Disposable worlds may proceed under the same rules; files only stop at the
+  approved draft of a Probe or Confirm, as "Which world" says.
 - A guarded write would protect concurrent edits only. Permission would still
   come from the owner.
 

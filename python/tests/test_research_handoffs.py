@@ -263,3 +263,25 @@ def test_confirm_allows_a_reasoned_probe_skip_beyond_the_last_sample():
     assert "Skip the Probe only" not in sizing
     assert "must be skipped when it would spend the only independent sample" in sizing
     assert "may be skipped for another stated reason" in sizing
+
+
+def test_files_only_split_and_proceed_lines_match_the_route():
+    split = _flat(_steps(_section("explore.md", "Steps"))[3])
+    assert "On files only, the split's runs, assignment and event need a world" in split
+    interim = _flat(_section("SKILL.md", "Interim restriction: unguarded query writes"))
+    assert "Files and disposable worlds may proceed" not in interim
+    assert "Disposable worlds may proceed under the same rules" in interim
+
+
+def test_world_and_project_checks_name_commands_that_report_them():
+    grant = _flat(_text("grant.md"))
+    assert "in the grant's world" not in grant
+    assert grant.count("the `world:` line `views` prints") >= 2
+
+
+def test_cases_follow_the_corrected_routes():
+    straight = _flat(_section("cases.md", "A file-only Explore goes straight to Confirm"))
+    assert "On a disposable world no shared-world grant or query claim applies" in straight
+    repair = _flat(_section("cases.md", "An event lands but its claim fails"))
+    assert "`exposure-log --claimed --project <grant project>`" in repair
+    assert "`project-show`" in repair
