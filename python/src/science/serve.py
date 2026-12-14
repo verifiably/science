@@ -96,8 +96,7 @@ def answer_request(dispatcher, request, *, admit=None, writer=None):
                 admit(command, inputs, invocation_id, cursor)
             out = dispatcher.invoke(command, inputs, invocation_id=invocation_id,
                                     cursor=cursor, project=project)
-            return {"ok": True, "text": out.text,
-                     "invocation_id": out.invocation_id}
+            return {"ok": True, "text": out.text, **out.metadata()}
     except Refused as caught:
         return refused_reply(caught)
 

@@ -954,11 +954,19 @@ def test_exposure_and_reservation_over_mcp_match_the_cli(certified_work, short_t
             ("reservation-statement", {"chain": "mm-roster", "check": str(tmp_path / "kept")},
              ["--chain", "mm-roster", "--check", str(tmp_path / "kept")]),
         ):
+            written_data = None
             if name == "reservation-statement":
                 assert main([name, "--config", str(config), "--chain", "mm-roster", "--write", str(tmp_path / "kept")]) == 0
-                capsys.readouterr()
+                written_data = json.loads(capsys.readouterr().err)["data"]
             assert main([name, "--config", str(config), *argv]) == 0
-            assert call(name, **arguments)["content"][0]["text"] == capsys.readouterr().out
+            captured = capsys.readouterr()
+            result = call(name, **arguments)
+            assert result["content"][0]["text"] == captured.out
+            cli_metadata = json.loads(captured.err)
+            mcp_metadata = result["structuredContent"]
+            assert cli_metadata.pop("invocation_id") and mcp_metadata.pop("invocation_id")
+            expected = {"data": written_data} if name == "reservation-statement" else {}
+            assert mcp_metadata == cli_metadata == expected
         relative = call("reservation-statement", chain="mm-roster", check="kept")
         assert relative["structuredContent"]["refusal"]["code"] == "invalid-input"
         assert relative["structuredContent"]["refusal"]["data"] == {"field": "check"}

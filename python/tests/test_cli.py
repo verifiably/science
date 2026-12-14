@@ -495,9 +495,12 @@ def test_exposure_and_reservation_commands_require_their_input(args, missing, ca
 
 
 def test_a_reservation_statement_is_written_and_checked_over_the_cli(certified_work, tmp_path, monkeypatch, capsys):
+    from hashlib import sha256
+
     from helpers.reservation import assignment_facet, assignment_node, event_facet, event_node, hold_record
     from helpers.world import build_fixture_world_with_contract, write_config_for
     from science.cli import main
+    from science.config import corpus_id_at
 
     cfg = build_fixture_world_with_contract(certified_work)
     config = write_config_for(cfg)
@@ -512,16 +515,35 @@ def test_a_reservation_statement_is_written_and_checked_over_the_cli(certified_w
     head = hold_record(cfg.write_root, cfg.profile, assignment_node(assignment_facet(), actor="fixture")).id
     assert run(3, "--check", "kept")[1]["refusal"]["data"] == {"head": head, "files": ["mm-roster.json", "mm-roster.md"]}
     text, line = run(0, "--write", "kept")
-    assert f"  head: {head}\n" in text and set(line) == {"invocation_id"}
+    assert f"  head: {head}\n" in text and set(line) == {"invocation_id", "data"}
     assert sorted(path.name for path in (tmp_path / "kept").iterdir()) == ["mm-roster.json", "mm-roster.md"]
-    assert run(0, "--check", "kept")[0].startswith(text)
+    expected = {
+        "head": head,
+        "files": {
+            path.name: f"sha256:{sha256(path.read_bytes()).hexdigest()}"
+            for path in (tmp_path / "kept").iterdir()
+        },
+        "examined": {
+            "project": None,
+            "corpora": [{"corpus_id": corpus_id_at(cfg.write_root), "publication_markers": [], "holds_head": True}],
+        },
+    }
+    assert line["data"] == expected
+    checked, metadata = run(0, "--check", "kept")
+    assert checked.startswith(text)
+    assert metadata["data"] == expected
     assert run(0, "--check", str(tmp_path / "kept"))[0].startswith(text)
     event = hold_record(cfg.write_root, cfg.profile, event_node(event_facet(units=[]), actor="fixture")).id
-    assert run(0, "--check", "kept", "--block-on", "reserved", "--block-on", "withheld", "--no-all-considered")
+    checked, metadata = run(
+        0, "--check", "kept", "--block-on", "reserved", "--block-on", "withheld", "--no-all-considered")
+    assert event in checked
+    assert metadata["data"] == expected
     _, line = run(3, "--check", "kept", "--block-on", "reserved", "--block-on", "unscoped")
     assert line["refusal"]["code"] == "events-unconsidered" and line["refusal"]["data"]["events"][0]["address"] == event
     assert run(3, "--check", "kept", "--all-considered")[1]["refusal"]["code"] == "events-unconsidered"
-    assert run(0, "--check", "kept", "--as-of", head)[0].count(head) == 1
+    historical, metadata = run(0, "--check", "kept", "--as-of", head)
+    assert historical.count(head) == 1
+    assert metadata["data"] == {"as_of": head, "files": expected["files"], "examined": expected["examined"]}
 
     before = {path: path.read_bytes() for path in (tmp_path / "kept").iterdir()}
     for args in (["--block-on", "open"], ["--all-considered"], ["--continue", "cursor"]):

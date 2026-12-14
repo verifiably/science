@@ -17,7 +17,7 @@ from science.cursor import ReadCursor, WriteCursor, decode, encode
 from science.pretty import Presentation, render_pretty
 from science.refusal import INVOCATION_ID_RE, READ_REFUSALS, Refusal, Refused, kernel_refusal, mint_token
 from science.render import RenderedPage, render_page, render_terminal, report_digest
-from science.report import Report, SelectionBlock, read_tail, serialize_block, sharing_block, write_tail
+from science.report import ReadResult, Report, SelectionBlock, read_tail, serialize_block, sharing_block, write_tail
 from science.schema import Declaration
 
 
@@ -51,6 +51,13 @@ class Outcome:
     text: str
     invocation_id: str
     terminal_text: str | None = None
+    data: dict[str, object] | None = None
+
+    def metadata(self) -> dict[str, object]:
+        meta: dict[str, object] = {"invocation_id": self.invocation_id}
+        if self.data is not None:
+            meta["data"] = self.data
+        return meta
 
 
 class SessionPort:
@@ -156,16 +163,17 @@ class Dispatcher:
                 if decl.write_class.kind == "sharing":
                     return self._invoke_sharing(decl, canonical, iid)
                 return self._invoke_write(decl, canonical, iid)
-            report = self._read_report(decl, project, canonical)
+            result = self._read_result(decl, project, canonical)
+            report = result.report
             page = self._render(decl, canonical, report, (0, 0))
             if pretty is not None:
                 # A person asked for the whole report: no budget, cursor or digest applies to it.
-                return Outcome(page.text, iid, terminal_text=render_pretty(report, pretty))
+                return Outcome(page.text, iid, terminal_text=render_pretty(report, pretty), data=result.data)
             if terminal_width is not None and decl.name in {"status", "next"} and page.next_position is None:
                 text = render_terminal(report, width=terminal_width)
                 if len(text.encode()) <= decl.output_budget:
-                    return Outcome(page.text, iid, terminal_text=text)
-            return Outcome(page.text, iid)
+                    return Outcome(page.text, iid, terminal_text=text, data=result.data)
+            return Outcome(page.text, iid, data=result.data)
         except SessionSealed:
             raise Refused(Refusal("run-sealed", "The run session was sealed"), iid) from None
         except READ_REFUSALS as error:
@@ -215,17 +223,18 @@ class Dispatcher:
         canonical = canonicalize(decl, inputs)
         if input_digest(canonical) != cursor.input_digest:
             raise Refused(Refusal("input-mismatch", "cursor was issued for different inputs"))
-        report = self._read_report(decl, project, canonical)
-        if report_digest(report) != cursor.report_digest:
+        result = self._read_result(decl, project, canonical)
+        if report_digest(result.report) != cursor.report_digest:
             raise Refused(Refusal("stale-cursor", "the world moved; re-run the command"))
-        self._check_position(report, cursor.block, cursor.offset)
-        return Outcome(self._render(decl, canonical, report, (cursor.block, cursor.offset)).text, iid)
+        self._check_position(result.report, cursor.block, cursor.offset)
+        page = self._render(decl, canonical, result.report, (cursor.block, cursor.offset))
+        return Outcome(page.text, iid, data=result.data)
 
-    def _read_report(self, decl, project, canonical):
+    def _read_result(self, decl, project, canonical) -> ReadResult:
         if self._research is not None and decl.name == "next":
             if project is not None:
                 raise Refused(Refusal("allowance-scope", "Research selection is bound to its proposition"))
-            return self._research.queue(self._context())
+            return ReadResult(self._research.queue(self._context()))
         ctx = self._read_context(decl, project)
         if self._research is not None and decl.name == "belief":
             from science.commands.belief import belief_report
@@ -233,8 +242,9 @@ class Dispatcher:
             self._research.belief_read = {"proposition": canonical["proposition"],
                 "assessment": self._research.records["assessment"], "verification": self._research.records.get("verification"),
                 "answer": dict(report[1].pairs)}
-            return report
-        return self._handlers[decl.name](ctx, **canonical)
+            return ReadResult(report)
+        result = self._handlers[decl.name](ctx, **canonical)
+        return result if isinstance(result, ReadResult) else ReadResult(result)
 
     def _required(self, decl: Declaration):
         from beliefs.permit import RequiredCapabilities

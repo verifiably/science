@@ -6,7 +6,7 @@ import pytest
 from science.cursor import MIN_OUTPUT_BUDGET, ReadCursor, decode, encode
 from science.dispatch import Dispatcher
 from science.refusal import Refusal, Refused
-from science.report import Text
+from science.report import ReadResult, Text
 from science.schema import Declaration, InputSpec, WriteClass
 
 
@@ -75,10 +75,13 @@ def test_read_invocation_renders_and_mints_id():
 
 def test_pagination_round_trip_through_cursor():
     dispatcher = build()
+    data = {"example": "read evidence"}
+    dispatcher._handlers["lots"] = lambda ctx, **inputs: ReadResult(lots_handler(ctx, **inputs), data)
     first = dispatcher.invoke("lots", {})
     assert "continue with cursor scur1." in first.text
     second = dispatcher.invoke("lots", {}, cursor=cursor_from(first.text))
     assert second.text and second.text != first.text
+    assert first.data == second.data == data
 
 
 def test_continuation_reexecutes_the_read_handler():
@@ -109,7 +112,8 @@ def test_continuation_recanonicalizes_before_handler_execution():
 def test_stale_cursor_refused_when_world_moves():
     dispatcher = build()
     first = dispatcher.invoke("lots", {})
-    dispatcher._handlers["lots"] = lambda ctx, **inputs: (Text("changed"),)
+    # Keep the cursor's position valid, so only the report digest detects the change.
+    dispatcher._handlers["lots"] = lambda ctx, **inputs: (Text("changed"), *lots_handler(ctx, **inputs)[1:])
     with pytest.raises(Refused) as caught:
         dispatcher.invoke("lots", {}, cursor=cursor_from(first.text), invocation_id="caller_id")
     assert caught.value.refusal.code == "stale-cursor"
