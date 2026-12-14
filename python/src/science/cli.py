@@ -451,7 +451,7 @@ def main(argv: list[str] | None = None) -> int:
             **presentation,
         )
         sys.stdout.write(output.text if output.terminal_text is None else output.terminal_text)
-        meta: dict[str, object] = {"invocation_id": output.invocation_id}
+        meta = output.metadata()
         if prepared_environment is not None:
             meta["workflow_environment"] = prepared_environment
         _envelope(meta, shown)
@@ -594,11 +594,11 @@ def _write_files(namespace, inputs: dict[str, object], handle, invocation_id: st
     else:
         selection = _ambient_selection(config)
     try:
-        report = write(replace(ctx, selection=selection), directory=namespace.write_directory.absolute(), **inputs)
+        result = write(replace(ctx, selection=selection), directory=namespace.write_directory.absolute(), **inputs)
     except WORLD_READ_ERRORS as caught:
         raise Refused(kernel_refusal(caught), invocation_id) from caught
-    sys.stdout.write(_report_text(report, shown))
-    _envelope({"invocation_id": invocation_id}, shown, acted=True)
+    sys.stdout.write(_report_text(result.report, shown))
+    _envelope({"invocation_id": invocation_id, "data": result.data}, shown, acted=True)
     return EXIT_OK
 
 

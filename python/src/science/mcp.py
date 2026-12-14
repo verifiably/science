@@ -315,7 +315,7 @@ def handle_request(request: object, dispatcher: Dispatcher, decls) -> dict | Non
             request_id,
             {
                 "content": [{"type": "text", "text": outcome.text}],
-                "structuredContent": {"invocation_id": outcome.invocation_id},
+                "structuredContent": outcome.metadata(),
                 "isError": False,
             },
         )

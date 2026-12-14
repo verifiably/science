@@ -11,7 +11,7 @@ from beliefs.session.ledger import ArtifactLine, ConfirmationLine, SharingEvent,
 
 __all__ = [
     "ArtifactBlock", "Block", "ConfirmationBlock", "Finding", "Heading", "KeyVals", "PinBlock", "RecordBlock",
-    "Report", "SelectionBlock", "Text", "evidence_block_rows", "pin_block", "read_tail", "record_block",
+    "ReadResult", "Report", "SelectionBlock", "Text", "evidence_block_rows", "pin_block", "read_tail", "record_block",
     "serialize_block", "sharing_block", "tail_from_json", "tail_to_json", "write_tail",
 ]
 
@@ -216,6 +216,14 @@ def evidence_block_rows(block: ArtifactBlock | ConfirmationBlock) -> tuple[str, 
 
 Block = Heading | KeyVals | RecordBlock | Finding | Text | SelectionBlock | PinBlock | ArtifactBlock | ConfirmationBlock
 Report = tuple[Block, ...]
+
+
+@dataclass(frozen=True)
+class ReadResult:
+    """A read report with optional machine-readable success data."""
+
+    report: Report
+    data: dict[str, object] | None = None
 
 
 def serialize_block(block: Block) -> str:

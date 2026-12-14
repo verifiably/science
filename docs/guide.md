@@ -357,7 +357,7 @@ one of three outcomes:
 
 | Outcome | The run | What it establishes |
 |---|---|---|
-| passed | proceeds, recording every corpus, marker and project revision the check printed | the statement was the head of the corpora examined, and the gate held for their events at that project revision |
+| passed | proceeds, recording the gate outcome and `data.examined` from the CLI's stderr JSON metadata | the statement matched the head observed across the examined corpora, and the gate held for their events at the recorded project revision |
 | `chain-absent`, or no configuration | proceeds only if the program's rule allows a run without the world | which statement bytes it read, nothing about currency |
 | any other refusal | stops, and the cause is repaired | nothing |
 

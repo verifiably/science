@@ -33,14 +33,16 @@ def test_token_is_checked_without_echoing_its_value():
 
 @pytest.mark.parametrize("command", ["run", "derive"])
 def test_job_requests_without_child_control_refuse_before_dispatch(command):
+    from science.dispatch import Outcome
     from science.run_endpoint.handle import answer
     dispatcher = Mock()
     reply = answer(dispatcher, {"command": command, "inputs": {}, "invocation_id": "job"}, can_execute=False)
     assert reply["refusal"]["code"] == "confinement-unavailable"
     dispatcher.invoke.assert_not_called()
-    dispatcher.invoke.return_value.text = "read"
-    dispatcher.invoke.return_value.invocation_id = "read"
-    assert answer(dispatcher, {"command": "status"}, can_execute=False)["text"] == "read"
+    dispatcher.invoke.return_value = Outcome("read", "read")
+    assert answer(dispatcher, {"command": "status"}, can_execute=False) == {
+        "ok": True, "text": "read", "invocation_id": "read",
+    }
 
 
 @pytest.mark.parametrize("primitive", ["children", "open_pidfd", "signal_pidfd"])

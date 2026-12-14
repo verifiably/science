@@ -24,6 +24,7 @@ from science.config import ReadContext, corpus_id_at
 from science.dispatch import Dispatcher
 from science.loader import production_tree, resolve_handlers
 from science.refusal import Refused
+from science.serve import answer_request
 
 CHAIN = "mm-roster"
 COMMAND = "reservation-statement"
@@ -268,7 +269,7 @@ def test_record_text_is_shown_on_the_page_and_never_interpreted(shared, out):
 
 def test_a_written_pair_checks_and_prints_what_was_examined(shared, out):
     head = _assignment(mount_config(shared))
-    report = _write(shared, out)
+    report = _write(shared, out).report
     text = _check(shared, out)
     printed = [f"{name}: sha256:{sha256((out / name).read_bytes()).hexdigest()}" for name in (f"{CHAIN}.json", f"{CHAIN}.md")]
     assert _section(text, "reservation statement") == [f"chain: {CHAIN}", "scope: none", f"head: {head}", *printed]
@@ -570,9 +571,24 @@ def test_a_corpus_of_events_alone_is_examined_and_changes_the_verdict(shared, ou
     cfg, root, profile = add_foreign_mount(shared)
     event = hold_record(root, profile, event_node(event_facet(units=_units("reserved")), actor="fixture")).id
     _check(shared, out, block_on=["reserved"])
-    text = _check(cfg, out)
-    corpora = [line for line in _section(text, "examined") if line.startswith("corpus ")]
-    assert f"corpus {corpus_id_at(root)}: no publication marker; does not hold the head" in corpora and len(corpora) == 3
+    project = CoordinationAddress.parse(_project(shared, "mm", _claims(event)))
+    pinned = str(project.pinned(ReadContext.open(shared).coordination().resolve(project).uid))
+    declarations = tuple(decl for decl in production_tree() if decl.name == COMMAND)
+    dispatcher = Dispatcher(declarations, resolve_handlers(declarations), ReadContext.open(cfg))
+    reply = answer_request(dispatcher, {
+        "command": COMMAND, "inputs": {"chain": CHAIN, "check": str(out)}, "project": str(project),
+    })
+    assert reply["ok"] and event in reply["text"]
+    expected = sorted([
+        {"corpus_id": corpus_id_at(target), "publication_markers": [], "holds_head": target == shared.write_root}
+        for target in (shared.write_root, mount_config(shared).write_root, root)
+    ], key=lambda item: item["corpus_id"])
+    assert reply["data"]["examined"] == {"project": pinned, "corpora": expected}
+    assert _section(reply["text"], "examined") == [
+        f"project: {pinned}",
+        *(f"corpus {item['corpus_id']}: no publication marker; "
+          f"{'holds' if item['holds_head'] else 'does not hold'} the head" for item in expected),
+    ]
     refusal = _refused(_check, cfg, out, block_on=["reserved"])
     assert [item["address"] for item in refusal.data["events"]] == [event]
 

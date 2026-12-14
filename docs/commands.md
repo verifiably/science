@@ -632,6 +632,20 @@ with its publication marker and whether it holds the head, and the selected proj
 pinned revision. A corpus holding only exposure events can change the gate's verdict,
 so it is listed.
 
+On success, the CLI's JSON line on stderr, MCP's `structuredContent` and the
+service reply include a `data` object beside `invocation_id`. The CLI's
+`--write` returns the same evidence for the files it wrote.
+
+| Key in `data` | Value |
+|---|---|
+| `head` or `as_of` | The checked or written assignment address. Historical requests use `as_of`. |
+| `files` | Object mapping each file name to its `sha256:<digest>` string. |
+| `examined.project` | The selected project's pinned revision, or `null`. |
+| `examined.corpora` | One entry per live corpus read, with its `corpus_id`, sorted `publication_markers` list of UIDs, and `holds_head` boolean for the named assignment. |
+
+The success metadata contains only these fields. Event details appear in the
+text report or in the applicable structured refusal.
+
 `--as-of <reservation-assignment:...>` renders or checks the statement as it stood when
 that assignment was the head. It resolves that record and its predecessors and does not
 look for the current head, so a chain that forked later still verifies. It does not
