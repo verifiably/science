@@ -315,3 +315,32 @@ def test_the_closure_wrappers_require_an_acceptance_policy(wrapper, extra):
     with pytest.raises(TypeError, match="acceptance"):
         getattr(closure, wrapper)(None, "proposition:p1", observations={}, context=None, profile=None,
                                   resolution=None, **extra)
+
+
+def test_comparison_copy_follows_carried_origin_and_records_exclusion(certified_work, monkeypatch):
+    from helpers.dataset_comparisons import paired
+
+    ctx, prop, _, (row,) = paired(certified_work, world=True)
+    primary = ctx.mount_holding(prop).corpus_id
+    copy = ctx.write_view().corpus_id
+    # Supply synthetic publication metadata for the second real copy.
+    selection = frozenset({row.id})
+    content = {row.id: "same-content"}
+    inputs = replace(INPUTS_ACCEPT_A_AND_PIN_A, own_roots=frozenset({primary}), carriers={
+        CID_A: replace(CARRIER_A, selection=selection, content=content),
+        copy: replace(CARRIER_B, corpus_id=copy, selection=selection, content=content,
+                      attributions={row.id: (CID_A, MARKER_A)}),
+    })
+    monkeypatch.setattr(ReadContext, "acceptance_inputs", lambda self: inputs)
+    receipts = set()
+    for accepted in (True, False):
+        if not accepted:
+            inputs = replace(inputs, verifiers=inputs.verifiers - {W_A})
+        (key, answer), = ctx.claim_view(prop).beliefs.items()
+        gathered = ctx.gather_inputs(prop, key=key)
+        assert gathered.closure().digest() == answer.belief_input_digest
+        assert answer.acceptance == gathered.acceptance
+        assert ((copy, row.id) in answer.acceptance.excluded) == (not accepted)
+        assert set(answer.overlap[0].rows[0].row.accepted_holders) == ({primary, copy} if accepted else {primary})
+        receipts.add(answer.belief_input_digest)
+    assert len(receipts) == 2

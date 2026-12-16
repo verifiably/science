@@ -68,7 +68,8 @@ Publication layout and pins must still be valid even when content copies agree.
 ## Acceptance and belief
 
 The verifier set is this installation's world plus configured `accept` world ids.
-The policy filters assessments, verifications and retractions before their effects.
+The policy filters assessments, verifications, retractions and dataset
+comparisons before their effects.
 The first applicable branch decides whether a particular carrier's record counts:
 
 - Own: the write corpus and explicitly configured markerless roots count, including

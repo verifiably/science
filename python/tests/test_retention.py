@@ -194,3 +194,12 @@ def test_required_returns_all_reasons_in_kind_order_with_sorted_dependencies(cer
 def test_nothing_required_is_empty(empty_write):
     assert reasons(held(1), empty_write) == ()
     assert reasons(held(2), empty_write, keep=("p1",), chain_items=(held(1), held(2), held(4, 2))) == ()
+
+
+def test_comparison_retention_requires_both_datasets(certified_work):
+    from helpers.dataset_comparisons import assertion
+    a, b = (stored.dataset_node(title=name, resources=[{"name": name, "digest": "sha256:" + name * 64}])
+            for name in ("a", "b"))
+    node = assertion(a.id, b.id)
+    write = holder(certified_work / "comparison", node)
+    assert dependency_closure(write, (), observations={}).addresses == frozenset({node.id, a.id, b.id})

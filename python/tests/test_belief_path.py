@@ -81,3 +81,20 @@ def test_under_confinement_the_path_ends_in_an_admitted_belief(walked_confined):
     assert pairs["kind"] == "Belief", pairs
     assert pairs["value"] and pairs["belief_input_digest"] and pairs["policy_binding"]
     assert classify(ctx, prop) == "admitted"
+
+
+@pytest.mark.parametrize("world", [False, True])
+def test_comparison_gather_and_answer_use_same_observations_and_policy(certified_work, world):
+    from helpers.dataset_comparisons import paired
+    from beliefs.belief import Belief
+    ctx, prop, addresses, rows = paired(certified_work, world=world)
+    discovered = ctx.claim_view(prop)
+    key, = discovered.beliefs
+    answer = discovered.beliefs[key]
+    assert isinstance(answer, Belief) and answer.value == 1
+    gathered = ctx.gather_inputs(prop, key=key)
+    assert gathered.closure().digest() == answer.belief_input_digest
+    assert gathered.acceptance == answer.acceptance
+    assert gathered.overlap.rows[0].id == rows[0].id
+    assert len(gathered.overlap.rows[0].accepted_holders) == (2 if world else 1)
+    assert set(gathered.overlap.endpoint_holders) == set(addresses)

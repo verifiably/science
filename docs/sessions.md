@@ -205,7 +205,10 @@ corpora and every captured state must match the published state, including after
 coordination writes. `science epoch` performs one fresh build in the CLI process;
 it does not mutate the session's mounts. Corpus-local belief retains its kernel
 path without introducing an epoch requirement. `next` keeps its attention read
-live and names a row's unevaluated admission reason separately.
+live. It uses the admission result from the same keyed evaluation even when
+a later dataset comparison prevents a score. If admission never ran, the row
+reports the reason. Comparison copies use the same captured acceptance policy
+as assessments and verifications, including the origin of a carried copy.
 
 Launchers emit session-reconciliation findings as structured stderr lines at
 startup. These are distinct from command refusal metadata; an unfinished intent

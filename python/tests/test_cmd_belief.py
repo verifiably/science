@@ -118,7 +118,7 @@ def test_target_keys_are_explicit_and_never_pool_evidence(certified_work):
         "campaign_id": "test", "member_id": "member", "conversation_id": "512b02da-ccbe-47cd-bd24-2a9d2f62c5f5",
         "commands": ["next", "run", "assess", "verify", "belief"], "proposition": "proposition:p1",
         "spec": "analysis-spec:fixture", "dataset": "dataset:fixture",
-        "workflow": {"cores": 1, "entrypoint": "Snakefile", "targets": ["out"], "tree_digest": "sha256-tree:" + "a"*64}
+        "workflow": {"cores": 1, "entrypoint": "Snakefile", "targets": ["out"], "tree_digest": "sha256-tree:" + "a" * 64}
     }, WritePermit(frozenset(("act-report", "assessment", "decision", "hypothesis", "inclusion", "note", "project",
                               "question", "run", "task", "theme", "topic", "verification")),
                    frozenset(("run", "corpus-write"))))
@@ -162,3 +162,63 @@ def test_belief_explains_the_policy_the_kernel_read_when_the_registry_changes_mi
     _, later = _belief(cfg, ids["proposition"])
     assert f"pin {ids['corpus_id']}" not in later
     assert f"excluded {ids['assessment']} ({ids['corpus_id']})" in later
+
+
+@pytest.mark.parametrize("relations,withdraw,state", [
+    (("shared",), False, "shared-source"), (("unknown",), False, "independent"),
+    (("disjoint",), False, "independent"), (("shared",), True, "independent"),
+    (("shared", "disjoint"), False, "not-certified"),
+])
+def test_comparison_report_uses_only_keyed_evidence(certified_work, relations, withdraw, state):
+    from helpers.dataset_comparisons import paired
+    from beliefs.belief import Belief
+    ctx, prop, addresses, rows = paired(certified_work, relations=relations, withdraw=withdraw)
+    view = ctx.claim_view(prop)
+    key, = view.beliefs
+    answer = view.beliefs[key]
+    assert isinstance(answer, Belief) and answer.overlap[0].state == state
+    full = handle(ctx, proposition=prop, key=key)
+    assert full[-1].title == "acceptance"
+
+    class Captured:
+        def mount_holding(self, ref):
+            assert ref == prop
+
+        def claim_view(self, ref):
+            return replace(view, beliefs={key: replace(answer, acceptance=None)})
+
+    report = handle(Captured(), proposition=prop, key=key)
+    assert report == full[:-1]
+    assert any(getattr(block, "title", "") == "dataset overlap" for block in report)
+    text = str(report)
+    pair = answer.overlap[0]
+    for item in (pair.a, pair.b, *addresses, *relations, *(row.id for row in rows), state,
+                 "measurement", "fixture", "matching-v1", "a" * 64, "report:repeat", "table 1",
+                 "withdrawn" if withdraw else "active", "whole datasets", "participant"):
+        assert item in text
+    assert "Never look up" not in text
+    expected = "yes" if len(rows) == 2 else "no"
+    assert dict(report[3].pairs)["conflict"] == expected
+    for block, verdict in zip(report[4:], pair.rows, strict=True):
+        fields = dict(block.pairs)
+        assert fields["assertion"] == verdict.row.id
+        assert fields["conflict"] == expected
+        assert fields["accepted holders"] == ", ".join(verdict.row.accepted_holders)
+        assert fields["direct retractions"] == (", ".join(verdict.row.retractions) or "none")
+
+
+def test_comparison_empty_preserves_answer_and_acceptance(certified_work, monkeypatch):
+    from beliefs.belief import Refused
+    from helpers.dataset_comparisons import paired
+
+    ctx, prop, _, _ = paired(certified_work, relations=())
+    view = ctx.claim_view(prop)
+    (key, answer), = view.beliefs.items()
+    assert answer.overlap == ()
+    _, result, policy = handle(ctx, proposition=prop)
+    assert result.title == "answer" and policy.title == "acceptance"
+    refusal = Refused("stopped", answer.acceptance)
+    monkeypatch.setattr(ReadContext, "claim_view", lambda self, ref: replace(view, beliefs={key: refusal}))
+    _, refused, unchanged = handle(ctx, proposition=prop)
+    assert dict(refused.pairs) == {"key": key, "kind": "Refused", "reason": "stopped"}
+    assert unchanged == policy

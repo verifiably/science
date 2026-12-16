@@ -457,14 +457,24 @@ Exact current inputs, defaults and prompts are the public files under
   sorted available keys and an explicit-key remedy. Keys never pool evidence.
   Reads are corpus-local without read mounts and epoch-bound across session
   mounts; coverage must match and no corpus may have moved. Missing/stale epochs
-  refuse `no-epoch`/`epoch-stale`; publish a fresh epoch with `science epoch`.
+  refuse `no-epoch`/`epoch-stale`. Publish a fresh epoch with `science epoch`.
+  When the selected answer includes dataset comparisons, the report gives
+  each assessment pair's lineage findings, effective independence, conflicts
+  and witnesses. Each row names both whole datasets by address, the unit,
+  relation, basis, issuer, method, evidence location, span and SHA-256, plus
+  status, accepted holders and direct retractions. Unknown, disjoint and
+  withdrawn rows can explain a result without linking the pair. A shared
+  measurement alone establishes neither shared participants nor their number.
+  The acceptance section explains which copies counted separately.
 - `next` reads attention live and keeps one row per proposition. Unassessed rows
   retain ready/not-ready input-heldness rules. An assessed row with several keys
   is assessed-unevaluated (`multiple-assessed-propositions`), listing sorted keys
   and a `science belief --proposition <id> --key <key>` remedy, even when individual
   keys admit. A single key is admitted only when a matching assessment passes the
-  native dependency-aware admission gate. Missing/stale epochs or unavailable
-  inputs remain row-level unevaluated reasons; one row never hides the others.
+  native dependency-aware admission gate. This includes eligible inconclusive
+  assessments. A later refusal to score the evidence leaves admission intact.
+  When evaluation stops before admission, the row gives the reason, including
+  a missing or stale epoch or unavailable input. Other rows remain visible.
 - `recheck` observes the named store location without writing its bytes and publishes
   governed observation/act-report evidence; a failed or inconclusive retrieval does
   not assume absence or clear an unsettled block. See [stores](stores.md).

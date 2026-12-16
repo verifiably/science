@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from beliefs import stored
-from beliefs.admission import Admitted, admit
+from beliefs.belief import Reached
 from beliefs.dataset import Held, admission_state
 from beliefs.errors import InputOutsideCorpus
 
@@ -66,7 +66,14 @@ def _classify(ctx, proposition: str) -> tuple[str, str | None, tuple[str, ...]]:
             if discovered.claim_answer is not None and discovered.claim_answer.reason.startswith(("unavailable-", "input-outside-corpus")):
                 return "assessed-unevaluated", discovered.claim_answer.reason, ()
             return "assessed-not-admitted", None, ()
-        inputs = ctx.gather_inputs(proposition, key=keys[0])
+        key = keys[0]
+        admission = discovered.admissions[key]
+        if isinstance(admission, Reached):
+            return ("admitted" if admission.admitted else "assessed-not-admitted"), None, ()
+        reason = discovered.beliefs[key].reason
+        if reason.startswith("input-outside-corpus:"):
+            reason = "input-outside-corpus"
+        return "assessed-unevaluated", reason, ()
     except Refused as caught:
         if caught.refusal.code in EPOCH_CODES:
             return "assessed-unevaluated", caught.refusal.code, ()
@@ -75,12 +82,6 @@ def _classify(ctx, proposition: str) -> tuple[str, str | None, tuple[str, ...]]:
         # Cross-corpus evidence read where the session has no read mounts
         # cannot see the lineage through the corpus-local read.
         return "assessed-unevaluated", "input-outside-corpus", ()
-    observations = ctx.evaluation_observations(proposition)
-    for assessment in inputs.assessments:
-        run = inputs.runs.get(assessment.run)
-        if run is not None and isinstance(admit(assessment, run, observations, inputs.verifications, inputs.dependencies), Admitted):
-            return "admitted", None, ()
-    return "assessed-not-admitted", None, ()
 
 
 def classify(ctx, proposition: str) -> str:

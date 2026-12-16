@@ -3,10 +3,41 @@ report explains."""
 from __future__ import annotations
 
 from beliefs.belief import Belief, NoBelief
+from beliefs.overlap import PairOverlap
 
 from science.acceptance import explain
 from science.closure import select_answer
 from science.report import Heading, KeyVals, Report
+
+
+def _overlap_report(comparisons: tuple[PairOverlap, ...]) -> Report:
+    """Render only the selected answer. Each assertion describes one unit."""
+    blocks = [KeyVals("dataset overlap", (
+        ("scope", "These comparisons cover whole datasets."),
+        ("interpretation", "A measurement match alone establishes neither a participant match nor a count of shared people."),
+    ))]
+    for number, pair in enumerate(comparisons, start=1):
+        blocks.append(KeyVals(f"assessment pair {number}", (
+            ("first", pair.a), ("second", pair.b),
+            ("lineage", pair.certification.state),
+            ("findings", ", ".join(pair.certification.findings) or "none"),
+            ("effective", pair.state), ("conflict", "yes" if pair.conflict else "no"),
+            ("witnesses", ", ".join(pair.witnesses) or "none"),
+        )))
+        for index, verdict in enumerate(pair.rows, start=1):
+            row = verdict.row
+            assertion = row.assertion
+            evidence = assertion.evidence
+            blocks.append(KeyVals(f"comparison {number}.{index}", (
+                ("assertion", row.id), ("left", assertion.left), ("right", assertion.right),
+                ("unit", assertion.unit), ("relation", assertion.relation), ("basis", assertion.basis),
+                ("issuer", assertion.recorded_by), ("method", evidence.method),
+                ("evidence", evidence.locator), ("span", evidence.span), ("sha256", evidence.sha256),
+                ("status", row.status), ("conflict", "yes" if verdict.conflict else "no"),
+                ("accepted holders", ", ".join(row.accepted_holders)),
+                ("direct retractions", ", ".join(row.retractions) or "none"),
+            )))
+    return tuple(blocks)
 
 
 def handle(ctx, *, proposition, key=None) -> Report:
@@ -32,6 +63,8 @@ def belief_report(ctx, *, proposition, key=None, bound_key=None) -> Report:
     if selected is not None:
         pairs = (("key", selected), *pairs)
     report = (Heading(f"Belief: {proposition}"), KeyVals("answer", pairs))
+    if isinstance(answer, Belief) and answer.overlap:
+        report = (*report, *_overlap_report(answer.overlap))
     if answer.acceptance is None:
         return report
     return (*report, KeyVals("acceptance", explain(

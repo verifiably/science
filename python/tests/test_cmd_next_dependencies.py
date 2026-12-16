@@ -52,3 +52,81 @@ def test_next_multikey_stays_unevaluated_when_each_key_is_admitted(certified_wor
     assert len(keys) == 2
     assert [type(ctx.evaluate(proposition, key=key)).__name__ for key in keys] == ["Belief", "Belief"]
     assert classify(ctx, proposition) == "assessed-unevaluated"
+
+
+@pytest.mark.parametrize("fault", ["ancestor", "pins"])
+def test_late_overlap_refusal_preserves_admission_and_neighbor(certified_work, monkeypatch, fault):
+    from dataclasses import replace
+    from beliefs.belief import Refused
+    from beliefs.errors import MalformedRecord, ContractDisagreement
+    from beliefs.lineage import Basis, Route
+    from helpers.dataset_comparisons import paired
+    from science.commands.next import handle
+
+    ctx, prop, addresses, rows = paired(certified_work, world=True, ancestor=fault == "ancestor")
+    original = ReadContext._evaluation_context
+
+    def inputs(self, ref):
+        view, options = original(self, ref)
+        if ref == prop:
+            context = options["context"]
+            if fault == "ancestor":
+                value = stored.dataset_overlap_value(rows[0])
+                ancestor, = {value.left, value.right} - set(addresses)
+                route = Route(addresses[0], "run:derived", "run:derived", ancestor, ancestor, ())
+                context = replace(context, snapshot=replace(context.snapshot, bases={
+                    addresses[0]: Basis("single", (route,))}))
+            else:
+                holder = self.write_view().corpus_id
+                context = replace(context, pins={**context.pins, holder: replace(context.pins[holder],
+                                  science_contract="incompatible")})
+            options = {**options, "context": context}
+        return view, options
+
+    monkeypatch.setattr(ReadContext, "_evaluation_context", inputs)
+    if fault == "ancestor":
+        from beliefs.world.view import WorldReadView
+        original_get = WorldReadView.get
+        value = stored.dataset_overlap_value(rows[0])
+        ancestor, = {value.left, value.right} - set(addresses)
+
+        def drifted(self, ref):
+            node = original_get(self, ref)
+            if ref == ancestor:
+                return node.model_copy(update={"id": addresses[0]})
+            return node
+        monkeypatch.setattr(WorldReadView, "get", drifted)
+    result = ctx.claim_view(prop)
+    key, = result.beliefs
+    assert isinstance(result.beliefs[key], Refused)
+    with pytest.raises(MalformedRecord if fault == "ancestor" else ContractDisagreement):
+        ctx.gather_inputs(prop, key=key)
+    report = dict(handle(ctx)[-1].pairs)
+    assert report[prop].startswith("admitted:")
+    assert "proposition:fresh" in report
+
+
+def test_inconclusive_comparison_key_stays_admitted_without_a_second_gather(certified_work, monkeypatch):
+    from helpers.dataset_comparisons import paired
+    ctx, prop, _, _ = paired(certified_work, outcome="inconclusive")
+    monkeypatch.setattr(ReadContext, "gather_inputs", lambda *_a, **_kw: pytest.fail("second gather"))
+    assert classify(ctx, prop) == "admitted"
+
+
+def test_preadmission_reasons_remain_unevaluated(certified_work, monkeypatch):
+    from dataclasses import replace
+    from beliefs.belief import NoBelief, NotReached, Refused
+    from helpers.dataset_comparisons import paired
+    from science.commands.next import _classify
+
+    ctx, prop, _, _ = paired(certified_work)
+    view = ctx.claim_view(prop)
+    key, = view.beliefs
+    for answer, reason in (
+        (Refused("input-outside-corpus: dataset"), "input-outside-corpus"),
+        (Refused("malformed-record"), "malformed-record"),
+        (NoBelief("unavailable-policy-unheld"), "unavailable-policy-unheld"),
+    ):
+        early = replace(view, beliefs={key: answer}, admissions={key: NotReached()})
+        monkeypatch.setattr(ReadContext, "claim_view", lambda self, ref: early)
+        assert _classify(ctx, prop) == ("assessed-unevaluated", reason, ())

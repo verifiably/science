@@ -1,8 +1,8 @@
 """The accept policy: which mounted records count toward the reader's belief.
 
-The kernel consults `counts(corpus_id, address)` for every assessment, verification and retraction before any of
-their effects; this module computes that predicate from the reader's own roots, its `accept` configuration, the
-sharing registry's mounted pins and provider bindings, the write root's publication bindings and the mounted
+The kernel consults `counts(corpus_id, address)` for assessments, verifications, retractions and dataset
+comparisons before using their evidence. This module computes that predicate from the reader's own roots,
+its `accept` configuration, the sharing registry's mounted pins and provider bindings, the write root's publication bindings and the mounted
 publications' markers, and states it as the policy statement the belief input digest incorporates."""
 from __future__ import annotations
 
