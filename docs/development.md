@@ -74,11 +74,13 @@ addresses, although its kind-selector vocabulary predates them.
 
 `--provider` on `source`, `source-correct` and `record`, and an exposure event whose
 `observed_at` is a bare UTC day, need a beliefs reader containing the provider
-scheme (beliefs `aeacab8`) and the UTC-day reader (beliefs `e80fea3`). The science
-base stays at v6 and compiled pins do not move, so a pin cannot tell an old reader
-from a new one: the beliefs reader and these science clients are released together,
-and every consumer of the new forms runs the upgraded pair. An older pair keeps
-reading old corpora; keep it, with its corpus, to reproduce old reads.
+scheme (beliefs `aeacab8`) and the UTC-day reader (beliefs `e80fea3`). Those changes
+kept the science base at v6, so the compiled pins alone could not distinguish
+the two readers. Every consumer of those forms needs the upgraded pair.
+
+Dataset comparisons require the beliefs reader with science base v7. Recreate
+disposable fixtures under that base. Keep an older pair with its original corpus
+for replay. Local paired checks do not qualify the hosted sibling revisions.
 
 Before a host first handles real records in either form, qualify it once with its
 installed pair: from that host's science checkout run
