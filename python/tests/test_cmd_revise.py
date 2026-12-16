@@ -14,6 +14,70 @@ def _task(d):
     return f"coord:{project}/{local}"
 
 
+def test_expected_revision_preserves_a_competing_clause_on_claim_recovery(certified_work, tmp_path):
+    """A saves a query, B adds a clause, A must read and merge again."""
+    import json
+
+    from helpers.reservation import event_facet, stored_of, write_payload
+    from helpers.world import build_fixture_world, open_rig
+
+    config = build_fixture_world(certified_work)
+    with open_rig(config, ("project", "exposure-event", "record")) as (a, ctx):
+        project = mint_project(a)
+        address = str(project)
+        payload = write_payload(tmp_path, event_facet(units=[]))
+        a.invoke("exposure-event", {"payload": payload})
+        event, = stored_of(ctx, "exposure-event")
+        original = ctx.coordination().resolve(project)
+        assert f"uid: {original.uid}" in a.invoke("record", {"address": address}).text
+        query = original.facets["coordination"]["query"]
+        claim = {"all": [{"addresses": [event]}]}
+        stale = json.dumps({**query, "clauses": [*query["clauses"], claim]})
+
+    other = {"all": [{"kinds": ["source"]}]}
+    with open_rig(config, ("revise",)) as (b, ctx):
+        b.invoke("revise", {"address": address, "expected_revision": original.uid,
+                            "query": json.dumps({**query, "clauses": [*query["clauses"], other]})})
+        competing = ctx.coordination().resolve(project)
+
+    with open_rig(config, ("revise", "exposure-log")) as (a, ctx):
+        with pytest.raises(Refused) as caught:
+            a.invoke("revise", {"address": address, "expected_revision": original.uid, "query": stale},
+                     invocation_id="stale")
+        assert caught.value.refusal.code == "invalid-input"
+        assert caught.value.refusal.data == {"reason": "stale-revision", "expected": original.uid,
+                                             "actual": competing.uid}
+        assert a._session.invocation_acts("stale") == ()
+        current = ctx.coordination().resolve(project)
+        assert current.uid == competing.uid
+        latest = current.facets["coordination"]["query"]
+        merged = json.dumps({**latest, "clauses": [*latest["clauses"], claim]})
+        inputs = {"address": address, "expected_revision": current.uid, "query": merged}
+        reply = a.invoke("revise", inputs, invocation_id="claim")
+        assert a.invoke("revise", inputs, invocation_id="claim").text == reply.text
+        with pytest.raises(Refused, match="input-mismatch"):
+            a.invoke("revise", {**inputs, "expected_revision": original.uid}, invocation_id="claim")
+        final = ctx.coordination().resolve(project)
+        clauses = final.facets["coordination"]["query"]["clauses"]
+        assert len(clauses) == 3 and all(c in clauses for c in [*query["clauses"], other, claim])
+        assert stored_of(ctx, "exposure-event") == [event]
+        log = a.invoke("exposure-log", {"claimed": True}, project=address).text
+        assert event in log and f"claimed by: {address}@{final.uid}" in log
+
+
+def test_expected_revision_rejects_malformed_ids_and_repair(certified_work):
+    with coordination_rig(certified_work, NAMES) as (d, ctx):
+        project = mint_project(d)
+        current = ctx.coordination().resolve(project)
+        inputs = {"address": str(project), "name": "new", "body": "", "query": QUERY}
+        for bad in ("", "a" * 31, "A" * 32, str(project.pinned(current.uid))):
+            with pytest.raises(Refused, match="32 lowercase hexadecimal"):
+                d.invoke("revise", {**inputs, "expected_revision": bad})
+        with pytest.raises(Refused, match="repair"):
+            d.invoke("revise", {**inputs, "expected_revision": current.uid, "repair": True})
+        assert ctx.coordination().resolve(project).uid == current.uid
+
+
 def test_rename_carries_every_other_field(certified_work):
     from beliefs.coordination import CoordinationAddress
     with coordination_rig(certified_work, NAMES) as (d, ctx):
@@ -97,7 +161,8 @@ class _RecordingWriter:
         return self.node
 
 
-def test_divergence_refuses_without_repair(certified_work, monkeypatch):
+@pytest.mark.parametrize("guarded", [False, True])
+def test_divergence_refuses_without_repair(certified_work, monkeypatch, guarded):
     """Two tips cannot arise in one root under the lock, so
     the resolver is stubbed to report them. Part 3's two-corpus fixture exercises
     a real divergence end to end."""
@@ -108,8 +173,9 @@ def test_divergence_refuses_without_repair(certified_work, monkeypatch):
         # Node is a pydantic model: a sibling revision differs in its revision id alone.
         twin = real.model_copy(update={"id": real.id.rsplit(".", 1)[0] + "." + "e" * 32, "uid": "e" * 32})
         monkeypatch.setattr(revise_module, "standing_tips", lambda ctx, address: (_Tip(real), _Tip(twin)))
+        guard = {"expected_revision": real.uid} if guarded else {}
         with pytest.raises(Refused) as caught:
-            d.invoke("revise", {"address": str(project), "name": "x"})
+            d.invoke("revise", {"address": str(project), "name": "x", **guard})
     assert caught.value.refusal.code == "kernel-refused"
     assert caught.value.refusal.data == {"kind": "CoordinationRefused", "reason": "divergent-view",
                                          "tips": sorted([real.uid, twin.uid])}

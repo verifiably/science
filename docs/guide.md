@@ -338,9 +338,12 @@ per chain, and nothing else of the evidence:
   assignment governs. Earlier assignments and events stay in the world; the statement
   names each by address.
 
-After `exposure-event`, add the event's address with `revise` to a clause of the
-program's project query that holds one `addresses` predicate and nothing else. That is
-what makes the event the program's in a world it shares, and what a publication carries.
+After `exposure-event`, read the program's project with `record`. Keep every
+clause and add the event's address in a clause holding one `addresses` predicate
+and nothing else. [Guard the revision](commands.md#guarding-a-revision) with
+the uid from that read and verify it with `exposure-log --claimed` for that
+project. This clause attributes the event to the program in a shared world
+and carries it into a publication.
 Recording an event changes no statement.
 
 A runner, with no world and no `science` installed, reads the JSON file: it compares the
@@ -585,9 +588,10 @@ note. It can also end by keeping a narrowed thought as a question: it looks for 
 standing question first, records the person's approval of the wording as a
 decision, then asks the question and includes it under the selected project. A
 standing question that already selects records is placed by the shared-record rule
-instead: the decision records its adoption and the project query that would show
-it, and that query is written only on a disposable world, since `revise` replaces
-a whole query unguarded. With no project selected nothing is written until one is.
+instead. The decision records the approved query change. Capture revises the
+project only at the approved revision, then checks visibility. If the project
+changed, any new proposal needs fresh approval. With no project selected
+nothing is written until one is.
 Select a project with `project-select` before writing notes or discovering
 earlier reading notes through a project. Topics can be written without selecting
 a project. Direct promotion of a named reading note (`coord:` address or stored

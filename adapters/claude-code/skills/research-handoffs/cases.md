@@ -45,8 +45,7 @@ earlier batches as exposure events, write the handoff note, make the first
 reservation assignment for the test units, and only then `claim` and `spec`.
 The Confirm runs on a world. On a disposable world no shared-world grant or
 query claim applies: the owner's decision is recorded on the task. On a shared
-world, once guarded query writes ship (the interim restriction defers it until
-then), the approved Confirm grant names every supporting write, the claim of
+world, the approved Confirm grant names every supporting write, the claim of
 each earlier batch included.
 
 Rule: steps 2 and 5 to 10 of `confirm.md`; what a grant covers (`grant.md`).
@@ -90,10 +89,11 @@ Check that the grant still holds and that `project-show` and `views` show the
 grant's project and world. Find the original event with `exposure-log` and
 `record`, matching the question and pinned grant in its evidence and the batch
 account. Check `exposure-log --claimed --project <grant project>`; a claim by
-another project does not count. Add only the missing claim,
-once, re-reading the query before the write, and verify it. Never mint the
-event again. The closing receipt names the event as repaired and links it to
-the grant. If the grant has ended, the repair waits for new authority and is
-listed as outstanding with its owner.
+another project does not count. Even if absent from the log, the claim may
+now be in the project query. Check that query as in `grant.md`. If present,
+verify it without writing and record `already claimed`. Otherwise add the
+missing claim once, guarded by that query's uid. Record `repaired` only
+after verification. Never mint the event again. If the grant has ended or
+the claim remains unresolved, list it as `outstanding` with its owner.
 
 Rule: resume an interrupted claim (`grant.md`).

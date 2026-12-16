@@ -22,13 +22,13 @@ work that the person may never ask for.
   Before including a private thought id or a quotation, ask, each time: an
   earlier yes does not carry over.
 - Write proposal files in a temporary directory outside every repository.
-- Report a refusal verbatim and stop that path. The one refusal with a way
-  on is named under "A standing question".
+- Report a refusal verbatim and stop that path. Follow the recovery steps
+  below for a changed question or project.
 
 Capture alone departs from the skill's boundaries, in four ways: it may start
 with no project selected; it restores a selection it cleared; it selects a
-project whose creation the person approved; and, on a disposable world only,
-it revises a project's query when the person approves that revision.
+project whose creation the person approved; and it revises a project's
+query only at the revision the person approved.
 
 ## Narrow and look
 
@@ -141,11 +141,9 @@ the question. The next section says what would place it, as a new proposal.
 ## A standing question that selects records
 
 The rule places such a question: a project shows it only when the project's
-query selects one of the same records. Capture records the adoption and the
-project query that would show the question. It writes that query only on a
-world its operator has declared disposable, because the write replaces a whole
-query without checking the standing one, and a clause another session adds in
-between is dropped.
+query selects one of the same records. Before proposing a revision,
+check that `revise` accepts `--expected-revision`. If unavailable, stop with
+the draft. Never substitute an unguarded write.
 
     Proposal: adopt a standing question that selects records
     World: <world>
@@ -153,40 +151,33 @@ between is dropped.
     Question: <its name> <pinned question address>
     Current query: <the project's query, complete>
     Proposed query: <the complete query after the change>
-    Then: a decision records the adoption and the proposed query. The query
-    is written only on a disposable world.
+    Then: record the approval and revise the project query only if the
+    project still stands at the revision above.
 
-1. `record --address <project>` gives the current query. The proposed query
-   keeps every clause unchanged and adds one clause naming a record the
+1. `record --address <project>` gives the current query, the project's
+   `pinned:` address and its `uid:`. Use that same read for all three.
+   Follow every continuation and stop if the query is incomplete.
+   Keep every clause unchanged and add one clause naming a record the
    question's query selects, chosen with the person:
-   `{"all": [{"addresses": ["<record address>"]}]}`. Where the question's
-   query names addresses, those are the candidates; otherwise ask the person
-   which record it selects, and with none known leave `Proposed query:` as
-   `none known` and say so. A candidate must resolve with `record`, and must
-   not be an exposure event: a project's query that names an event claims it.
-2. `decide --name "Adopt as a question: <its name>"` records the approval. Its
-   Focus line is the question's pinned address, and the other lines stay as
-   the template has them, the standing question's line included. The `What it
-   covers` paragraph is replaced whole. Outside a disposable world it reads:
-   `What it covers: no write beyond this decision. It records that the poser
-   takes this standing question as one of project <pinned project address>'s,
-   and the project query that would show it: <the proposed query, complete>.`
-   On a disposable world it reads: `What it covers: one revision of the query
-   of project <pinned project address>, to: <the proposed query, complete>.
-   It covers no other write.`
-3. Outside a disposable world, stop here. Tell the person that the project
-   does not show the question yet, that the decision now in the project names
-   it and the query that would show it, and that the revision waits for a
-   guarded query write.
-4. `record --address <project>` once more, on a disposable world only,
-   immediately before the write. If the query differs from step 1, stop and
-   propose again.
-5. `revise --address <project> --query '<the complete proposed query>'`, on a
-   disposable world only.
-6. `record --address <project>` shows every earlier clause and the new one,
+   `{"all": [{"addresses": ["<record address>"]}]}`. Check that the record
+   resolves with `record` and satisfies the question's query. Exclude exposure
+   events because naming one would claim it. If no record is known, stop
+   with a draft and explain what is missing. Show the complete proposal
+   and its digest for approval.
+2. `decide --name "Adopt as a question: <its name>"` records the approval.
+   Use the question's pinned address for Focus. Keep the standing
+   question's line and replace the coverage paragraph with
+   `What it covers: one revision of the query of project <pinned project
+   address>, to: <the proposed query, complete>. It covers no other write.`
+3. `revise --address <project> --expected-revision <approved project uid> --query '<the complete proposed query>'`.
+   Use the unpinned project address and the uid from step 1. On
+   `stale-revision` the decision stands but the revision did not land.
+   Check visibility again. If still missing, read the new project, rebuild
+   the proposal and get fresh approval before another decision and write.
+   Use a new invocation id for the new revision.
+4. `record --address <project>` shows every earlier clause and the new one,
    in whatever order the store keeps them, and `views --of <question>` lists
-   the project under `shows`. If either does not hold, report what both
-   commands print and stop.
+   the project under `shows`. If either check fails, report both results and stop.
 
 ## No project selected
 
@@ -202,7 +193,10 @@ Or they approve creating one. The proposal gains `New project: <name>`, the
 project's query and one line saying what the project is for. The query is
 empty, with one exception: for a standing question that selects records it
 names one of those records, chosen as in step 1 of that section, so that the
-new project shows the question from the start. On approval:
+new project shows the question from the start. Use the same candidate checks
+and stop with the draft if none qualifies. Omit `Current query:` for a new
+project and say in `Then:` that the project is created with this query,
+selected and its creation recorded retrospectively. On approval:
 
 1. `project --name "<name>" --query '<the proposed query>' --body "<what it is for>"`.
    The empty query is `{"version": "science.view-query.v1", "clauses": []}`.

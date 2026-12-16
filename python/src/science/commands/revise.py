@@ -19,11 +19,18 @@ def _refuse(message: str):
     raise Refused(Refusal("invalid-input", message))
 
 
-def handle(ctx, writer, *, address, name=None, body=None, query=None, status=None, depends=None,
-           clear_depends=None, repair=None) -> Report:
+def handle(ctx, writer, *, address, expected_revision=None, name=None, body=None, query=None,
+           status=None, depends=None, clear_depends=None, repair=None) -> Report:
     # Canonicalization supplies each bool's declared `false`; the handler
     # default is None because the loader requires it of every optional input.
     parsed = parse_unpinned(address)
+    if expected_revision is not None:
+        if repair:
+            _refuse("expected_revision cannot be combined with repair")
+        try:
+            parsed.pinned(expected_revision)
+        except ValueError as caught:
+            _refuse(str(caught))
     if clear_depends and depends is not None:
         _refuse("give `depends` or `clear_depends`, not both")
     if clear_depends:
@@ -49,6 +56,12 @@ def handle(ctx, writer, *, address, name=None, body=None, query=None, status=Non
         given["depends"] = list(given["depends"])
     if len(tips) > 1 and not repair:
         refuse_coordination(address, "divergent-view", [tip.node.uid for tip in tips])
+    if expected_revision is not None and expected_revision != tips[0].node.uid:
+        raise Refused(Refusal(
+            "invalid-input",
+            f"{address} has changed since revision {expected_revision}. Read it again before revising.",
+            {"reason": "stale-revision", "expected": expected_revision, "actual": tips[0].node.uid},
+        ))
     if repair:
         missing = sorted(({"name", "body"} | _FIELDS[kind]) - set(given))
         if missing:

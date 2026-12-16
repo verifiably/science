@@ -32,4 +32,11 @@ or `dropped`; `depends` replaces a task's dependencies and `clear_depends`
 empties them. An address whose record has diverged into several standing
 revisions refuses and names them; `repair` reconciles them into one, and
 then every field must be given, since there is no single revision to
-carry over from. Report the minted revision.
+carry over from.
+
+When editing from a prior read, supply `expected_revision` with the `uid` from
+that same `record` result. A query replaces the entire field. Preserve every
+clause outside the approved change. A stale revision refuses before writing.
+Report the refusal. A new proposal requires a fresh read of the complete
+record and authority for the change.
+Never drop the guard or use `repair` to retry. Report the minted revision.

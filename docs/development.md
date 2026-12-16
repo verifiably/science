@@ -219,12 +219,14 @@ preconditions before writes; tell the person to use `project-select` rather than
 selecting for them. The capture ending of `discuss` states its own departures
 from these rules in `question-capture.md`: it can start with no project selected,
 restores a selection it cleared for one read, selects a project whose creation the
-person approved, and revises a project's query only on a disposable world.
+person approved, and guards a project query change with the approved
+revision's uid.
 `research-handoffs` states its own in `SKILL.md`: it writes handoff drafts and
 batch accounts as workspace files outside this repository, records stage
 declarations and off-world owner decisions on the task in the workspace's
 tracker, and adds an exposure event's claim to a project's query on a shared
-world only with the owner present for that batch. Check
+world under the owner's grant. Both skills require `revise --expected-revision`
+for these query changes. Check
 quarry runs when needed, without locating or installing it. Follow a workspace's exposure policy before reading results.
 
 `python/tests/test_research_skills.py` checks the byte-for-byte packaging of the

@@ -12,13 +12,12 @@ Automatic lookup, guidance at task pickup and flow selection are pending.
 | [Probe](#probe) | How large and how precise is the estimate? | Unseen units approved for one descriptive look | An estimate and its observed precision |
 | [Confirm](#confirm) | What would support or contradict this prediction? | Independent units reserved for the approved test | A verified run and an assessment under a calibrated rule |
 
-**Shared worlds today.** Until project-query writes are guarded (sci-11aaaa),
-the owner must attend and approve each batch's exposure event and its project
-claim together, even in Sketch. A concurrent edit can be lost when `revise`
-replaces a query. **Defer shared-world Probe and Confirm** until the guard
-lands. The guard will protect edits without granting permission. Files and
-disposable worlds keep the same rules for data use, reservations and
-[exposure history](#keep-the-history-of-looks).
+**Shared worlds.** Before writing or looking, check that `revise` supports
+[`--expected-revision`](commands.md#guarding-a-revision). Stop if unavailable.
+The owner's grant must cover each batch's exposure event and its guarded
+project claim, including in Sketch. Within those bounds no separate batch
+approval is needed. Files and disposable worlds keep the same rules for
+data use, reservations and [exposure history](#keep-the-history-of-looks).
 
 Any order works if you meet the destination's entry conditions. For example,
 a noisy Probe can send a lead back to Explore. You can reuse those units
@@ -228,7 +227,7 @@ the grant when it covers the work. The owner can approve recording and
 executing the handoff together. List the stage's writes and every supporting
 write needed, including the closing receipt.
 
-For example, once guarded writes exist, a file-only Explore can lead
+For example, a file-only Explore can lead
 straight to a shared-world Confirm. Before the scientific `claim` and
 `spec`, the approved grant must cover holding or declaring missing inputs
 and sources, recording and claiming earlier batches, writing the handoff
@@ -244,8 +243,10 @@ and pinned permission in the event's evidence. Recording it and adding its
 address to the project query form one step with two durable writes. Use
 an `addresses` predicate on its own in a query clause. Preserve every
 existing clause and claimed address. Permission covers only this
-addition. Read back the query and check `exposure-log --claimed` for the
-selected project before relying on the event. This query claim is distinct
+addition. Read the full query and uid together with `record`. Supply that
+uid to `revise --expected-revision` along with the address and merged query.
+If stale, follow the recovery procedure below. Read back the query and
+check `exposure-log --claimed` for the selected project before relying on the event. This query claim is distinct
 from the scientific `claim` before a spec.
 
 **Resume an interrupted claim.** Check remaining authority before writing.
@@ -254,8 +255,11 @@ List candidate addresses with `exposure-log`. For each candidate, use
 `record --address <event>` to read the full facet. Match the question and
 pinned permission in its evidence and check the batch account. Stop if
 you cannot identify the original event. Check its address against the
-project's `exposure-log --claimed`. Add only a missing claim, then verify it.
-Never mint the event again. The attended batch rule still applies.
+project's `exposure-log --claimed`. Even if absent there, check the complete
+query that supplies the revision guard. If a clause with just an `addresses`
+predicate lists the event, verify the claim without writing. Otherwise
+add the missing claim with the guard, then verify it. Never mint the event
+again.
 
 **Close the visit.** Write an outcome `note` linking the grant and amendments
 to the addresses returned, including repaired claims. List outstanding

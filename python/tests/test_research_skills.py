@@ -46,14 +46,16 @@ def test_capture_records_the_approval_before_each_write():
         "No project selected"})
 
 
-def test_capture_revises_a_project_query_only_on_a_disposable_world():
-    """`revise` replaces a whole query without checking the standing one, so capture writes a
-    project's query only where no other writer can lose a clause."""
+def test_capture_guards_the_approved_project_revision():
     import re
     text = (REPO_ROOT / "skills" / "discuss" / "question-capture.md").read_text()
-    steps = re.findall(r"^\d+\. `revise [^\n]*(?:\n   [^\n]*)*", text, flags=re.MULTILINE)
-    assert steps
-    assert all("disposable world only" in " ".join(step.split()) for step in steps)
+    section = text.split("## A standing question that selects records")[1].split("## ")[0]
+    steps = re.findall(r"^\d+\. `revise [^\n]*(?:\n   [^\n]*)*", section, flags=re.MULTILINE)
+    step, = (" ".join(step.split()) for step in steps)
+    assert "--expected-revision <approved project uid>" in step
+    assert "stale-revision" in step and "fresh approval" in step
+    assert "disposable world only" not in section
+    assert "no record is known" in " ".join(section.split())
 
 
 def test_capture_steps_name_shipped_commands():

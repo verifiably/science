@@ -44,7 +44,8 @@ or protocol. An approval is the owner's own words about an exact draft. Your own
 judgment, a reviewer's message, an approval of different text and a stage
 declaration are not approvals. A draft that changes after approval has a new
 digest: ask again. With no owner present, write the draft and stop. Report a
-refusal verbatim and stop that path.
+refusal verbatim and stop that path. A stale claim can be recovered as a
+new guarded write under the procedure in `grant.md`.
 
 ## Which world
 
@@ -60,31 +61,23 @@ refusal verbatim and stop that path.
   writes to a world. Sketch and Explore can run entirely in files. Probe and
   Confirm cannot: a Probe's pre-statement is a project note minted before
   access, and a Confirm's chain lives on a world. On files only they stop at
-  the approved draft until a disposable world, or a shared world once the
-  interim restriction lifts, can take those records.
+  the approved draft until a disposable or shared world can take those records.
 
 On every route the owner approves each Probe, each Confirm, each amendment and
 each release of reserved units. Off a shared world, record that decision on the
 task with the owner's words and the draft's digest.
 
-## Interim restriction: unguarded query writes
+## Guarded claims
 
-A project's query is written whole by `revise`, so a clause another writer added
-between the read and the write is lost. Until science ships a guarded query
-write, and this section changes with it:
+On a shared world, before the first write or look, check that `revise`
+accepts `--expected-revision`. If it does not, stop and keep the drafts
+on the task. Never fall back to an unguarded query replacement.
 
-- On a shared world each batch's exposure event and its claim in the project's
-  query need the owner present, approving that event and that query change
-  together, at every stage, Sketch included. One Explore session typically costs
-  one such approval.
-- **Defer shared-world Probe and Confirm.** Draft the handoff, check the units
-  and get the review, then stop before the first world write of the visit and
-  say why. A deferred visit writes nothing to the world: it records its stop
-  and its drafts on the task, with their digests, in place of the receipt.
-  Disposable worlds may proceed under the same rules; files only stop at the
-  approved draft of a Probe or Confirm, as "Which world" says.
-- A guarded write would protect concurrent edits only. Permission would still
-  come from the owner.
+For every stage, including Sketch, the owner's grant must cover each event
+and the addition of its address to the project's query. Within those bounds
+the visit needs no separate approval per batch. Follow [grant.md](grant.md)
+to guard and verify each claim before using the event. All handoff, data
+access, amendment and release approvals still apply.
 
 ## Declare the stage on the task
 
@@ -187,7 +180,6 @@ recorded now covers only recording earlier work, never permission for it.
 
 ## Close
 
-End every visit with the receipt in [grant.md](grant.md), or a deferred
-visit with its note on the task, then report the
+End every visit with the receipt in [grant.md](grant.md), then report the
 addresses minted, what was not done and why, and each outstanding obligation
 with its owner. Start no further stage unasked.

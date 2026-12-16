@@ -5,11 +5,9 @@ independent units under an approved rule, then verifies the run. Its handoff is
 sized, independently reviewed, approved by the owner on every route, and pins
 the exact inputs the run must use.
 
-On a shared world, the interim restriction in the skill defers a Confirm:
-draft, size, review and stop before the first world write of the visit. On
-files only, stop at the approved draft: the handoff note, `claim`, `spec` and
-the run chain need a disposable world or, once the restriction lifts, a shared
-one.
+On files only, stop at the approved draft because
+the handoff note, `claim`, `spec` and the run chain need a world.
+On a shared world check the guarded claim route before opening the grant.
 
 ## The handoff
 

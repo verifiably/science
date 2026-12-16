@@ -8,6 +8,10 @@ output_budget = 4096
 type = "string"
 required = true
 doc = "coord:<id> for a project or a shared question, hypothesis, topic or theme; coord:<project>/<local> for a task, a decision or a project-scoped view. An inclusion is edited with `include`."
+[inputs.expected_revision]
+type = "string"
+required = false
+doc = "Require this single standing revision (the 32 lowercase hex digits from record's uid). Use the revision read with the query. Cannot be combined with repair."
 [inputs.name]
 type = "string"
 required = false

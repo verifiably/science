@@ -64,9 +64,9 @@ units; only then come `claim`, `spec` and the test.
 On a shared world an exposure event and its claim in the project's query are
 one step with two durable writes. The claim is a query clause naming the
 event; it is distinct from the scientific `claim` before a spec, and it gives
-no general permission to edit the query. Under the interim restriction, show
-the owner the event payload and the clause to be added; the owner approves
-both together, in person, before step 1. Every step works on the grant's
+no general permission to edit the query. Before step 1, the grant must cover
+both the event and that narrow addition. Check the remaining limits and
+the guarded claim route. Every step works on the grant's
 project, by its unpinned address, never on whatever happens to be selected:
 before the first write, `project-show` must show the grant's project and the
 `world:` line `views` prints must name the grant's world. If either differs,
@@ -74,16 +74,22 @@ stop and ask the person to select the grant's project with `project-select`.
 
 1. `exposure-event` records the batch, with references to the question and to
    the pinned grant in its evidence.
-2. `record --address <project>` gives the current query. The proposed query
-   keeps every clause unchanged and adds one:
+2. `record --address <project>` gives the current query and its `uid:` in
+   one read. Follow every continuation to get the full query. Stop if
+   incomplete. Check this query even if the log just showed the claim
+   missing. Look for a clause whose only predicate is `addresses` and whose
+   list contains the event, even alongside other addresses. If present,
+   skip step 3 and verify the existing claim in step 4. Otherwise the
+   proposed query keeps every clause unchanged and adds one:
    `{"all": [{"addresses": ["<event address>"]}]}`.
-3. `record --address <project>` once more, immediately before the write. If
-   the query differs from step 2, stop and propose again.
-4. `revise --address <project> --query '<the complete proposed query>'`.
-5. `record --address <project>` shows every earlier clause and the new one,
-   and `exposure-log --claimed --project <grant project>` lists the event with
-   a `claimed by` row naming the grant's project. If either does not hold,
-   report what both print and stop.
+3. `revise --address <project> --expected-revision <uid from step 2> --query '<the complete proposed query>'`.
+   On `stale-revision`, report the refusal and follow “Resume an interrupted claim”
+   below. Never reuse the stale query, drop the guard or try `--repair`.
+4. `record --address <project>` must show the claim and every clause from
+   step 2. Check that `exposure-log --claimed --project <grant project>`
+   lists the event with a `claimed by` row naming the grant's project at
+   that same revision. Follow all pages. If either check fails, report both
+   results, mark the claim outstanding and stop.
 
 ## Resume an interrupted claim
 
@@ -99,11 +105,16 @@ When an event landed but its claim did not, or the outcome is uncertain:
    evidence, and the batch account. Stop if the original event cannot be
    identified.
 3. `exposure-log --claimed --project <grant project>` shows whether the
-   grant's project already claims it; a claim by any other project does not
-   count.
-4. If it does not, claim it with steps 2 to 5 above, once. Never mint the
-   event again. The interim restriction still applies to the repair.
-5. The receipt names the event and says its claim was repaired.
+   grant's project already claims it. A claim by any other project does
+   not count. If listed, verify with step 4 of “Claim each event” and
+   report the existing claim without writing.
+4. If missing, check that the grant covers the repair. Follow steps 2 to 4
+   of “Claim each event” once. Use the fresh query to check again for the
+   claim. Only if still missing, merge and write with its uid and a new
+   invocation id. A second refusal ends recovery. Never mint the event again.
+5. Name the event in the receipt. Record `already claimed` when verified
+   without a write, `repaired` only after a verified recovery write, and
+   `outstanding` with an owner for any unresolved claim.
 
 ## Close the visit
 
@@ -114,9 +125,7 @@ grant's project: check `project-show` first, as for a claim.
     Amendments: <pinned addresses of revised decisions, or none>
     Ended by: <the stated limit | a change of stage | the task's closing>
     Records:
-      - <address> <kind>: <what it is>; claimed: yes | repaired | n/a
-    Attended approvals: <for each batch under the interim restriction, the
-      owner's words and the time>
+      - <address> <kind>: <what it is>; claimed: yes | already claimed | repaired | outstanding | n/a
     Execution comparison: <the table in `confirm.md`, for a Confirm;
       otherwise n/a>
     Discrepancies and exposures reported: <...>

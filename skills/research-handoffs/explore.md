@@ -56,10 +56,9 @@ later handoff is allowed; spending data early for no reason is not.
 6. Look, in batches. Keep useful products with `derive` and leads in notes.
    Try looking before applying familiar labels, then bring in community models
    where they help.
-7. `exposure-event` for each batch on a world, then its claim under
-   `grant.md`. Under the interim restriction the owner approves each batch's
-   event and claim together, before the event is written. In files, append
-   the batch account to the task.
+7. `exposure-event` for each batch on a world. On a shared world, claim
+   and verify it under the grant as described in `grant.md`. In files,
+   append the batch account to the task.
 
 ## Adding to the list
 

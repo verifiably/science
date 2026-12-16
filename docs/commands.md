@@ -790,6 +790,30 @@ tip rather than silently reselecting an obsolete revision. A project input
 address at which a shared view stands, single or divergent, refuses
 `unknown-project` with `data.kind`.
 
+### Guarding a revision
+
+When a replacement depends on a prior read, pass `--expected-revision`
+(input `expected_revision`) with the `uid` from that same `record` reply.
+Use the 32 lowercase hexadecimal digits after `@` in the pinned address.
+Keep `--address` unpinned. For example, after reading a project's complete
+query and merging an approved addition into it, run
+
+```sh
+science revise --address "$project" --expected-revision "$uid" --query "$merged_query"
+```
+
+The uid must match the only standing revision, even if just the name or
+body changed. A mismatch refuses before any act with `invalid-input`,
+`data.reason = "stale-revision"` and the `expected` and `actual` revision
+ids. Divergence still refuses with `divergent-view`. A malformed uid or
+combining the guard with `--repair` refuses with `invalid-input`.
+
+A supplied query replaces the whole field. Omitting the guard allows a stale
+replacement to overwrite newer clauses. After a conflict, read the record
+again, rebuild the change within its authority and use a new invocation id.
+Changing the revision under an existing invocation id is an input mismatch.
+Read the result back to verify the change.
+
 ### Shared views
 
 A project shows a shared view when the world records its own query selects and the

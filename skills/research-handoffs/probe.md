@@ -6,11 +6,9 @@ before entry, for one descriptive look. It has no calibrated decision rule,
 writes no assessment, and its result stays a lead. The owner approves the exact
 pre-statement and the data it spends on every route.
 
-On a shared world, the interim restriction in the skill defers a Probe: draft,
-check and stop before the first world write of the visit. On files only, stop
-at the approved draft: the pre-statement must be minted as a project note
-before access, on a disposable world or, once the restriction lifts, a shared
-one.
+On files only, stop at the approved draft because
+the pre-statement must be minted as a project note before access.
+On a shared world check the guarded claim route before opening the grant.
 
 ## The pre-statement
 

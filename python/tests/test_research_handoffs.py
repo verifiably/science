@@ -135,19 +135,34 @@ def test_amendment_is_checked_approved_and_recorded_before_the_successor_spec():
     assert "post-look" in _flat(body)
 
 
-def test_claim_rereads_the_query_before_revising_and_verifies_after():
-    commands = _commands(_section("grant.md", "Claim each event"))
-    assert commands == ["exposure-event", "record", "record", "revise", "record"]
-    body = _flat(_section("grant.md", "Claim each event"))
-    assert "keeps every clause unchanged" in body
-    preface = _flat(_section("grant.md", "Claim each event").split("\n1. ", 1)[0])
-    assert "before step 1" in preface and "approves" in preface
-    assert "exposure-log --claimed" in body
+def test_claim_guards_the_query_read_and_verifies_after():
+    body = _section("grant.md", "Claim each event")
+    assert _commands(body) == ["exposure-event", "record", "revise", "record"]
+    assert "the grant must cover" in _flat(body)
+    _, read, write, check = map(_flat, _steps(body))
+    assert "`uid:`" in read and "keeps every clause unchanged" in read
+    assert "--expected-revision <uid from step 2>" in write
+    assert "stale-revision" in write and "Resume an interrupted claim" in write
+    assert "exposure-log --claimed" in check
+
+
+def test_claim_already_present_at_the_guarded_read_skips_the_write():
+    claim = _steps(_section("grant.md", "Claim each event"))
+    read = _flat(claim[1])
+    assert "only predicate is `addresses`" in read and "other addresses" in read
+    assert read.index("skip step 3") < read.index("adds one")
+    assert "verify" in read and "step 4" in read
+    resume = _flat(_section("grant.md", "Resume an interrupted claim"))
+    receipt = _flat(_section("grant.md", "Close the visit"))
+    case = _flat(_section("cases.md", "An event lands but its claim fails"))
+    for text in (resume, receipt, case):
+        assert all(outcome in text for outcome in ("already claimed", "repaired", "outstanding"))
 
 
 def test_interrupted_claim_is_repaired_without_reminting():
     body = _section("grant.md", "Resume an interrupted claim")
     assert "exposure-event" not in _commands(body)
+    assert "steps 2 to 4" in _flat(body)
     assert "Never mint the event again" in _flat(body)
     assert "new authority" in _flat(body)
 
@@ -159,21 +174,17 @@ def test_grant_names_its_bounds_and_the_receipt_its_records():
                   "cannot authorize a scientific amendment", "never gives permission retroactively"):
         assert field in grant, field
     receipt = _flat(_section("grant.md", "Close the visit"))
-    for field in ("Grant:", "Amendments:", "Ended by:", "Records:", "Attended approvals:",
+    for field in ("Grant:", "Amendments:", "Ended by:", "Records:",
                   "Execution comparison:", "Outstanding:", "never revives it"):
         assert field in receipt, field
 
 
-def test_interim_restriction_defers_shared_world_probe_and_confirm():
-    interim = _flat(_section("SKILL.md", "Interim restriction: unguarded query writes"))
-    assert "Defer shared-world Probe and Confirm." in interim
-    assert "need the owner present" in interim and "Sketch included" in interim
-    assert "A deferred visit writes nothing to the world" in interim
-    assert "records its stop and its drafts on the task" in interim
-    for name in ("probe.md", "confirm.md"):
-        opening = _flat(_text(name).split("\n## ", 1)[0])
-        assert "interim restriction" in opening, name
-        assert "stop before the first world write of the visit" in opening, name
+def test_shared_world_requires_the_guard_before_the_first_write():
+    guard = _flat(_section("SKILL.md", "Guarded claims"))
+    assert "before the first write" in guard and "--expected-revision" in guard
+    assert "stop" in guard and "grant" in guard
+    for name in FILES:
+        assert "interim restriction" not in _flat(_text(name)), name
 
 
 def test_explore_names_its_data_and_stops_on_a_reserved_alias():
@@ -268,9 +279,8 @@ def test_confirm_allows_a_reasoned_probe_skip_beyond_the_last_sample():
 def test_files_only_split_and_proceed_lines_match_the_route():
     split = _flat(_steps(_section("explore.md", "Steps"))[3])
     assert "On files only, the split's runs, assignment and event need a world" in split
-    interim = _flat(_section("SKILL.md", "Interim restriction: unguarded query writes"))
-    assert "Files and disposable worlds may proceed" not in interim
-    assert "Disposable worlds may proceed under the same rules" in interim
+    route = _flat(_section("SKILL.md", "Which world"))
+    assert "Probe and Confirm cannot" in route and "stop at the approved draft" in route
 
 
 def test_world_and_project_checks_name_commands_that_report_them():
