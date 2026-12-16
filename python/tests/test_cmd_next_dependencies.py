@@ -108,7 +108,7 @@ def test_late_overlap_refusal_preserves_admission_and_neighbor(certified_work, m
 
 def test_inconclusive_comparison_key_stays_admitted_without_a_second_gather(certified_work, monkeypatch):
     from helpers.dataset_comparisons import paired
-    ctx, prop, _, _ = paired(certified_work, outcome="inconclusive")
+    ctx, prop, _, _ = paired(certified_work, outcomes=("inconclusive", "inconclusive"))
     monkeypatch.setattr(ReadContext, "gather_inputs", lambda *_a, **_kw: pytest.fail("second gather"))
     assert classify(ctx, prop) == "admitted"
 

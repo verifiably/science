@@ -1,4 +1,4 @@
-"""Two directional assessments of one target over distinct held datasets."""
+"""Assessments of one target over distinct held datasets."""
 
 from beliefs import stored
 from beliefs.dataset_overlap import dataset_overlap
@@ -22,14 +22,14 @@ def assertion(left, right, relation="shared"):
     return stored.dataset_overlap_node(value, title="Never look up this label")
 
 
-def paired(work, *, world=False, relations=("shared",), withdraw=False, ancestor=False, outcome="supported"):
+def paired(work, *, world=False, relations=("shared",), withdraw=False, ancestor=False, outcomes=("supported", "supported")):
     cfg = build_shared_contract_world(work) if world else build_belief_world(work)
     local = mount_config(cfg) if world else cfg
     if world:
         bootstrap_analysis(local)
     prop = "proposition:shared" if world else "proposition:p1"
     addresses = [hold_fixture_dataset(local, "data.txt", content, "Data", **OBSERVED)
-                 for content in (b"one", b"two")]
+                 for content in (b"one", b"two", b"three")[:len(outcomes)]]
     with open_rig(local, ("spec",)) as (dispatcher, _):
         spec = next(t for t in dispatcher.invoke("spec", spec_inputs(
             local, target=prop, dataset=addresses[0])).text.split() if t.startswith("analysis-spec:"))
@@ -37,7 +37,7 @@ def paired(work, *, world=False, relations=("shared",), withdraw=False, ancestor
     frozen = stored.analysis_spec_value(writer.read_view.get(spec), profile=local.profile)
     # These are resolver inputs. No workflow execution or verification is claimed.
     corpus = Corpus(local.write_root)
-    for i, address in enumerate(addresses):
+    for i, (address, outcome) in enumerate(zip(addresses, outcomes, strict=True)):
         run = stored.run_node(f"r{i}", title="Run", spec=spec, observes=[address])
         node = stored.assessment_node(f"a{i}", title="Assessment", spec=spec, run=run.id, proposition=prop,
             outcome=outcome, interpretation_rule=frozen.interpretation_rule, target=frozen.assessed_target)
@@ -48,7 +48,7 @@ def paired(work, *, world=False, relations=("shared",), withdraw=False, ancestor
     if not world:
         corpus.add(stored.proposition_node("neighbor", title="Neighbor",
                    claim=writer.read_view.get(prop).facets[stored.PROPOSITION_FACET]))
-    left, right = addresses
+    left, right = addresses[:2]
     if ancestor:
         left = hold_fixture_dataset(local, "input.txt", b"ancestor", "Input", **OBSERVED)
     rows = []

@@ -222,3 +222,24 @@ def test_comparison_empty_preserves_answer_and_acceptance(certified_work, monkey
     _, refused, unchanged = handle(ctx, proposition=prop)
     assert dict(refused.pairs) == {"key": key, "kind": "Refused", "reason": "stopped"}
     assert unchanged == policy
+
+
+@pytest.mark.parametrize("relations,score", [((), "-1"), (("shared",), "0")])
+def test_contested_comparison_report_names_only_the_linked_refutations(certified_work, relations, score):
+    from helpers.dataset_comparisons import paired
+
+    ctx, prop, _, rows = paired(certified_work, relations=relations, outcomes=("refuted", "refuted", "supported"))
+    (key,) = ctx.claim_view(prop).beliefs
+    inputs = ctx.gather_inputs(prop, key=key)
+    refutations = sorted(a.identity() for a in inputs.assessments if a.outcome == "refuted")
+    assert len(refutations) == 2
+    blocks = {b.title: dict(b.pairs) for b in handle(ctx, proposition=prop, key=key) if isinstance(b, KeyVals)}
+    assert blocks["answer"]["value"] == score
+    assert blocks["answer"]["belief_input_digest"] == inputs.closure().digest()
+    if rows:
+        pair = blocks["assessment pair 1"]
+        assert [pair["first"], pair["second"]] == refutations
+        assert pair["witnesses"] == blocks["comparison 1.1"]["assertion"] == rows[0].id
+        assert "assessment pair 2" not in blocks
+    else:
+        assert set(blocks) == {"answer", "acceptance"}
