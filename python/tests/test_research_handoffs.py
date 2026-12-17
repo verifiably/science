@@ -159,6 +159,27 @@ def test_claim_already_present_at_the_guarded_read_skips_the_write():
         assert all(outcome in text for outcome in ("already claimed", "repaired", "outstanding"))
 
 
+def test_cold_resume_verifies_a_listed_claim_without_an_earlier_query():
+    """A fresh session that finds the claim listed never ran step 2 of the claim, so it has
+    no earlier clauses to compare; it checks the full query and the listing at one revision."""
+    listed = _flat(_steps(_section("grant.md", "Resume an interrupted claim"))[2])
+    assert "Follow all pages before taking absence as unclaimed" in listed
+    assert "step 4" not in listed
+    assert "`record --address <project>`" in listed and "complete query" in listed
+    assert "only predicate is `addresses`" in listed
+    assert "`claimed by`" in listed and "same revision" in listed
+    assert "no earlier query to compare" in listed
+    assert "without writing" in listed and "`already claimed`" in listed
+    assert "`outstanding`" in listed and "stop" in listed
+
+
+def test_exposure_event_prompt_names_the_claim_that_follows():
+    prompt = _flat((COMMANDS_ROOT / "exposure-event" / "prompt.md").read_text(encoding="utf-8"))
+    assert "unattributed" in prompt and "--block-on unattributed" in prompt
+    assert "`revise --expected-revision`" in prompt
+    assert "`exposure-log --claimed`" in prompt and "every page" in prompt
+
+
 def test_interrupted_claim_is_repaired_without_reminting():
     body = _section("grant.md", "Resume an interrupted claim")
     assert "exposure-event" not in _commands(body)

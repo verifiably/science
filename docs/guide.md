@@ -342,8 +342,11 @@ After `exposure-event`, read the program's project with `record`. Keep every
 clause and add the event's address in a clause holding one `addresses` predicate
 and nothing else. [Guard the revision](commands.md#guarding-a-revision) with
 the uid from that read and verify it with `exposure-log --claimed` for that
-project. This clause attributes the event to the program in a shared world
-and carries it into a publication.
+project. Read every page of that list, or the complete query, before taking
+absence as unclaimed. This clause attributes the event to the program in a shared world
+and carries it into a publication. Until it stands the event is `unattributed`, and
+the gate of any program in that world that runs with `--block-on unattributed` stops on
+it. The clause is kept by hand; whether a better route replaces it is undecided (sci-f66339).
 Recording an event changes no statement.
 
 A runner, with no world and no `science` installed, reads the JSON file: it compares the
@@ -396,7 +399,7 @@ in the prompt of the command that takes the flag; the reasons are here.
 | 3. A model's numerical output enters a spec as `--reads REF=derivation` when it was computed from data, or `REF=simulation` when it was generated from a model without data, never as the observed dataset with mode `observation`. | `spec`, `derive` | A `derive` output inherits its source's standing, so `assess` admits it observed as `observation` and refuses it observed as `derivation` or `simulation`. |
 | 4. Split a file that mixes measured values and labels into two datasets before a spec cites either. | `dataset`, `derive` | A dataset carries the declaration for all of its bytes or for none. |
 | 5. When labels decide which units enter an analysis or how they are grouped, `--assumptions` says so, and says where the labels came from. | `spec` | Nothing; the assumptions prose is part of the spec's identity. |
-| 6. Record every look at a spec's own data with `exposure-event` before the spec is minted. | `spec`, `exposure-event` | Nothing; the order of the event and the spec on the corpus chain records which came first. |
+| 6. Record every look at a spec's own data with `exposure-event` before the spec is minted. On a shared world, [claim the event](#showing-reservation-evidence-in-the-programs-repository) too. | `spec`, `exposure-event` | Nothing; the order of the event and the spec on the corpus chain records which came first. |
 
 The mode follows the role an input plays, not what produced it. An input that tells
 the analysis which class a unit belongs to, or which units to select or group, is read
@@ -491,7 +494,9 @@ confirm an idea formed from it is for the program's reservation rule to decide. 
 each look and each piece of prior knowledge when it happens, with `exposure-event`, and
 freeze which data may be explored and which is reserved, with
 `reservation-assignment`. Both kinds are world records that any program's
-readers can inspect, and neither is an input to `belief`.
+readers can inspect, and neither is an input to `belief`. On a world several programs
+share, each event also needs its program's claim, or it can stop any of those programs' gates: see
+[Showing reservation evidence](#showing-reservation-evidence-in-the-programs-repository).
 
 A look at data before formulating a question is recorded the same way. Recording it
 forces no new assignment: the current one stays the head and `reservation-head` lists

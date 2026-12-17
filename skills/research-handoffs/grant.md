@@ -106,8 +106,16 @@ When an event landed but its claim did not, or the outcome is uncertain:
    identified.
 3. `exposure-log --claimed --project <grant project>` shows whether the
    grant's project already claims it. A claim by any other project does
-   not count. If listed, verify with step 4 of “Claim each event” and
-   report the existing claim without writing.
+   not count. Follow all pages before taking absence as unclaimed. If
+   listed, verify it here without writing. `record --address <project>`,
+   with every continuation followed, must give a complete query with a
+   clause whose only predicate is `addresses` and whose list contains the
+   event, and the listing's `claimed by` row must name the grant's project
+   at that same revision. This session has no earlier query to compare the
+   other clauses with, and needs none: it changes nothing. If only the revisions
+   differ, the query moved between the reads; read both again once. When
+   they agree the claim is `already claimed`. Otherwise report both
+   results, mark it `outstanding` and stop.
 4. If missing, check that the grant covers the repair. Follow steps 2 to 4
    of “Claim each event” once. Use the fresh query to check again for the
    claim. Only if still missing, merge and write with its uid and a new

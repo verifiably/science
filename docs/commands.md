@@ -300,6 +300,9 @@ Exact current inputs, defaults and prompts are the public files under
 
 - `exposure-event` mints one exposure event from `--payload`, without a project
   selection: a look at data, or knowledge held before one. It changes no assignment.
+  In a world several programs share, claim the event in its program's project query
+  next, by [guarding a revision](#guarding-a-revision); until then it is
+  `unattributed`, and any program's gate that blocks on unattributed events stops on it.
 - `reservation-assignment` mints one reservation assignment from `--payload`: a chain
   root, or the successor of the predecessor its facet names. Each invocation is one
   act. To record an event and then an assignment that considers it, run
@@ -321,7 +324,8 @@ Exact current inputs, defaults and prompts are the public files under
   attributes by), for the project selected or named with `--project`. It refuses
   `no-current-project` without one, and a selected project alone does not narrow the
   list. The summary's `claimed by` row names the project at the revision read, or
-  `any`. Each subject prints as its address and quoted title; a subject no configured
+  `any`. The text output is paged: read every page before taking an event's absence
+  as unclaimed. Each subject prints as its address and quoted title; a subject no configured
   corpus holds prints `(not held)`.
 - `reservation-head` shows the head of one exact `--chain` and `--scope` (the
   program-level chain when `--scope` is omitted): its predecessor, rule, frozen input
