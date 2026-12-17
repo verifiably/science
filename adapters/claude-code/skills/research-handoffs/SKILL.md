@@ -14,7 +14,8 @@ one stage on one task. This skill drafts the handoff and the grant, records them
 order, and closes the visit with a receipt.
 
 Sketch begins with keeping the question, which the `discuss` skill's capture ending
-does; this skill starts where Explore names its data.
+does. A map around a kept question, and the outline a Sketch visit's grant names, are in
+`../seed-question/SKILL.md`. This skill starts where Explore names its data.
 
 ## Boundaries and preconditions
 

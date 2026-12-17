@@ -597,6 +597,11 @@ instead. The decision records the approved query change. Capture revises the
 project only at the approved revision, then checks visibility. If the project
 changed, any new proposal needs fresh approval. With no project selected
 nothing is written until one is.
+`/science:seed-question` makes a small map around a kept question: what is known,
+what data could be examined, what is missing and a first action. Its passes are
+optional, it reads no measured values, and one receipt closes each visit. It is a
+[Sketch](research-stages.md#sketch) visit, so on a shared world it starts from one
+grant.
 Select a project with `project-select` before writing notes or discovering
 earlier reading notes through a project. Topics can be written without selecting
 a project. Direct promotion of a named reading note (`coord:` address or stored

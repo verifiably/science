@@ -1,7 +1,8 @@
 # Research stages
 
 Type: guide; document types 1. Choose a stage by what the next look should
-accomplish. Apply these rules by hand. The `research-handoffs` skill carries
+accomplish. Apply these rules by hand. The `seed-question` skill carries a
+Sketch visit. The `research-handoffs` skill carries
 the handoff and grant templates, the closing receipt and six worked cases.
 Automatic lookup, guidance at task pickup and flow selection are pending.
 
@@ -92,18 +93,23 @@ contributes an assessment to `belief`.
 ### Sketch
 
 For a new question, start by capturing it. Nothing needs freezing. Capture
-alone can complete a Sketch. Optionally survey the world, data catalogs
-or literature, reserve data from metadata, or frame hypotheses. Record
-sources and literature looks in batches. Follow the program's rules on
-screening individual articles for cohort use. You can keep a neighbourhood
-pack of resources, open questions, practices and pitfalls.
+alone can complete a Sketch. The `seed-question` skill carries the rest: a
+small outline agreed in advance, then optional passes for a provisional
+definition, the world, data catalogs, literature and a first action. One
+bounded grant covers the visit on a shared world, and one receipt closes it.
+Return later for a single uncertainty instead of repeating the map.
 
-The owner decides any reservation. If declining it, say why. Explore names
-its own read list on entry. The seeding flow still awaits its amendment
-(sci-e63bf0) to call its surveys passes, use one bounded grant across
-Sketch, and adopt these lighter defaults. Existing capture restrictions
-still apply, including the [disposable-world limit on adopting a question
-by changing a project query](guide.md#reading-and-discussing-research).
+Record every look in its batch, titles and searches with no useful hits
+included. Ordinary reading needs no separate reader. Follow the program's
+rules on screening articles wherever a reserved cohort could appear. You can
+keep a neighbourhood pack of resources, open questions, practices and
+pitfalls.
+
+Reserving data from metadata is optional and is the owner's decision. If
+declining it, say why. Explore names its own read list on entry. Adopting a
+standing question that already selects records changes the project's query,
+so it takes a [guarded revision](commands.md#guarding-a-revision) at the
+revision the owner approved.
 
 ### Explore
 

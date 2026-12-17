@@ -172,6 +172,7 @@ def test_cold_resume_verifies_a_listed_claim_without_an_earlier_query():
     assert "without writing" in listed and "`already claimed`" in listed
     assert "When both show the claim at one revision it is `already claimed`" in listed
     assert "When both show it absent, go to step 4" in listed
+    assert "If the revisions differ, the query moved between the reads" in listed
     assert "`outstanding`" in listed and "stop" in listed
 
 

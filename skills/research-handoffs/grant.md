@@ -20,8 +20,8 @@ Record it with `decide --name "Grant: <Stage> visit, <task>"` and this body.
     The owner, on <date, read from the clock>, in these words:
     "<their approval, verbatim>"
 
-    Handoff: sha256 <digest> (<read list | pre-statement | Confirm handoff
-      revision <n>>). The file is kept at <location>.
+    Handoff: sha256 <digest> (<Sketch outline | read list | pre-statement |
+      Confirm handoff revision <n>>). The file is kept at <location>.
     Reads: <the datasets and units, exactly as the handoff names them>
     Inputs to hold: <identity and approved acquisition of each input not yet
       held; or none>
@@ -40,7 +40,7 @@ address the command prints: events cite it.
 
 ## What a grant covers
 
-Beyond the stage's own writes (Explore's exposure events, products and lead
+Beyond the stage's own writes (Sketch's sources and exposure events; Explore's exposure events, products and lead
 notes; Probe's pre-statement, readout and result note; Confirm's handoff
 note, `claim`, `spec`, `run`, readouts, `assess` and `verify`), name each of
 these the work needs:
@@ -112,7 +112,7 @@ When an event landed but its claim did not, or the outcome is uncertain:
    clause whose only predicate is `addresses` and whose list contains the
    event, and the listing's `claimed by` row must name the grant's project
    at that same revision. This session has no earlier query to compare the
-   other clauses with, and needs none: it changes nothing. If only the revisions
+   other clauses with, and needs none: it changes nothing. If the revisions
    differ, the query moved between the reads; read both again once. When
    both show the claim at one revision it is `already claimed`. When both
    show it absent, go to step 4. Otherwise report both results, mark it

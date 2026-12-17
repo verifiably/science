@@ -1,0 +1,123 @@
+# Outline, permission, batches and receipt
+
+## The outline
+
+Write it as a file, compute its digest with `sha256sum`, and show the person the whole
+text and the digest. Their answer is the approval; keep their words. A changed outline
+has a new digest: ask again.
+
+    Sketch outline: <task>
+    Question: <wording> <coord:<question>@<revision>>
+    World: <world, or files only>
+    Project: <name> <pinned project address>
+    Why now: <what the person wants to decide or know>
+    Passes: <definition | world | data | literature | framing, those agreed>
+    Sources and caps: <each catalog or index; queries, titles and texts at most>
+    Not read: measured values; <reserved or closed data near this question, with
+      aliases>; <text the program's policy closes>
+    Checked: <the unit check: chains, assignment addresses, UTC time>
+    Readers: <who may read what; a separate reader only where required>
+    Writes: <each kind, with its count or bound, the receipt included>
+    Limits: <time, compute, spend>
+    Ends: <the earliest of a stated limit, a change of stage, the task closing>
+
+**Capture and a visit together.** When the question is not kept yet, show the exact
+capture proposal and this outline in one message, each with its digest. One answer may
+approve both if it says so. Then capture first, with its own narrow decision; put the
+question's pinned address beside the outline when recording the grant, which is a second
+`decide`, before any look it covers. An answer that approves the wording only ends there.
+
+## The grant
+
+On a shared world, record the permission with `decide --name "Grant: Sketch visit,
+<task>"` and the body in `../research-handoffs/grant.md`, with these lines:
+
+    Stage entry: Sketch, entered <UTC time, read from the clock>
+    Handoff: sha256 <digest> (Sketch outline). The file is kept at <location>.
+    Reads: <the outline's sources, caps and exclusions>
+    Inputs to hold: none
+    Writes: <the outline's kinds and bounds; each exposure event's claim in the
+      project's query; the closing receipt>
+
+Keep the `pinned:` address it prints: every event cites it. The grant covers only what
+it names. A reservation, a release, any other change to a project's query and a private
+origin each need their own explicit words. A later visit needs a new grant.
+
+Off a shared world, record the approval on the task, in the owner's words, with the
+digest. On a disposable world that rehearses the shared route, record the grant as
+above and say who stands in for the owner.
+
+## Batches
+
+Fix a batch's bounds before looking. One batch is one observer's compatible looks under
+one question, one permission, one channel and one purpose. Start a new one when any of
+these differs, when the effect or a restriction differs, at a pre-statement or a spec,
+and before using one search to choose the next.
+
+Write the account as the work proceeds: who and when, the exact queries and choices,
+the sources and units reached, how many candidates were returned, shown and considered
+and which, what found nothing, what was abandoned, and why anything was followed. Say
+whether a look read catalog entries, titles, abstracts or full text.
+
+On a world each batch is one `exposure-event`, whose own command guidance gives the
+payload's rules. Its `evidence` carries two tokens: the pinned question and the pinned grant. The
+`read` channel names at least one `source:` or `dataset:` subject, so mint or find those
+records first. A search whose hits have no record, or that found nothing, goes on the
+`knowledge` channel with no subjects and its whole account. Units are listed only where
+a look reached them.
+
+    {"schema_version": 1, "title": "<what was looked at, and when>",
+     "facet": {"channel": "read", "subjects": ["source:<digest>"], "units": [],
+               "effect": "<exposing, or non-exposing under the program's rule>",
+               "class": "<catalog-metadata | title-search | abstract | full-text>",
+               "account": "<the batch account>",
+               "observer": "<person or model>", "observed_at": "<UTC second or day>",
+               "propositions": [],
+               "evidence": ["coord:<question>@<revision>", "coord:<grant>@<revision>"]}}
+
+Sort `subjects` and `evidence`. On a shared world claim and verify each event by
+"Claim each event" in `../research-handoffs/grant.md`. Until that check passes, use
+nothing from the batch outside it, and start no further look.
+
+## An interrupted visit
+
+Follow "Resume an interrupted claim" in `../research-handoffs/grant.md`. Read the whole
+unfiltered `exposure-log`, match both evidence tokens and the account, and use the
+original event even if another project already claims it. If the grant has ended, if two
+events could be the one, or if a check fails, stop and report; repair needs new
+permission. A look that was never recorded is reported as missing: a record written
+later cannot show when it happened.
+
+## The receipt
+
+Close with `note --name "Visit closed: Sketch, <task>"` in the grant's project, checking
+`project-show` first; for files only, the same text goes on the task. Put sources and
+datasets it relies on in `about`.
+
+    Focus: coord:<question>@<revision>
+
+    Grant: <pinned grant address, or where the approval is recorded>
+    Amendments: <pinned addresses, or none>
+    Ended by: <the next choice is clear | a stated limit | a change of stage | the
+      task closing>
+    Supersedes: <pinned address of the receipt this replaces, with every change of
+      wording; or none>
+
+    What we know: <short, each statement with its source and how deeply it was read>
+    What could be examined: <candidates, true units, limits, overlap, role>
+    Passes: <each pass run: what it looked for, counts, what it found, what it set
+      aside and why; each pass not run: not run>
+    Not reached: <articles, most useful first: identifier, why it matters, barrier,
+      what was read instead>
+    Deferred: <what waits on a decision, and whose>
+    Reservation: <assignment address | considered and declined, because | not
+      considered>
+    Records:
+      - <address> <kind>: <what it is>; claimed: yes | already claimed | repaired |
+        outstanding | n/a
+    Outstanding: <each obligation, with its owner; or none>
+    Next: <one action, why it matters, what it needs, who decides>
+
+The receipt adds the map to the one in `../research-handoffs/grant.md`; write no second
+receipt. List every event, those with no subjects included. A capture on its own needs
+no receipt: its decision and question are the record.

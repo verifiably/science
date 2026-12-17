@@ -227,13 +227,19 @@ revision's uid.
 batch accounts as workspace files outside this repository, records stage
 declarations and off-world owner decisions on the task in the workspace's
 tracker, and adds an exposure event's claim to a project's query on a shared
-world under the owner's grant. Both skills require `revise --expected-revision`
-for these query changes. Check
+world under the owner's grant.
+`seed-question` keeps the same boundaries for a Sketch visit: outlines and batch accounts are workspace files, and it changes a project's query only for that
+claim or for a change the owner's permission spells out.
+It names `discuss`, `research-handoffs`, `research-topic` and `research-paper` guides
+as backticked relative paths, so their templates and reading rules have one copy.
+All three skills require `revise --expected-revision` for these query changes. Check
 quarry runs when needed, without locating or installing it. Follow a workspace's exposure policy before reading results.
 
 `python/tests/test_research_skills.py` checks the byte-for-byte packaging of the
 research and discussion skills, their shared rule files and the rule against
-cross-skill Markdown links. `python/tests/test_adapters.py` checks frontmatter
+cross-skill Markdown links. `python/tests/test_research_handoffs.py` and
+`python/tests/test_seed_question.py` check those skills' packaging, templates,
+record order and limits. `python/tests/test_adapters.py` checks frontmatter
 names and keys, source attribution, guide references and that the committed
 adapter matches a fresh build. Behavioral
 acceptance exercises real commands in a disposable world, including refusal and

@@ -218,5 +218,6 @@ End with the question's address and pinned address; the decision's address;
 whether the project shows the question (`included`, by shared records, or not
 shown and which query would show it); the proposal file's path and digest; and
 anything not kept. With more than one question kept, give these for each. Say how it is found again: `project-show` or `views --kind question`
-under the project. Then stop. Offer a critical discussion of the question as
-later work, and start no definition, reading or task unasked.
+under the project. Then stop. Offer, as later work, a small map of what is known and
+where to start (`../seed-question/SKILL.md`) or a critical discussion of the question.
+Start no definition, reading or task unasked.
