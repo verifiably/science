@@ -135,10 +135,10 @@ def test_spec_run_and_assess_in_the_write_root_cite_the_mount(shared, certified_
 
 
 def test_run_prepares_a_mounted_spec_and_dataset(shared, certified_work):
-    from science.commands.run import prepare
+    from science.execution import prepare_assessment_run
     cfg, mounted = shared
     code, entrypoint, targets = fixture_bundle(certified_work)
-    prepared = prepare(ReadContext.open(cfg), mounted["spec"], mounted["data"], str(code), entrypoint, targets)
+    prepared = prepare_assessment_run(ReadContext.open(cfg), mounted["spec"], mounted["data"], str(code), entrypoint, targets)
     assert list(prepared["held_inputs"]) == [prepared["spec"].input_roles[0].dataset]
 
 

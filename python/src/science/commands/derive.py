@@ -4,15 +4,13 @@ from __future__ import annotations
 import shutil
 import socket
 import tempfile
-from collections.abc import Mapping, Sequence
-from contextlib import nullcontext
+from collections.abc import Sequence
 from hashlib import sha256
 from pathlib import Path
 
 from beliefs.boundary import HeldTree
 
 from beliefs import stored
-from beliefs.adapter import WorkflowDefinition
 from beliefs.boundary import RunMinted, RunRefused, execute_production_run
 from beliefs.confinement import host_prerequisites
 from beliefs.dataset import DatasetDeclaration, dataset_address
@@ -25,10 +23,17 @@ from beliefs.session import KernelRefusalValue
 from beliefs.session.routes import run_staging_of
 from beliefs.spec import Deterministic
 
-from science.commands.run import _check_staged_collisions, _stage_binding_for, now
+from science.execution import (
+    check_staged_collisions,
+    load_workflow_definition,
+    now,
+    stage_binding_for,
+    validate_cores,
+    workflow_venv_context,
+)
 from science.refusal import Refusal, Refused
 from science.report import Report, record_block
-from science.workflow_environment import open_environment, validate_key
+from science.workflow_environment import validate_key
 
 POLICY = CONFINED_POLICY
 INSTRUMENT = "science/derive.v1"
@@ -78,8 +83,7 @@ def handle(
         validate_key(workflow_environment)
     if not isinstance(title, str) or not title.strip():
         _refuse("title must be a non-empty string")
-    if cores is not None and cores < 1:
-        _refuse("cores must be >= 1")
+    validated_cores = validate_cores(cores)
     if not targets:
         _refuse("targets must name at least one output")
     seen_targets: set[str] = set()
@@ -95,12 +99,7 @@ def handle(
             _refuse(f"invalid target path {t!r}: {caught}")
     parsed_params = parse_string_parameters(parameters)
 
-    code_root = Path(code)
-    if not code_root.is_dir():
-        _refuse(f"code {code!r} is not a directory")
-    snakefile = code_root.parent / entrypoint
-    if not snakefile.is_file():
-        _refuse(f"entrypoint {entrypoint!r} is not a file under {code_root.parent}")
+    code_root, definition = load_workflow_definition(code, entrypoint)
 
     holdings = writer.holdings_context(instrument=INSTRUMENT)
 
@@ -128,12 +127,12 @@ def handle(
         if address in seen_addresses:
             _refuse(f"input dataset {address} is declared more than once across --dataset and --reads")
         seen_addresses.add(address)
-        held_entry, expected_entry, content_id = _stage_binding_for(ctx, address, declaration)
+        held_entry, expected_entry, content_id = stage_binding_for(ctx, address, declaration)
         held_inputs[address] = held_entry
         expected_inputs[address] = expected_entry
         recipe_inputs.append(RecipeInput(role=role_name, dataset=address, content=content_id))
 
-    _check_staged_collisions(held_inputs)
+    check_staged_collisions(held_inputs)
 
     port = writer.operation_port()
     staging = run_staging_of(port)
@@ -146,14 +145,8 @@ def handle(
         export_root = owner.invocation_dir(invocation)
         scratch_base = None
     export_dir = Path(tempfile.mkdtemp(prefix="export-", dir=export_root))
-    env_ctx = (
-        open_environment(workflow_environment, ctx.config.operations_root)
-        if workflow_environment is not None
-        else nullcontext(None)
-    )
     try:
-        with env_ctx as workflow_venv:
-            extra_kwargs = {} if workflow_venv is None else {"workflow_venv": workflow_venv}
+        with workflow_venv_context(ctx, workflow_environment) as extra_kwargs:
             outcome = execute_production_run(
                 inputs=tuple(recipe_inputs),
                 port=port,
@@ -161,7 +154,7 @@ def handle(
                 expected_inputs=expected_inputs,
                 parameters=parsed_params,
                 nondeterminism=Deterministic(),
-                definition=WorkflowDefinition(snakefile=snakefile.read_bytes(), family_streams={}),
+                definition=definition,
                 code_roots=(code_root,),
                 held_inputs=held_inputs,
                 entrypoint=entrypoint,
@@ -173,7 +166,7 @@ def handle(
                 started_at=now(),
                 host_realization=socket.gethostname(),
                 scratch_base=scratch_base,
-                cores=cores or 1,
+                cores=validated_cores,
                 **extra_kwargs,
             )
         if isinstance(outcome, RunRefused):

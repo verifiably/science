@@ -115,7 +115,7 @@ def test_verify_preparation_consumes_inherited_inputs(rig, monkeypatch):
     fresh = inherited.with_name("fresh")
     init_store_root(fresh, authority=FIXTURE_AUTHORITY)
     cfg = replace(ctx.config, store_root=fresh, read_store_roots=(inherited,))
-    real_prepare = verify_module.prepare
+    real_prepare = verify_module.prepare_assessment_run
     class Prepared(Exception):
         pass
     def stop_after_prepare(*args, **kwargs):
@@ -127,7 +127,7 @@ def test_verify_preparation_consumes_inherited_inputs(rig, monkeypatch):
             for path in mapping.values()
         )
         raise Prepared
-    monkeypatch.setattr(verify_module, "prepare", stop_after_prepare)
+    monkeypatch.setattr(verify_module, "prepare_assessment_run", stop_after_prepare)
     with pytest.raises(Prepared):
         verify_module.handle(ReadContext.open(cfg), None, assessment=assessment_ref,
                              code=str(code), entrypoint=entrypoint)
@@ -604,5 +604,81 @@ def test_verify_run_branch_forwards_workflow_environment(certified_work, tmp_pat
         })
         assert "[verification] verification:" in out.text
         assert seen == [entry_dir / "venv"]
+
+
+@pytest.mark.parametrize("bad_cores", [0, -1])
+def test_verify_assessment_refuses_non_positive_cores_before_any_act(rig, monkeypatch, bad_cores):
+    import science.commands.verify as verify_module
+
+    d, ctx, assessment_ref, (code, entrypoint, _) = rig
+    before_nodes = {n.id for n in ctx.write_view().iter_stored()}
+
+    def _forbid_replay(*args, **kwargs):
+        raise AssertionError("replay must not run for invalid cores")
+
+    monkeypatch.setattr(verify_module, "replay", _forbid_replay)
+    with pytest.raises(Refused) as caught:
+        d.invoke("verify", {
+            "assessment": assessment_ref,
+            "code": str(code),
+            "entrypoint": entrypoint,
+            "cores": bad_cores,
+        })
+    assert caught.value.refusal.code == "invalid-input"
+    assert "cores" in caught.value.refusal.message
+    assert {n.id for n in ctx.write_view().iter_stored()} == before_nodes
+
+
+def test_verify_run_refuses_non_positive_cores_before_any_act(certified_work, tmp_path, monkeypatch):
+    import science.commands.derive as derive_module
+    import science.commands.verify as verify_module
+    from beliefs.confinement import host_prerequisites
+    from beliefs.recipe import MINIMAL_POLICY
+
+    cfg = build_belief_world(certified_work)
+    raw_file = tmp_path / "raw.tsv"
+    raw_file.write_bytes(b"v\n1\n")
+    with open_rig(cfg, ("dataset", "derive", "verify")) as (d, ctx):
+        if host_prerequisites() is not None:
+            monkeypatch.setattr(derive_module, "POLICY", MINIMAL_POLICY)
+            monkeypatch.setattr(derive_module, "host_prerequisites", lambda: None)
+        raw_id = next(
+            t for t in d.invoke("dataset", {"path": str(raw_file), "title": "raw"}).text.split()
+            if t.startswith("dataset:")
+        )
+        code = certified_work / "prod_wf_cores"
+        (code / "workflow").mkdir(parents=True, exist_ok=True)
+        (code / "workflow" / "Snakefile").write_text(
+            'rule make:\n    input: "inputs/raw.tsv"\n    output: "out.tsv"\n'
+            '    run:\n        import pathlib\n        pathlib.Path(output[0]).write_text("ok\\n")\n'
+        )
+        run_id = next(
+            t for t in d.invoke("derive", {
+                "dataset": raw_id,
+                "code": str(code),
+                "entrypoint": "prod_wf_cores/workflow/Snakefile",
+                "targets": ["out.tsv"],
+                "title": "prod",
+            }).text.split()
+            if t.startswith("run:")
+        )
+        before_nodes = {n.id for n in ctx.write_view().iter_stored()}
+
+        def _forbid_replay(*args, **kwargs):
+            raise AssertionError("replay must not run for invalid cores")
+
+        monkeypatch.setattr(verify_module, "replay", _forbid_replay)
+        for bad_cores in (0, -1):
+            with pytest.raises(Refused) as caught:
+                d.invoke("verify", {
+                    "run": run_id,
+                    "code": str(code),
+                    "entrypoint": "prod_wf_cores/workflow/Snakefile",
+                    "cores": bad_cores,
+                })
+            assert caught.value.refusal.code == "invalid-input"
+            assert "cores" in caught.value.refusal.message
+        assert {n.id for n in ctx.write_view().iter_stored()} == before_nodes
+
 
 

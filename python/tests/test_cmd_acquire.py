@@ -265,7 +265,7 @@ def test_named_imports_stage_together(certified_work):
     from beliefs.boundary import _stage_inputs
     from beliefs.holdings.acquisition_log import AcquisitionLog, LogHeader, Recorded, RequestLine, render_acquisition_log
     from beliefs.identity import v1
-    from science.commands.run import _check_staged_collisions
+    from science.execution import check_staged_collisions
 
     cfg = build_belief_world(certified_work)
     held = {}
@@ -290,7 +290,7 @@ def test_named_imports_stage_together(certified_work):
             from science.acquisition.check import check_report
             assert check_report(ReadContext.open_detached(cfg), receipt["report"])["checked"] == "unavailable-import"
             held[receipt["dataset"]] = ctx.held_resources(receipt["dataset"])
-        _check_staged_collisions(held)
+        check_staged_collisions(held)
         scratch = certified_work / "staged"
         scratch.mkdir()
         _stage_inputs(tuple(held), held, scratch, staged_trees=[])

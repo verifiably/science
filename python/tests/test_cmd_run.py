@@ -91,14 +91,14 @@ def test_run_preparation_consumes_inherited_inputs(rig, certified_work):
     from beliefs.root import init_store_root
     from helpers.world import FIXTURE_AUTHORITY
     from science.config import ReadContext
-    from science.commands.run import prepare
+    from science.execution import prepare_assessment_run
     _, ctx, spec_ref, ref = rig
     inherited = ctx.config.store_root
     fresh = certified_work / "fresh"
     init_store_root(fresh, authority=FIXTURE_AUTHORITY)
     cfg = replace(ctx.config, store_root=fresh, read_store_roots=(inherited,))
     code, entrypoint, targets = fixture_bundle(certified_work)
-    prepared = prepare(ReadContext.open(cfg), spec_ref, ref, str(code), entrypoint, targets)
+    prepared = prepare_assessment_run(ReadContext.open(cfg), spec_ref, ref, str(code), entrypoint, targets)
     assert prepared["held_inputs"][ref]["data.txt"].is_relative_to(inherited)
     assert prepared["held_inputs"][ref]["data.txt"].read_bytes() == b"x\n"
 
@@ -449,5 +449,32 @@ def test_run_workflow_environment_forwarding_refusal_replay_and_mismatch(rig, ce
         with pytest.raises(Refused) as caught:
             d.invoke("run", changed, invocation_id="R" * 8)
         assert caught.value.refusal.code == "input-mismatch"
+
+
+@pytest.mark.parametrize("bad_cores", [0, -1])
+def test_run_refuses_non_positive_cores_before_any_act(rig, certified_work, monkeypatch, bad_cores):
+    import science.commands.run as run_module
+
+    d, ctx, spec_ref, ref = rig
+    code, entrypoint, targets = fixture_bundle(certified_work)
+    before_nodes = {n.id for n in ctx.write_view().iter_stored()}
+
+    def _forbid_exec(*args, **kwargs):
+        raise AssertionError("execute_assessment_run must not run for invalid cores")
+
+    monkeypatch.setattr(run_module, "execute_assessment_run", _forbid_exec)
+    with pytest.raises(Refused) as caught:
+        d.invoke("run", {
+            "spec": spec_ref,
+            "dataset": ref,
+            "code": str(code),
+            "entrypoint": entrypoint,
+            "targets": list(targets),
+            "cores": bad_cores,
+        })
+    assert caught.value.refusal.code == "invalid-input"
+    assert "cores" in caught.value.refusal.message
+    assert {n.id for n in ctx.write_view().iter_stored()} == before_nodes
+
 
 

@@ -399,6 +399,13 @@ def test_derive_refuses_duplicate_staged_paths_and_malformed_parameters_before_a
             d.invoke("derive", {**base_args, "targets": bad_targets})
         assert caught.value.refusal.code == "invalid-input"
 
+    # 5. Non-positive --cores
+    for bad_cores in (0, -1):
+        with pytest.raises(Refused) as caught:
+            d.invoke("derive", {**base_args, "cores": bad_cores})
+        assert caught.value.refusal.code == "invalid-input"
+        assert "cores" in caught.value.refusal.message
+
     assert {n.id for n in ctx.write_view().iter_stored()} == before_nodes
 
 
