@@ -15,7 +15,8 @@ Catalog titles, abstracts and sample tables can all reach a protected cohort. Fo
 unit the pass may touch, run "The unit check" in `../research-handoffs/SKILL.md` before
 permission is given and again just before the look, on every route: governing chains,
 the program's rules, aliases, overlapping samples, derived copies, sibling tasks and
-the whole unfiltered `exposure-log`. An unresolved hold stops that look. Metadata the
+the whole unfiltered `exposure-log`. Check earlier receipts for results on these units, even
+when no event was minted. An unresolved hold stops that look. Metadata the
 program closes stays closed, even in Sketch.
 
 ## Definition
@@ -67,8 +68,8 @@ considered and declined, say why in the receipt.
    rule, the role of each unit, release conditions and who can release. Reserving needs
    the owner's explicit approval of that roster; a grant that does not name it does not
    cover it.
-6. `decide` records that approval before any write it covers: the owner's words, the
-   roster's digest, what it covers, and that it covers no release.
+6. On every world, `decide` records that approval before any write it covers. Include
+   the owner's words, the roster's digest, what it covers, and that it covers no release.
 7. `source` or `dataset-declare` for each unit and alias that has no record.
 8. `note` holds the policy the roles cannot carry: the criteria and when they were
    chosen, the true unit, the overlap evidence, unresolved matches, the release
@@ -108,4 +109,5 @@ Name one first action: why it matters, what it needs, what is missing, who can d
 it. Add others only if they help the person choose. Suggest tasks in the receipt; mint a
 `task` only within the permission, with its dependencies, and name any owner outside
 the project. Say which leads were set aside and why. Record a dropped or shelved lead on
-its task. A small map lives in the receipt itself; write no separate note for it.
+the visit's task in the workspace's tracker. Leave the world `task` unchanged.
+A small map lives in the receipt itself. Write no separate note for it.

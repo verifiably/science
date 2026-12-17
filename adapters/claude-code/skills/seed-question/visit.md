@@ -44,14 +44,17 @@ it names. A reservation, a release, any other change to a project's or the quest
 query, and a private origin each need their own explicit words. A later visit needs a
 new grant.
 
+**Shared-world amendments.**
 Any approval given during the visit is a new `decide`, recorded before the act it
 covers: a wider outline, a reservation, a query change. It quotes the owner, names the
 grant it adds to and the digest of what was approved, and goes under `Amendments` in the
 receipt. Revise no decision.
 
 Off a shared world, record each approval on the task, in the owner's words, with the
-digest. On a disposable world that rehearses the shared route, record the grant as
-above and say who stands in for the owner.
+digest. Even on a disposable world, record reservation approval with `decide` in that
+world before reserving, as [passes.md](passes.md) specifies. If rehearsing the shared
+route, also follow the grant and amendment rules above and say who stands in for
+the owner.
 
 ## Batches
 

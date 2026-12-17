@@ -32,8 +32,9 @@ project's to claim an exposure event, either one to make a change the permission
 spells out. Supersede a reservation
 assignment only as [passes.md](passes.md) says.
 Outlines, batch accounts and drafts are files where the task keeps its analysis,
-never in the science repository; commit nothing. Stage declarations, and owner
-decisions made off a shared world, are notes on the task in the workspace's tracker.
+never in the science repository; commit nothing. Keep stage declarations and decisions
+made off a shared world on the visit's task in the workspace's tracker.
+Reservation approval also needs a pinned `decide` in the world where the units are reserved.
 
 Before the first look or write, check that science commands are reachable and, on a
 world, that `project-show` shows the intended project and the `world:` line `views`
@@ -95,9 +96,10 @@ the corrections with you. Sketch needs none by default.
 1. **Approve before effects.** Nothing is looked at or written before the permission
    that covers it, except that a new project precedes its own first decision. The stage
    note, the thread readback and the unit check are preparation and need no grant.
-   Reading world records is not a look at data and mints no event; list what mattered in
-   the receipt. A record that reports results on protected data is closed like its
-   article.
+   Reading world records is not a look at data and mints no event. A record that
+   reports results on protected data is closed like its article. List what mattered in
+   the receipt. If a record reveals a result on possible test units, list the result
+   and the units in the receipt for the next unit check.
 2. **Account for every look** in its batch before using it outside that batch.
 3. **Respect existing roles**, aliases included. A correction never opens a unit.
 4. **Keep the program's readers separate** wherever its rules require it.
@@ -119,10 +121,13 @@ the corrections with you. Sketch needs none by default.
 
 ## Leaving Sketch
 
-Nothing carries over but the history of looks. Choose the destination's handoff in
+Carry forward the history of looks and prior knowledge. Permission ends with the
+visit. Choose the destination's handoff in
 `../research-handoffs/SKILL.md`: Explore writes its own read list, Probe its
 pre-statement, Confirm its reviewed and sized handoff. Say what this visit saw that
 bears on it, and which published results on candidate test units are already known.
+Include results learned from world records and the units they concern, even when
+unpublished. Carry them from the receipt into the next unit check.
 Write no holdback statement for Explore. If only one dataset exists and a test on it is
 foreseen, say so now: it is split before any value is read, or an independent test will
 need new data.

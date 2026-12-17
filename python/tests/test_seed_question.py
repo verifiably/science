@@ -221,9 +221,32 @@ def test_screening_follows_the_program_and_asks_once_where_it_is_silent():
     assert "or a reserved cohort could appear" not in text
 
 
-def test_reviews_and_dropped_leads_follow_the_spec():
+def test_reviewer_checks_the_combined_map():
     assert "have the reviewer check the combined map" in _flat(_section("SKILL.md", "The visit"))
-    assert "Record a dropped or shelved lead on its task" in _flat(_section("passes.md", "Framing"))
+
+
+def test_dropped_leads_stay_in_the_workspace_tracker():
+    framing = _flat(_section("passes.md", "Framing"))
+    assert "Record a dropped or shelved lead on the visit's task in the workspace's tracker" in framing
+    assert "Leave the world `task` unchanged" in framing
+
+
+def test_reservation_approval_is_pinned_even_without_a_shared_grant():
+    grant = _flat(_section("visit.md", "The grant"))
+    assert "Even on a disposable world, record reservation approval with `decide`" in grant
+    steps = _flat(_section("passes.md", "Reserving from metadata"))
+    assert "On every world, `decide` records that approval" in steps
+    assert "the pinned decision and policy note in `account`" in steps
+
+
+def test_world_results_reach_the_next_unit_check():
+    laws = _flat(_section("SKILL.md", "Seven laws"))
+    assert "list the result and the units in the receipt" in laws
+    assert "A record that reports results on protected data is closed like its article" in laws
+    leaving = _flat(_section("SKILL.md", "Leaving Sketch"))
+    assert "Include results learned from world records and the units they concern" in leaving
+    check = _flat(_section("passes.md", "The check before a look"))
+    assert "Check earlier receipts for results on these units" in check
 
 
 def test_no_private_origin_enters_a_record_unasked():
