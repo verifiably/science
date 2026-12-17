@@ -114,8 +114,9 @@ When an event landed but its claim did not, or the outcome is uncertain:
    at that same revision. This session has no earlier query to compare the
    other clauses with, and needs none: it changes nothing. If only the revisions
    differ, the query moved between the reads; read both again once. When
-   they agree the claim is `already claimed`. Otherwise report both
-   results, mark it `outstanding` and stop.
+   both show the claim at one revision it is `already claimed`. When both
+   show it absent, go to step 4. Otherwise report both results, mark it
+   `outstanding` and stop.
 4. If missing, check that the grant covers the repair. Follow steps 2 to 4
    of “Claim each event” once. Use the fresh query to check again for the
    claim. Only if still missing, merge and write with its uid and a new

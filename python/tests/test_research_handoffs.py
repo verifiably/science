@@ -164,13 +164,22 @@ def test_cold_resume_verifies_a_listed_claim_without_an_earlier_query():
     no earlier clauses to compare; it checks the full query and the listing at one revision."""
     listed = _flat(_steps(_section("grant.md", "Resume an interrupted claim"))[2])
     assert "Follow all pages before taking absence as unclaimed" in listed
-    assert "step 4" not in listed
+    assert "step 4 of “Claim each event”" not in listed
     assert "`record --address <project>`" in listed and "complete query" in listed
     assert "only predicate is `addresses`" in listed
     assert "`claimed by`" in listed and "same revision" in listed
     assert "no earlier query to compare" in listed
     assert "without writing" in listed and "`already claimed`" in listed
+    assert "When both show the claim at one revision it is `already claimed`" in listed
+    assert "When both show it absent, go to step 4" in listed
     assert "`outstanding`" in listed and "stop" in listed
+
+
+def test_an_unclaimed_event_blocks_a_program_until_its_assignment_considers_it():
+    for path in (COMMANDS_ROOT / "exposure-event" / "prompt.md", REPO_ROOT / "docs" / "commands.md",
+                 REPO_ROOT / "docs" / "guide.md"):
+        text = _flat(path.read_text(encoding="utf-8"))
+        assert re.search(r"stops on it until that program's assignment considers it", text), path.name
 
 
 def test_exposure_event_prompt_names_the_claim_that_follows():

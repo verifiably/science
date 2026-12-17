@@ -346,7 +346,7 @@ project. Read every page of that list, or the complete query, before taking
 absence as unclaimed. This clause attributes the event to the program in a shared world
 and carries it into a publication. Until it stands the event is `unattributed`, and
 the gate of any program in that world that runs with `--block-on unattributed` stops on
-it. The clause is kept by hand; whether a better route replaces it is undecided (sci-f66339).
+it until that program's assignment considers it. The clause is kept by hand; whether a better route replaces it is undecided (sci-f66339).
 Recording an event changes no statement.
 
 A runner, with no world and no `science` installed, reads the JSON file: it compares the

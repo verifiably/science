@@ -302,7 +302,8 @@ Exact current inputs, defaults and prompts are the public files under
   selection: a look at data, or knowledge held before one. It changes no assignment.
   In a world several programs share, claim the event in its program's project query
   next, by [guarding a revision](#guarding-a-revision); until then it is
-  `unattributed`, and any program's gate that blocks on unattributed events stops on it.
+  `unattributed`, and any program's gate that blocks on unattributed events stops on it
+  until that program's assignment considers it.
 - `reservation-assignment` mints one reservation assignment from `--payload`: a chain
   root, or the successor of the predecessor its facet names. Each invocation is one
   act. To record an event and then an assignment that considers it, run
