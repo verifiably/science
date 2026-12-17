@@ -54,7 +54,7 @@ def test_steps_name_shipped_commands():
     named = set()
     for name in FILES:
         named.update(_commands(_text(name)))
-    assert {"decide", "exposure-event", "note", "claim", "run", "assess", "revise",
+    assert {"decide", "exposure-event", "note", "claim", "run", "assess", "project-claim",
             "record", "reservation-head", "reservation-assignment", "spec"} <= named
     for command in named:
         assert (COMMANDS_ROOT / command / "command.toml").is_file(), command
@@ -137,13 +137,15 @@ def test_amendment_is_checked_approved_and_recorded_before_the_successor_spec():
 
 def test_claim_guards_the_query_read_and_verifies_after():
     body = _section("grant.md", "Claim each event")
-    assert _commands(body) == ["exposure-event", "record", "revise", "record"]
+    assert _commands(body) == ["exposure-event", "record", "project-claim", "record"]
     assert "the grant must cover" in _flat(body)
     _, read, write, check = map(_flat, _steps(body))
     assert "`uid:`" in read and "keeps every clause unchanged" in read
-    assert "--expected-revision <uid from step 2>" in write
+    assert "--target <project>" in write and "--address <event address>" in write
+    assert "--expected-revision <uid from step 2>" in write and "--query" not in write
     assert "stale-revision" in write and "Resume an interrupted claim" in write
     assert "exposure-log --claimed" in check
+    assert "verified project revision" in check and "receipt" in check
 
 
 def test_claim_already_present_at_the_guarded_read_skips_the_write():
@@ -186,7 +188,7 @@ def test_an_unclaimed_event_blocks_a_program_until_its_assignment_considers_it()
 def test_exposure_event_prompt_names_the_claim_that_follows():
     prompt = _flat((COMMANDS_ROOT / "exposure-event" / "prompt.md").read_text(encoding="utf-8"))
     assert "unattributed" in prompt and "--block-on unattributed" in prompt
-    assert "`revise --expected-revision`" in prompt
+    assert "project-claim" in prompt and "--expected-revision" in prompt
     assert "`exposure-log --claimed`" in prompt and "every page" in prompt
 
 
@@ -206,13 +208,13 @@ def test_grant_names_its_bounds_and_the_receipt_its_records():
         assert field in grant, field
     receipt = _flat(_section("grant.md", "Close the visit"))
     for field in ("Grant:", "Amendments:", "Ended by:", "Records:",
-                  "Execution comparison:", "Outstanding:", "never revives it"):
+                  "Verified project: <coord:<root>@<revision>", "Execution comparison:", "Outstanding:", "never revives it"):
         assert field in receipt, field
 
 
 def test_shared_world_requires_the_guard_before_the_first_write():
     guard = _flat(_section("SKILL.md", "Guarded claims"))
-    assert "before the first write" in guard and "--expected-revision" in guard
+    assert "before the first write" in guard and "project-claim" in guard and "--expected-revision" in guard
     assert "stop" in guard and "grant" in guard
     for name in FILES:
         assert "interim restriction" not in _flat(_text(name)), name

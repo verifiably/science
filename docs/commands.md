@@ -217,9 +217,11 @@ Exact current inputs, defaults and prompts are the public files under
   (a refused query, an incomplete capture) reads `none shown; <n> undetermined, listed below`; with no project selected it refuses
   `no-current-project`. With `full` false (`--no-full`) it prints the overview instead:
   the project's body, its address, when it was last revised and a one-line summary of
-  its query (addresses counted by kind; several clauses read `any of: …; …`, since a
-  record any one clause selects is in the project, and a query with no clause reads
-  `selects nothing`); open tasks, with a task that has no standing revision listed by
+  its query (distinct [claims](#claiming-world-records) counted by kind at the
+  first claim clause, with all other conjunctions shown separately in canonical
+  order). Multiple displayed alternatives start with `any of:` and an empty query
+  reads `selects nothing`. Use the full query to prove membership. The overview also shows
+  open tasks, with a task that has no standing revision listed by
   address under `tasks wanting attention`; the views it shows, with the kinds that show
   nothing on one line; `recent`, the five newest record changes, newest first, each
   with its time converted to UTC and cut to the minute, and ties in time ordered by
@@ -300,10 +302,11 @@ Exact current inputs, defaults and prompts are the public files under
 
 - `exposure-event` mints one exposure event from `--payload`, without a project
   selection: a look at data, or knowledge held before one. It changes no assignment.
-  In a world several programs share, claim the event in its program's project query
-  next, by [guarding a revision](#guarding-a-revision); until then it is
-  `unattributed`, and any program's gate that blocks on unattributed events stops on it
-  until that program's assignment considers it.
+  In a world several programs share, next claim the event for its program with
+  [`project-claim`](#claiming-world-records). Pass `--expected-revision` with the
+  uid from the complete project query read. Until claimed, the event is
+  `unattributed`. A program blocking on unattributed events stops on it until
+  that program's assignment considers it.
 - `reservation-assignment` mints one reservation assignment from `--payload`: a chain
   root, or the successor of the predecessor its facet names. Each invocation is one
   act. To record an event and then an assignment that considers it, run
@@ -805,13 +808,72 @@ tip rather than silently reselecting an obsolete revision. A project input
 address at which a shared view stands, single or divergent, refuses
 `unknown-project` with `data.kind`.
 
+### Claiming world records
+
+`project-claim` adds explicit claims to an existing project. Only an unpinned
+`coord:<root>` address works as `--target`. Resolve a name first with
+`project-show --full --project NAME` and check the identity. This command
+neither creates nor selects a project. It takes no `--project`, replacement
+query, removal or repair. Use `revise` for authorized general edits. The same
+coordination permit and writer session are required even for a repeat.
+Ordinary run handles admit it subject to that permit. Scheduled research
+actions exclude it. It cannot substitute for a fenced write.
+
+```sh
+science project-claim --target "$project" --address "$event" --expected-revision "$uid"
+science record --address "$project"
+science exposure-log --claimed --project "$project"
+```
+
+Supply one or more exact world addresses, repeating `--address` for a batch
+(MCP takes an `address` array). This includes sources and assignment history.
+Use the optional `--expected-revision` from the same complete query read
+when authority or verification depends on it. The [revision guard](#guarding-a-revision)
+applies even if every address is already present. Missing projects and other
+root kinds refuse `unknown-project`. A divergent project refuses
+`kernel-refused` with `divergent-view` and sorted tips. A malformed stored
+query refuses with `data.kind = "MalformedRecord"`. Malformed inputs,
+including a pinned target or an empty list, refuse `invalid-input`.
+
+The set of claims is the union of exact strings in clauses with just one
+`addresses` predicate. Two predicates in a clause contribute no claims,
+even if their intersection selects the event. A claim records responsibility.
+Several projects may claim the same event, even one without subjects.
+It does not establish who observed it.
+
+Science checks only missing addresses against live session mounts, in
+sorted order. Identical copies count once. Conflicting copies or read
+errors stop the scan. Otherwise missing records (including retired-only
+copies) and redirects refuse the whole batch with `invalid-input`.
+`data.unresolved` lists missing addresses and `data.live` maps redirected
+addresses to their live targets. Empty fields are omitted. Obtain authority
+before requesting a live target. Existing claims keep their literal spelling
+even after retirement or redirection.
+
+One revision adds one clause containing just the sorted, distinct missing
+addresses, preserving the name, body and every earlier clause including
+duplicates. It returns the minted project block. A concurrent replacement
+can refuse with `PredecessorNotStanding`. Stop on conflict or divergence.
+If nothing is missing the command succeeds with no act, empty stdout and
+the usual invocation metadata on stderr. That result supplies no revision.
+Check every page of the full project and, for events, the claimed log at
+the same revision. Verify preservation against the pre-write read. Run the
+program gate and check preview separately before publication.
+
+Recording an event and claiming it are separate writes. A failed claim
+cannot undo the event. Follow [session recovery](sessions.md#replay-partial-effects-and-paging)
+before [repairing a claim](research-stages.md#permissions-and-receipts).
+Order and repetitions affect the invocation digest even though claims use
+a set. Replaying a closed success cannot restore a later removal.
+
 ### Guarding a revision
 
 When a replacement depends on a prior read, pass `--expected-revision`
 (input `expected_revision`) with the `uid` from that same `record` reply.
 Use the 32 lowercase hexadecimal digits after `@` in the pinned address.
-Keep `--address` unpinned. For example, after reading a project's complete
-query and merging an approved addition into it, run
+Use [`project-claim`](#claiming-world-records) for explicit address claims.
+For a separately approved general query edit, read the project's complete
+query, apply the edit and run `revise` with an unpinned `--address`.
 
 ```sh
 science revise --address "$project" --expected-revision "$uid" --query "$merged_query"

@@ -233,7 +233,11 @@ accounts are workspace files, and it changes a project's or the question's query
 for that claim or for a change the owner's permission spells out.
 It names `discuss`, `research-handoffs`, `research-topic` and `research-paper` guides
 as backticked relative paths, so their templates and reading rules have one copy.
-All three skills require `revise --expected-revision` for these query changes. Check
+For shared exposure claims, both research-handoffs and seed-question require
+`project-claim` with `--expected-revision` before the first look or write. Check
+the unpinned target and verify every page of the project and claimed log at
+one revision. General query changes in discuss and seed-question still
+require separately approved `revise --expected-revision`. Check
 quarry runs when needed, without locating or installing it. Follow a workspace's exposure policy before reading results.
 
 `python/tests/test_research_skills.py` checks the byte-for-byte packaging of the

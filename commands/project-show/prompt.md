@@ -14,4 +14,5 @@ counts of decisions, notes and closed tasks in place of their rows. A query summ
 that starts `any of:` lists alternatives: a record any one of them selects is in the
 project. When the views could not be evaluated, `recent` says it covers the project's
 own records only. The overview omits the canonical query and the standing revision.
-For the exposure events the query claims, run `exposure-log` with `claimed`.
+The summary counts each distinct explicitly claimed address once across all
+claim clauses. Check the full query for membership. For the exposure events the query claims, run `exposure-log` with `claimed`.

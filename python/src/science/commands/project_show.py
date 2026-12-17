@@ -12,6 +12,7 @@ from science.commands._project_records import (
     entries, list_section, record_label, record_title, require_project, task_label, task_status,
 )
 from science.placement import CAPTURE_KINDS, forward
+from science.project_claims import claimed_addresses, clause_addresses
 from science.refusal import Refused
 from science.report import Heading, KeyVals, Report, Text
 
@@ -36,21 +37,29 @@ def _when(at: datetime) -> str:
     return at.strftime("%Y-%m-%d %H:%M")
 
 
+def _address_counts(values) -> str:
+    counts = Counter(value.split(":", 1)[0] for value in values)
+    return ", ".join(f"{count} {kind} address{'' if count == 1 else 'es'}"
+                     for kind, count in sorted(counts.items()))
+
+
 def query_summary(query: ViewQuery) -> str:
-    """One line for a stored query: each clause's predicates, with addresses counted by
-    kind in place of the list. A record is selected by any one clause and must meet every
-    predicate of that clause, so several clauses are introduced as alternatives."""
+    """Combine explicit claims at the first claim clause. Keep every conjunction intact."""
     if not query.clauses:
         return "selects nothing"
     clauses = []
+    claims_shown = False
     for clause in query.clauses:
+        if clause_addresses(clause):
+            if not claims_shown:
+                clauses.append(_address_counts(claimed_addresses(query)))
+                claims_shown = True
+            continue
         terms = []
         for predicate in clause.predicates:
             match predicate:
                 case Addresses(values):
-                    counts = Counter(value.split(":", 1)[0] for value in values)
-                    terms.append(", ".join(f"{count} {kind} address{'' if count == 1 else 'es'}"
-                                           for kind, count in sorted(counts.items())))
+                    terms.append(_address_counts(values))
                 case Kinds(values):
                     terms.append("kinds " + ", ".join(values))
                 case ReferencesTerm(value):

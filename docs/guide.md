@@ -338,15 +338,23 @@ per chain, and nothing else of the evidence:
   assignment governs. Earlier assignments and events stay in the world; the statement
   names each by address.
 
-After `exposure-event`, read the program's project with `record`. Keep every
-clause and add the event's address in a clause holding one `addresses` predicate
-and nothing else. [Guard the revision](commands.md#guarding-a-revision) with
-the uid from that read and verify it with `exposure-log --claimed` for that
-project. Read every page of that list, or the complete query, before taking
-absence as unclaimed. This clause attributes the event to the program in a shared world
-and carries it into a publication. Until it stands the event is `unattributed`, and
-the gate of any program in that world that runs with `--block-on unattributed` stops on
-it until that program's assignment considers it. The clause is kept by hand; whether a better route replaces it is undecided (sci-f66339).
+Before a shared look, check the grant, world, selected project and availability
+of [guarded project claims](commands.md#claiming-world-records). After
+`exposure-event`, read the full project with `record`. If the event is missing
+from its claims, use the unpinned address and the uid from that read.
+
+```sh
+science project-claim --target "$project" --address "$event" --expected-revision "$uid"
+science record --address "$project"
+science exposure-log --claimed --project "$project"
+```
+
+Follow every page. Verify membership and preservation of all earlier clauses,
+including duplicates, and find the event in the log at the same project revision.
+[Recover an interrupted claim](research-stages.md#permissions-and-receipts)
+without minting another event. A claim attributes responsibility for the event.
+While no project claims it, the event is `unattributed`. Every program whose gate
+uses `--block-on unattributed` stops on it until that program's assignment considers it.
 Recording an event changes no statement.
 
 A runner, with no world and no `science` installed, reads the JSON file: it compares the
@@ -370,10 +378,13 @@ one of three outcomes:
 `--check` with `--as-of <head.address>` later confirms that the bytes a run read are that
 assignment's statement, not that it was the head at the time.
 
-Publish when the program's own gate passes and `publish-preview` reports `exposure claims`
-equal. One addresses-only clause of the project's query names every `history` address,
-every address under `events_added`, and every event the program recorded; add the further
-references a `closure-incomplete` refusal names. A reader who adopts the publication runs
+Across all clauses containing just one `addresses` predicate, include every
+assignment in `history`, every address under `events_added` and every event the
+program recorded. Use repeated `--address` for authorized batches. Investigate
+`closure-incomplete` and claim further references only with authority. Publish
+only when the program's gate passes and `publish-preview` reports equal claimed
+and selected events at the revision to publish. A mixed clause can select
+an extra event. A reader who adopts the publication runs
 the same `--check` and gate options against a clone with no project selected (no
 `--project`, no session selection and no `default_project`), from a configuration that
 mounts only the program's publication beside its own empty write root.

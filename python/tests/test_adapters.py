@@ -42,6 +42,8 @@ def test_skill_carries_preamble_and_prompt(tmp_path):
     skill = (tmp_path / "skills" / "status" / "SKILL.md").read_text()
     assert "one world" in skill
     assert "Run `status`" in skill
+    claim = (tmp_path / "skills" / "project-claim" / "SKILL.md").read_text()
+    assert (COMMANDS_ROOT / "project-claim" / "prompt.md").read_text().strip() in claim
     assert skill.startswith("---\n")
 
 

@@ -1,0 +1,21 @@
+schema_version = 1
+name = "project-claim"
+purpose = "Add existing world records to a project's explicit address claims"
+write_class = "coordination"
+output_budget = 4096
+
+[inputs.target]
+type = "string"
+required = true
+doc = "Only the existing project's unpinned coord:<root> address. Names and pinned revisions are invalid."
+[inputs.address]
+type = "list-of-string"
+required = true
+doc = "One or more exact world addresses. Repeat --address for a batch."
+[inputs.expected_revision]
+type = "string"
+required = false
+doc = "Require the sole standing project revision to match the uid from the same complete query read, even on a repeat."
+
+[reads]
+families = ["coordination", "corpus-stored"]

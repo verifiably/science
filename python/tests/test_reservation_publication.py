@@ -136,3 +136,43 @@ def test_an_event_named_beside_another_predicate_is_neither_claimed_nor_selected
     preview = _preview(fresh.a)
     assert f"record: {event}" not in _section(preview, "selection")
     assert _section(preview, "exposure claims") == ["status: equal to the selected events", "events: 0"]
+
+
+def test_claimed_history_reaches_the_reader_and_matches_gate_log_and_preview(fresh, tmp_path):
+    cfg = fresh.a
+    project, = ReadContext.open(cfg).coordination().standing("project")
+    first = _event(cfg, "open-cohort", observer="early")
+    original = _hold(cfg, assignment_node(assignment_facet(groups=GROUPS, events=[first]), actor="fixture"))
+    later = _event(cfg, "open-cohort", observer="later")
+    head = _hold(cfg, assignment_node(assignment_facet(
+        groups=GROUPS, events=[later], predecessor=original, inputs={"roster.yaml": digest("next")}), actor="fixture"))
+    shared = _event(cfg, "open-cohort", observer="shared")
+    out = tmp_path / "reservation"
+    write(ReadContext.open(cfg), chain=CHAIN, directory=out)
+    with pytest.raises(Refused) as blocked:
+        _check(cfg, out, project="a", **RULE)
+    assert blocked.value.refusal.code == "events-unconsidered"
+    assert any(row["address"] == shared and row["whose"] == "unattributed"
+               for row in blocked.value.refusal.data["events"])
+    with open_rig(cfg, ("project", "project-claim", "exposure-log")) as (d, ctx):
+        from helpers.world import mint_project
+        second = mint_project(d, "second")
+        d.invoke("project-claim", {"target": str(second), "address": [shared]})
+        assert shared not in d.invoke("exposure-log", {"claimed": True}, project=str(project)).text
+        assert shared in d.invoke("exposure-log", {"claimed": True}, project=str(second)).text
+        for batch in ([first, original], [head, later, first], [shared]):
+            d.invoke("project-claim", {"target": str(project), "address": batch})
+        tip = ctx.coordination().resolve(project)
+        log = d.invoke("exposure-log", {"claimed": True}, project=str(project)).text
+        assert f"claimed by: {project}@{tip.uid}" in log and all(e in log for e in (first, later, shared))
+    author = _check(cfg, out, project="a", **RULE)
+    assert _section(author, shared)[:2] == ["whose: program", "falls: open"]
+    preview = _preview(cfg)
+    assert f"publish {project}@{tip.uid} to" in preview
+    assert _section(preview, "exposure claims") == ["status: equal to the selected events", "events: 3"]
+    reader = _adopt(fresh, tmp_path.parent)
+    received = _check(reader.b, out, **RULE)
+    assert _section(received, shared) == _section(author, shared)
+    assert f"head: {head}" in _section(received, "reservation statement")
+    for address in (first, original, head, later, shared):
+        assert address in read_rig(reader.b, "record").invoke("record", {"address": address}).text

@@ -37,6 +37,7 @@ def test_restricted_routes_refuse_before_the_body(command, inputs):
 @pytest.mark.parametrize("command,inputs,confined", [
     ("exposure-event", {"payload": "/scratch/payload.json"}, True),
     ("reservation-assignment", {"payload": "/scratch/payload.json"}, True),
+    ("project-claim", {"target": "coord:" + "a" * 32, "address": ["source:a"]}, False),
     ("exposure-log", {"subject": "dataset:a"}, False),
     ("reservation-head", {"chain": "roster"}, False),
 ])

@@ -3,7 +3,7 @@ from science.refusal import Refusal, Refused
 
 ORDINARY = frozenset({
     "assess", "belief", "claim", "decide", "decisions", "exposure-log", "heads", "hypothesis", "log", "next", "note", "notes",
-    "project", "projects", "project-select", "project-show", "question", "recheck", "record",
+    "project", "project-claim", "projects", "project-select", "project-show", "question", "recheck", "record",
     "reservation-head", "revise", "run-output", "source", "source-assertion", "source-coreference",
     "source-correct", "status", "task", "tasks", "topic", "views", "include",
 })

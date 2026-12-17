@@ -124,6 +124,7 @@ datasets it relies on in `about`.
     Records:
       - <address> <kind>: <what it is>; claimed: yes | already claimed | repaired |
         outstanding | n/a
+        Verified project: <coord:<root>@<revision> from the matching reads for a verified event, otherwise n/a>
     Outstanding: <each obligation, with its owner; or none>
     Next: <one action, why it matters, what it needs, who decides>
 

@@ -1380,8 +1380,8 @@ summary = "snapshot static harness context"
 
 [[cli.obs.commands]]
 path = ["report"]
-summary = "query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, revisits, doc_findings, long_doing, profile, usage-trend, trace or lore-context"
-args = [{ name = "view", value = "enum", values = ["context", "growth", "cache", "calibration", "skills", "cost", "quiet", "hooks", "tests", "failures", "recurrences", "revisits", "doc_findings", "long_doing", "profile", "usage-trend", "trace", "lore-context"], required = true }]
+summary = "query context, growth, cache, calibration, skills, cost, quiet, hooks, tests, failures, recurrences, revisits, doc_findings, curation, long_doing, profile, usage-trend, trace or lore-context"
+args = [{ name = "view", value = "enum", values = ["context", "growth", "cache", "calibration", "skills", "cost", "quiet", "hooks", "tests", "failures", "recurrences", "revisits", "doc_findings", "curation", "long_doing", "profile", "usage-trend", "trace", "lore-context"], required = true }]
 options = [
   { shared = "project", role = "select", value = "string", repeatable = false },
   { shared = "harness", role = "filter", value = "enum", values = ["claude-code", "codex", "agy", "pi"], repeatable = false },
@@ -1521,6 +1521,16 @@ output = "json"
 summary = "record follow-up link judgments from a JSONL file"
 options = [
   { names = ["--input"], value = "path", required = true },
+]
+
+[[cli.obs.commands]]
+path = ["outcomes", "overrides"]
+output = "json"
+summary = "count flow-run closes by arm override or non-verified last gate per UTC week and project"
+options = [
+  { shared = "project", role = "select", value = "string", repeatable = false },
+  { shared = "since", role = "bound", value = "when", repeatable = false },
+  { shared = "until", role = "bound", value = "when", repeatable = false },
 ]
 
 [[cli.obs.commands]]
@@ -2691,6 +2701,19 @@ options = [
   { names = ["--depends"], value = "string", repeatable = true },
   { names = ["--clear-depends", "--no-clear-depends"], value = "none" },
   { names = ["--repair", "--no-repair"], value = "none" },
+]
+
+[[cli.science.commands]]
+path = ["project-claim"]
+summary = "Add existing world records to a project's explicit address claims"
+options = [
+  { shared = "color", value = "enum", values = ["auto", "always", "never"] },
+  { shared = "config", value = "path" },
+  { names = ["--invocation-id"], value = "string" },
+  { names = ["--continue"], value = "string" },
+  { names = ["--target"], value = "string", required = true },
+  { names = ["--address"], value = "string", repeatable = true, required = true },
+  { names = ["--expected-revision"], value = "string" },
 ]
 
 [[cli.science.commands]]

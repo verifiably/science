@@ -473,3 +473,60 @@ def test_the_overview_keeps_the_address_of_a_task_with_no_standing_revision(cert
     assert f"open tasks:\n  {hold}: hold\ntasks wanting attention:\n  {lost}: no standing revision\n" in text
     shown = render_pretty(report, Presentation(width=200, identifiers=False))
     assert f"\n  {lost}  no standing revision\n" in shown and hold not in shown
+
+
+def test_overview_counts_distinct_claims_once_and_keeps_conjunctions():
+    from beliefs.view_query import parse_view_query
+    from science.commands.project_show import query_summary
+
+    addresses = {"addresses": ["source:b", "source:c"]}
+    mixed = {"all": [{"addresses": ["source:a"]}, {"kinds": ["source"]}]}
+    clauses = [mixed, {"all": [addresses]}, {"all": [{"addresses": ["source:b", "dataset:x"]}]},
+               {"all": [addresses, addresses]}]
+    query = parse_view_query({"version": "science.view-query.v1", "clauses": clauses})
+    assert query_summary(query) == ("any of: 1 dataset address, 2 source addresses; 1 source address and kinds source; "
+                                    "2 source addresses and 2 source addresses")
+
+
+def test_many_claims_fit_the_overview_and_remain_in_the_paged_query(certified_work):
+    import json
+    from dataclasses import replace
+    from helpers.reservation import event_facet, event_node, hold_record
+    from helpers.world import build_fixture_world, open_rig
+
+    cfg = build_fixture_world(certified_work)
+    events = [hold_record(cfg.write_root, cfg.profile, event_node(
+        event_facet(observer=f"reader-{i}", units=[]), actor="fixture")).id for i in range(41)]
+    clauses = [{"all": [{"addresses": [event]}]} for event in sorted(events)]
+    query = {"version": "science.view-query.v1", "clauses": clauses}
+    with open_rig(cfg, (*NAMES, "project-claim", "exposure-log", "record")) as (d, _):
+        import yaml
+
+        initial = json.dumps({**query, "clauses": clauses[:-1]})
+        reply = d.invoke("project", {"name": "many", "query": initial}).text
+        project = re.search(r"address: (coord:[0-9a-f]{32})", reply)[1]
+        d.invoke("project-select", {"target": str(mint_project(d, "other"))})
+        selection = d.selection
+        result = d.invoke("project-claim", {"target": project, "address": [max(events)]})
+        pin = re.search(r"pinned: (\S+)", result.text)[1]
+        assert d.selection == selection
+        overview = d.invoke("project-show", {"full": False}, project="many").text
+        assert "query: 41 exposure-event addresses\n" in overview and "any of" not in overview
+
+        def complete(command, inputs, **options):
+            d._decls[command] = replace(d._decls[command], output_budget=4096)
+            page = d.invoke(command, inputs, **options).text
+            parts = []
+            while match := re.search(r"\n… truncated at \d+ bytes; continue with cursor (\S+)\n$", page):
+                parts.append(page[:match.start()])
+                assert len(parts) < 10
+                page = d.invoke(command, inputs, cursor=match[1], **options).text
+            assert parts
+            return "".join([*parts, page])
+
+        full = complete("project-show", {"full": True}, project="many")
+        assert json.loads(re.search(r"^  query: (.+)$", full, re.M)[1]) == query
+        record = complete("record", {"address": project})
+        assert pin in record and yaml.safe_load(record.split("## query\n")[1].split("## body")[0]) == query
+        log = complete("exposure-log", {"claimed": True}, project=project)
+        assert f"claimed by: {pin}" in log and all(event in log for event in events)

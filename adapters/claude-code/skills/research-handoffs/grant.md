@@ -79,21 +79,32 @@ stop and ask the person to select the grant's project with `project-select`.
    incomplete. Check this query even if the log just showed the claim
    missing. Look for a clause whose only predicate is `addresses` and whose
    list contains the event, even alongside other addresses. If present,
-   skip step 3 and verify the existing claim in step 4. Otherwise the
-   proposed query keeps every clause unchanged and adds one:
-   `{"all": [{"addresses": ["<event address>"]}]}`.
-3. `revise --address <project> --expected-revision <uid from step 2> --query '<the complete proposed query>'`.
+   skip step 3 and verify the existing claim in step 4. Otherwise
+   `project-claim` keeps every clause unchanged and adds one clause
+   containing just the event's address.
+3. `project-claim --target <project> --address <event address> --expected-revision <uid from step 2>`.
+   Use the grant project's unpinned address. Empty success means already
+   claimed at the read and supplies no revision. Always verify in step 4.
    On `stale-revision`, report the refusal and follow “Resume an interrupted claim”
    below. Never reuse the stale query, drop the guard or try `--repair`.
 4. `record --address <project>` must show the claim and every clause from
-   step 2. Check that `exposure-log --claimed --project <grant project>`
+   step 2, including duplicate clauses. Check that `exposure-log --claimed --project <grant project>`
    lists the event with a `claimed by` row naming the grant's project at
    that same revision. Follow all pages. If either check fails, report both
-   results, mark the claim outstanding and stop.
+   results, mark the claim outstanding with an owner and stop. Keep a
+   committed revision even if verification fails. On success, put the event
+   address, verified project revision and outcome in the receipt.
 
 ## Resume an interrupted claim
 
-When an event landed but its claim did not, or the outcome is uncertain:
+First reconcile uncertain outcomes. In the original session replay the
+same invocation id with identical inputs to recover a closed result.
+An open id or failed close can hide a committed act. Inspect the session
+evidence and records, stop using a terminal session and never assume rollback.
+A different session has a new id space. Resolve ambiguity before proceeding.
+
+When an event landed but its claim did not, the resumer may be someone
+other than the person who recorded the event.
 
 1. Check the grant: its limit, the stage and the task are still current, and
    `project-show` shows the grant's project, and the `world:` line `views`
@@ -103,26 +114,27 @@ When an event landed but its claim did not, or the outcome is uncertain:
 2. `exposure-log` lists candidate events. `record --address <event>` reads
    each candidate's facet; match the question and the pinned grant in its
    evidence, and the batch account. Stop if the original event cannot be
-   identified.
+   identified uniquely. Follow every page of the log and records.
 3. `exposure-log --claimed --project <grant project>` shows whether the
    grant's project already claims it. A claim by any other project does
-   not count. Follow all pages before taking absence as unclaimed. If
-   listed, verify it here without writing. `record --address <project>`,
-   with every continuation followed, must give a complete query with a
-   clause whose only predicate is `addresses` and whose list contains the
-   event, and the listing's `claimed by` row must name the grant's project
-   at that same revision. This session has no earlier query to compare the
-   other clauses with, and needs none: it changes nothing. If the revisions
-   differ, the query moved between the reads; read both again once. When
+   not count. Follow all pages before taking absence as unclaimed. Compare
+   both reads even when the listing is empty. Verify an existing claim
+   without writing. `record --address <project>`,
+   with every continuation followed, must give a complete query. Look for
+   a clause whose only predicate is `addresses` and whose list contains the
+   event. The listing's `claimed by` row must name the grant's project
+   at that same revision. A cold resume has no earlier query to compare
+   the other clauses with. If the revisions differ, the query moved between
+   the reads. Read both again once. When
    both show the claim at one revision it is `already claimed`. When both
-   show it absent, go to step 4. Otherwise report both results, mark it
-   `outstanding` and stop.
+   show it absent, go to step 4 only at one matching revision. Otherwise
+   report both results, mark it `outstanding` with an owner and stop.
 4. If missing, check that the grant covers the repair. Follow steps 2 to 4
    of “Claim each event” once. Use the fresh query to check again for the
-   claim. Only if still missing, merge and write with its uid and a new
+   claim. Only if still missing, run `project-claim` with its uid and a new
    invocation id. A second refusal ends recovery. Never mint the event again.
-5. Name the event in the receipt. Record `already claimed` when verified
-   without a write, `repaired` only after a verified recovery write, and
+5. Name the event and verified project revision in the receipt. Record
+   `already claimed` when verified without a write, `repaired` only after a verified recovery write, and
    `outstanding` with an owner for any unresolved claim.
 
 ## Close the visit
@@ -135,6 +147,7 @@ grant's project: check `project-show` first, as for a claim.
     Ended by: <the stated limit | a change of stage | the task's closing>
     Records:
       - <address> <kind>: <what it is>; claimed: yes | already claimed | repaired | outstanding | n/a
+        Verified project: <coord:<root>@<revision> from the matching reads for a verified event, otherwise n/a>
     Execution comparison: <the table in `confirm.md`, for a Confirm;
       otherwise n/a>
     Discrepancies and exposures reported: <...>

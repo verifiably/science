@@ -39,7 +39,9 @@ Before the first look or write, check that science commands are reachable and, o
 world, that `project-show` shows the intended project and the `world:` line `views`
 prints names the intended world. If not, stop with a plain message and ask the person
 to run `project-select`; never select a project yourself. On a shared world, check
-also that `revise` accepts `--expected-revision`, and stop if it does not. If the
+that `project-claim` accepts `--expected-revision` for event claims. Stop if
+unavailable. Separately approved general query changes still require guarded
+`revise` with `--expected-revision`. If the
 visit includes literature or a catalog quarry serves, check that `quarry` runs,
 without locating or installing it.
 

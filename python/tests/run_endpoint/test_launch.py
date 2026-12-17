@@ -100,6 +100,8 @@ def test_governed_launch_uses_frozen_wire_bytes_and_digest(launch_file, autonomy
         local[key] = launch[key]
     source.write_text(json.dumps(local))
     parsed = read_launch(source)
+    with pytest.raises(Refused, match="allowance-scope"):
+        parsed.research.admit("project-claim", {"target": "coord:" + "a" * 32, "address": ["source:a"]})
     assert parsed.research.digest == golden["research_action_digest"]
     assert parsed.research.action == launch["research_action"] and parsed.resume_handoff == {"sessions": []}
     for key in ("allowance_fd", "resume_handoff", "research_action"):

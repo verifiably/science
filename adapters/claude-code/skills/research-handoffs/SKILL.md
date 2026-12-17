@@ -70,7 +70,7 @@ task with the owner's words and the draft's digest.
 
 ## Guarded claims
 
-On a shared world, before the first write or look, check that `revise`
+On a shared world, before the first write or look, check that `project-claim`
 accepts `--expected-revision`. If it does not, stop and keep the drafts
 on the task. Never fall back to an unguarded query replacement.
 

@@ -82,8 +82,8 @@ Rule: amendments (`confirm.md`).
 
 ## An event lands but its claim fails
 
-A batch's `exposure-event` was recorded, but the `revise` adding its claim to
-the project's query failed, or its outcome is unknown.
+A batch's `exposure-event` was recorded, but `project-claim` failed or
+its outcome is unknown. Reconcile uncertain outcomes first as in `grant.md`.
 
 Check that the grant still holds and that `project-show` and `views` show the
 grant's project and world. Find the original event with `exposure-log` and

@@ -32,6 +32,14 @@ def _blocks(section: str, language: str) -> list[str]:
     return re.findall(rf"^```{language}\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
 
 
+def test_exposure_event_points_to_the_guarded_claim():
+    commands = (DOCS / "commands.md").read_text()
+    entry = commands.split("\n- `exposure-event` ", 1)[1].split("\n- ", 1)[0]
+    assert "[`project-claim`](#claiming-world-records)" in entry
+    assert "--expected-revision" in entry and "#guarding-a-revision" not in entry
+    assert "--target" in _section("commands.md", "### Claiming world records")
+
+
 def test_the_reference_payloads_mint_in_a_world_with_no_prerequisites(certified_work, tmp_path):
     event, assignment = (json.loads(block) for block in _blocks(
         _section("commands.md", "### Exposure and reservation payloads"), "json"))

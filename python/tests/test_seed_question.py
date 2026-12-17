@@ -48,7 +48,7 @@ def test_every_command_the_skill_names_ships():
         named |= set(re.findall(r"`([a-z][a-z-]+)(?: [^`]*)?`", _text(name)))
     commands = {path.parent.name for path in COMMANDS_ROOT.glob("*/command.toml")}
     assert named - commands <= other | {"research", "sha"}, named - commands - other
-    assert {"decide", "exposure-event", "exposure-log", "revise", "record", "note",
+    assert {"decide", "exposure-event", "exposure-log", "project-claim", "revise", "record", "note",
             "source", "reservation-assignment", "reservation-head", "views"} <= named
 
 
@@ -104,7 +104,8 @@ def test_outline_grant_and_receipt_hold_their_fields():
         assert field in grant, field
     receipt = _flat(_section("visit.md", "The receipt"))
     for field in ("Focus:", "Grant:", "Amendments:", "Ended by:", "Supersedes:", "Passes:",
-                  "Not reached:", "Deferred:", "Reservation:", "Records:", "Outstanding:", "Next:"):
+                  "Not reached:", "Deferred:", "Reservation:", "Records:",
+                  "Verified project: <coord:<root>@<revision>", "Outstanding:", "Next:"):
         assert field in receipt, field
 
 

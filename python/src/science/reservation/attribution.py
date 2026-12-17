@@ -11,9 +11,10 @@ from dataclasses import dataclass
 
 from beliefs.coordination import CoordinationAddress
 from beliefs.reservation import ExposureEvent
-from beliefs.view_query import Addresses, ViewQuery, stored_query
+from beliefs.view_query import ViewQuery, stored_query
 
 from science.coordination import selected_project, tip_nodes
+from science.project_claims import claimed_addresses
 
 __all__ = ["ANOTHER_PROGRAM", "PROGRAM", "UNATTRIBUTED", "Claims", "claimed_events", "differing_events", "read_claims"]
 
@@ -23,9 +24,7 @@ _EVENT = "exposure-event:"
 
 def claimed_events(query: ViewQuery) -> frozenset[str]:
     """The exposure events the query claims."""
-    return frozenset(address for clause in query.clauses if len(clause.predicates) == 1
-                     for predicate in clause.predicates if isinstance(predicate, Addresses)
-                     for address in predicate.values if address.startswith(_EVENT))
+    return frozenset(address for address in claimed_addresses(query) if address.startswith(_EVENT))
 
 
 def differing_events(query: ViewQuery, selection: Iterable[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:

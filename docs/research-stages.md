@@ -13,8 +13,8 @@ Automatic lookup, guidance at task pickup and flow selection are pending.
 | [Probe](#probe) | How large and how precise is the estimate? | Unseen units approved for one descriptive look | An estimate and its observed precision |
 | [Confirm](#confirm) | What would support or contradict this prediction? | Independent units reserved for the approved test | A verified run and an assessment under a calibrated rule |
 
-**Shared worlds.** Before writing or looking, check that `revise` supports
-[`--expected-revision`](commands.md#guarding-a-revision). Stop if unavailable.
+**Shared worlds.** Before writing or looking, check that `project-claim` supports
+[`--expected-revision`](commands.md#claiming-world-records). Stop if unavailable.
 The owner's grant must cover each batch's exposure event and its guarded
 project claim, including in Sketch. Within those bounds no separate batch
 approval is needed. Files and disposable worlds keep the same rules for
@@ -247,26 +247,35 @@ Name any initial or successor assignments, specific units and role changes.
 
 **Claim each event.** On a shared world include references to the question
 and pinned permission in the event's evidence. Recording it and adding its
-address to the project query form one step with two durable writes. Use
-an `addresses` predicate on its own in a query clause. Preserve every
-existing clause and claimed address. Permission covers only this
-addition. Read the full query and uid together with `record`. Supply that
-uid to `revise --expected-revision` along with the address and merged query.
-If stale, follow the recovery procedure below. Read back the query and
-check `exposure-log --claimed` for the selected project before relying on the event. This query claim is distinct
-from the scientific `claim` before a spec.
+address to the project query form one step with two durable writes. Check
+the grant's project and world. Read the complete project query and uid
+together with `record`. If no clause containing only one `addresses` predicate
+lists the event, use the grant project's unpinned address and that uid.
 
-**Resume an interrupted claim.** Check remaining authority before writing.
-If the outcome is uncertain, follow [session replay and recovery](sessions.md#replay-partial-effects-and-paging).
-List candidate addresses with `exposure-log`. For each candidate, use
-`record --address <event>` to read the full facet. Match the question and
-pinned permission in its evidence and check the batch account. Stop if
-you cannot identify the original event. Check its address against the
-project's `exposure-log --claimed`. Even if absent there, check the complete
-query that supplies the revision guard. If a clause with just an `addresses`
-predicate lists the event, verify the claim without writing. Otherwise
-add the missing claim with the guard, then verify it. Never mint the event
-again.
+```sh
+science project-claim --target "$project" --address "$event" --expected-revision "$uid"
+```
+
+Permission covers only this addition. Verify membership and every earlier
+clause including multiplicity after a write. Require the event in
+`exposure-log --claimed --project "$project"` at the same revision. Read
+every page of both records and listings. On failed verification report both
+results, mark the claim outstanding with an owner and stop. This procedure
+is distinct from the scientific `claim` before a spec.
+
+**Resume an interrupted claim.** Report conflicts. Reconcile uncertainty
+through [session replay and recovery](sessions.md#replay-partial-effects-and-paging).
+Check remaining authority, world and selected project. Match the original
+event in `exposure-log` and `record` by question, pinned permission and
+batch account. Stop on ambiguity. Another project’s claim cannot satisfy
+the grant. Verify an existing claim without writing. On a cold resume
+there is no earlier query to compare. If the grant project's claimed log
+and full query differ in revision, reread both once. Stop on unresolved
+disagreement. If both show absence at one revision, check the complete
+query again with its uid. Only if still missing and authorized, make one
+guarded attempt with a new invocation id. A second refusal ends recovery.
+Never remint the event. Record the event, project revision and outcome
+in the receipt. Count only a verified recovery write as repaired.
 
 **Close the visit.** Write an outcome `note` linking the grant and amendments
 to the addresses returned, including repaired claims. List outstanding
