@@ -41,7 +41,8 @@ def test_skill_links_each_of_its_guides():
 
 def test_every_command_the_skill_names_ships():
     """Backticked words that are not commands are listed, so a misspelt command fails."""
-    other = {"quarry", "knowledge", "read", "subjects", "evidence", "units", "observer", "about"}
+    other = {"quarry", "knowledge", "read", "subjects", "evidence", "units", "observer", "about",
+             "inputs", "account"}
     named = set()
     for name in FILES:
         named |= set(re.findall(r"`([a-z][a-z-]+)(?: [^`]*)?`", _text(name)))
@@ -136,7 +137,7 @@ def test_the_batch_payload_is_one_the_kernel_accepts():
 
 def test_a_screening_reader_returns_no_result_and_names_the_reserved_cohort():
     text = _flat(_text("screening.md"))
-    assert "Use this only where" in text
+    assert "Use this only where the program restricts indirect exposure" in text
     assert "name **that cohort's source** as a subject beside the article's" in text
     assert "Return no finding, direction, effect" in text
     assert "a missing accession clears nothing" in text
@@ -155,9 +156,73 @@ def test_readback_opens_the_records_the_listings_only_name():
     assert "the listings print names only" in text
     assert "`record --address <event>`" in text and "prints no evidence" in text
     assert "with no subjects" in text
+    assert "its `account` names the approval and the release policy" in text
     cold = _flat(_section("resume.md", "A cold resume"))
     assert "no files, tracker, web or conversation" in cold
     assert "routine passes do not need it" in cold
+
+
+def test_every_note_decision_and_task_of_the_thread_names_the_question():
+    """`resume.md` tells one thread from another by this line alone."""
+    opening = _flat(_text("passes.md").split("\n## ", 1)[0])
+    assert "every `note`, `decide` and `task` body opens with `Focus: coord:<question>@<revision>`" in opening
+    assert "`Focus` line names this question" in _flat(_section("resume.md", "Where to look"))
+
+
+def test_a_reservation_records_its_approval_and_policy_before_the_assignment():
+    steps = re.findall(r"^\d\. (?:[^\n]*(?:\n {3,}[^\n]*)*)", _section("passes.md", "Reserving from metadata"),
+                       re.MULTILINE)
+    body = [_flat(step) for step in steps]
+    decide = next(i for i, step in enumerate(body) if "`decide`" in step)
+    policy = next(i for i, step in enumerate(body) if step.split(". ", 1)[1].startswith("`note`"))
+    assign = next(i for i, step in enumerate(body) if "`reservation-assignment`" in step)
+    assert decide < policy < assign
+    assert "the owner's words" in body[decide] and "roster's digest" in body[decide]
+    assert "release conditions" in body[policy] and "who can release" in body[policy]
+    assert "`account`" in body[assign] and "`inputs`" in body[assign]
+
+
+def test_an_approval_given_during_a_visit_is_a_new_decision():
+    grant = _flat(_section("visit.md", "The grant"))
+    assert "Any approval given during the visit is a new `decide`" in grant
+    assert "before the act it covers" in grant and "`Amendments`" in grant
+
+
+def test_the_query_boundary_is_stated_alike_everywhere():
+    wording = "a project's or the question's query"
+    for text in (_section("SKILL.md", "Boundaries and preconditions"), _section("passes.md", "World"),
+                 _section("visit.md", "The grant"),
+                 (REPO_ROOT / "docs" / "development.md").read_text(encoding="utf-8")):
+        assert wording in _flat(text)
+
+
+def test_events_cite_a_grant_only_where_one_was_recorded():
+    batches = _flat(_section("visit.md", "Batches"))
+    assert "the pinned question, and the pinned grant where one was recorded" in batches
+    assert "With no grant, put the task and the outline's digest in the account" in batches
+
+
+def test_a_return_receipt_relates_to_the_earlier_ones():
+    assert "Earlier visits:" in _flat(_section("visit.md", "The receipt"))
+    assert "every visit receipt that no later record supersedes, newest first" in _flat(
+        _section("resume.md", "Where to look"))
+
+
+def test_preparation_needs_no_permission_and_world_reads_are_not_looks():
+    laws = _flat(_section("SKILL.md", "Seven laws"))
+    assert "The stage note, the thread readback and the unit check are preparation" in laws
+    assert "Reading world records is not a look at data" in laws
+
+
+def test_screening_follows_the_program_and_asks_once_where_it_is_silent():
+    text = _flat(_section("passes.md", "Literature"))
+    assert "ask the owner once, in the outline's `Readers` line" in text
+    assert "or a reserved cohort could appear" not in text
+
+
+def test_reviews_and_dropped_leads_follow_the_spec():
+    assert "have the reviewer check the combined map" in _flat(_section("SKILL.md", "The visit"))
+    assert "Record a dropped or shelved lead on its task" in _flat(_section("passes.md", "Framing"))
 
 
 def test_no_private_origin_enters_a_record_unasked():

@@ -27,8 +27,9 @@ it first; when the person wants both at once, one answer can approve both, as
 ## Boundaries and preconditions
 
 Write world records only through the science commands named here, by their
-declaration names. Revise no record except a project's query, to claim an exposure
-event or to make a change the permission spells out. Supersede a reservation
+declaration names. Revise no record except a project's or the question's query: the
+project's to claim an exposure event, either one to make a change the permission
+spells out. Supersede a reservation
 assignment only as [passes.md](passes.md) says.
 Outlines, batch accounts and drafts are files where the task keeps its analysis,
 never in the science repository; commit nothing. Stage declarations, and owner
@@ -43,8 +44,8 @@ visit includes literature or a catalog quarry serves, check that `quarry` runs,
 without locating or installing it.
 
 Read the workspace's exposure policy in its agent guide or protocol before any title,
-abstract or catalog page. Where an article could report on reserved data, follow
-[screening.md](screening.md). If the question came from a private thought, leave that
+abstract or catalog page. Where the program restricts indirect exposure, articles
+follow [screening.md](screening.md). If the question came from a private thought, leave that
 origin out. Before including a private thought id or a quotation from one, ask, each
 time; mark text you left out.
 
@@ -76,6 +77,9 @@ stand-in may approve for a rehearsal; every decision then says so.
    record the last batch and close.
 7. **Close** with one receipt covering every pass, from [visit.md](visit.md).
 
+If the person asks for a review, have the reviewer check the combined map once and verify
+the corrections with you. Sketch needs none by default.
+
 | Pass | Answers | May read | Leaves |
 | --- | --- | --- | --- |
 | Definition | What could the question mean? | The conversation, the world | Alternative readings, all provisional |
@@ -87,7 +91,11 @@ stand-in may approve for a rehearsal; every decision then says so.
 ## Seven laws
 
 1. **Approve before effects.** Nothing is looked at or written before the permission
-   that covers it, except that a new project precedes its own first decision.
+   that covers it, except that a new project precedes its own first decision. The stage
+   note, the thread readback and the unit check are preparation and need no grant.
+   Reading world records is not a look at data and mints no event; list what mattered in
+   the receipt. A record that reports results on protected data is closed like its
+   article.
 2. **Account for every look** in its batch before using it outside that batch.
 3. **Respect existing roles**, aliases included. A correction never opens a unit.
 4. **Keep the program's readers separate** wherever its rules require it.

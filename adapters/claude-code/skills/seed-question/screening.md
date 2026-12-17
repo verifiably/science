@@ -1,7 +1,7 @@
 # Screening articles for protected data
 
-Use this only where the program requires it, or where an article could report on a
-reserved cohort. It is costly: each article is read by someone who then cannot take
+Use this only where the program restricts indirect exposure, or the owner asked for it
+in the outline. It is costly: each article is read by someone who then cannot take
 part in the analysis. Deferring an article is always allowed.
 
 ## Who may read what

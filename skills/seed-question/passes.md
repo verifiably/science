@@ -5,6 +5,10 @@ permission covers it, the caps are set, and the unit check below is done for the
 it may touch. After any pass: its batches are recorded, and claimed on a shared world;
 its writes read back; the project still shows the question (`views --of <question>`).
 
+In a world, every `note`, `decide` and `task` body opens with
+`Focus: coord:<question>@<revision>`. That line is how a later session tells this
+thread's records from another's in the same project.
+
 ## The check before a look
 
 Catalog titles, abstracts and sample tables can all reach a protected cohort. For each
@@ -31,8 +35,8 @@ Find questions, sources, datasets and propositions that bear on this one: `views
 `project-show` for the project's own, `record` with an identifier or an address for the
 rest. Link to them from the map by address, and name the gaps.
 
-Prefer linking to revising. Changing which records the question or the project selects
-is a separate change: it needs explicit scope, a guarded write (`revise` with
+Prefer linking to revising. Changing a project's or the question's query is a separate
+change: it needs explicit scope, a guarded write (`revise` with
 `--expected-revision`) and the project to show the question afterwards. If placement
 would lapse, leave the change proposed.
 
@@ -63,8 +67,14 @@ considered and declined, say why in the receipt.
    rule, the role of each unit, release conditions and who can release. Reserving needs
    the owner's explicit approval of that roster; a grant that does not name it does not
    cover it.
-6. `source` or `dataset-declare` for each unit and alias that has no record, then
-   `reservation-assignment` with record units. A later change is a successor that
+6. `decide` records that approval before any write it covers: the owner's words, the
+   roster's digest, what it covers, and that it covers no release.
+7. `source` or `dataset-declare` for each unit and alias that has no record.
+8. `note` holds the policy the roles cannot carry: the criteria and when they were
+   chosen, the true unit, the overlap evidence, unresolved matches, the release
+   conditions and who can release.
+9. `reservation-assignment` with record units, the exposure events it considered, the
+   roster's digest in `inputs`, and the pinned decision and policy note in `account`. A later change is a successor that
    leaves every other hold in place. Never infer a release.
 
 ## Literature
@@ -74,8 +84,9 @@ shown, and record the search even when it finds nothing useful.
 
 Before searching or opening text, check what may reach each reader, titles included.
 Ordinary mapping needs no clearance per article and no separate reader. Where the
-program restricts indirect exposure, or a reserved cohort could appear, follow
-[screening.md](screening.md) instead.
+program restricts indirect exposure, follow [screening.md](screening.md) instead. Where
+data are reserved and the program's rule says nothing about articles on them, ask the
+owner once, in the outline's `Readers` line, and keep to the answer.
 
 Read by the rules of `../research-topic/SKILL.md` and `../research-paper/SKILL.md`:
 identity confirmed before citing, exact bytes, stated depth. Those skills also mint
@@ -96,5 +107,5 @@ is unknown. No log can list what a model learned, and an empty log proves nothin
 Name one first action: why it matters, what it needs, what is missing, who can decide
 it. Add others only if they help the person choose. Suggest tasks in the receipt; mint a
 `task` only within the permission, with its dependencies, and name any owner outside
-the project. Say which leads were set aside and why. A small map lives in the receipt
-itself; write no separate note for it.
+the project. Say which leads were set aside and why. Record a dropped or shelved lead on
+its task. A small map lives in the receipt itself; write no separate note for it.

@@ -101,7 +101,8 @@ Return later for a single uncertainty instead of repeating the map.
 
 Record every look in its batch, titles and searches with no useful hits
 included. Ordinary reading needs no separate reader. Follow the program's
-rules on screening articles wherever a reserved cohort could appear. You can
+rules on screening articles. If the program reserves data but says nothing
+about articles on them, ask the owner once. You can
 keep a neighbourhood pack of resources, open questions, practices and
 pitfalls.
 

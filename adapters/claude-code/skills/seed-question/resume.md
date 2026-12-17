@@ -9,15 +9,17 @@ From the project and the question alone:
 2. `notes`, `decisions` and `tasks`; the listings print names only, so open each with
    `record`. This thread's are those whose `Focus` line names this question, whatever
    revision it pins. Another question's records are not this thread's.
-3. The latest receipt that no later record supersedes. Read it whole, then the grant and
-   the records it lists, each with `record`.
+3. Read every visit receipt that no later record supersedes, newest first: a return
+   answers one part, and the rest still stands in the earlier one. Then read the grants
+   and the records they list, each with `record`.
 4. `exposure-log --claimed --project <project>` and the unfiltered `exposure-log`,
    every page. The log prints no evidence, so read each candidate with
    `record --address <event>`: this thread's events name the question in their evidence,
    those with no subjects included. A project's claim alone does not say which question an event belongs to.
-5. `reservation-head` on each chain the project's rules or the receipt name.
+5. `reservation-head` on each chain the project's rules or the receipt name. Open the head
+   itself with `record`: its `account` names the approval and the release policy.
 
-Compare the receipt with what is there. Report a record it lists that is missing, an
+Compare each receipt with what is there. Report a record it lists that is missing, an
 event it does not list, and any two records that both claim to be current.
 
 ## A cold resume

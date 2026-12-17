@@ -40,10 +40,16 @@ On a shared world, record the permission with `decide --name "Grant: Sketch visi
       project's query; the closing receipt>
 
 Keep the `pinned:` address it prints: every event cites it. The grant covers only what
-it names. A reservation, a release, any other change to a project's query and a private
-origin each need their own explicit words. A later visit needs a new grant.
+it names. A reservation, a release, any other change to a project's or the question's
+query, and a private origin each need their own explicit words. A later visit needs a
+new grant.
 
-Off a shared world, record the approval on the task, in the owner's words, with the
+Any approval given during the visit is a new `decide`, recorded before the act it
+covers: a wider outline, a reservation, a query change. It quotes the owner, names the
+grant it adds to and the digest of what was approved, and goes under `Amendments` in the
+receipt. Revise no decision.
+
+Off a shared world, record each approval on the task, in the owner's words, with the
 digest. On a disposable world that rehearses the shared route, record the grant as
 above and say who stands in for the owner.
 
@@ -60,7 +66,8 @@ and which, what found nothing, what was abandoned, and why anything was followed
 whether a look read catalog entries, titles, abstracts or full text.
 
 On a world each batch is one `exposure-event`, whose own command guidance gives the
-payload's rules. Its `evidence` carries two tokens: the pinned question and the pinned grant. The
+payload's rules. Its `evidence` carries the pinned question, and the pinned grant where one
+was recorded. With no grant, put the task and the outline's digest in the account. The
 `read` channel names at least one `source:` or `dataset:` subject, so mint or find those
 records first. A search whose hits have no record, or that found nothing, goes on the
 `knowledge` channel with no subjects and its whole account. Units are listed only where
@@ -82,7 +89,7 @@ nothing from the batch outside it, and start no further look.
 ## An interrupted visit
 
 Follow "Resume an interrupted claim" in `../research-handoffs/grant.md`. Read the whole
-unfiltered `exposure-log`, match both evidence tokens and the account, and use the
+unfiltered `exposure-log`, match the evidence tokens and the account, and use the
 original event even if another project already claims it. If the grant has ended, if two
 events could be the one, or if a check fails, stop and report; repair needs new
 permission. A look that was never recorded is reported as missing: a record written
@@ -100,6 +107,8 @@ datasets it relies on in `about`.
     Amendments: <pinned addresses, or none>
     Ended by: <the next choice is clear | a stated limit | a change of stage | the
       task closing>
+    Earlier visits: <pinned receipts still standing, and what this visit changes or
+      closes in each; or none>
     Supersedes: <pinned address of the receipt this replaces, with every change of
       wording; or none>
 
