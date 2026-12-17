@@ -13,6 +13,7 @@ dependencies = ["verifiably-beliefs", "packaging"]
 
 [project.scripts]
 science = "science.cli:main"
+science-repin-base = "science.repin_base:main"
 
 [dependency-groups]
 dev = [

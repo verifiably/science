@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import tomllib
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager, nullcontext
@@ -15,6 +16,7 @@ from pathlib import Path
 from beliefs.boundary import HeldTree
 from typing import Literal, NoReturn
 
+from beliefs.contract import supports_base_repin
 from beliefs.contract.domain import DomainContract
 from beliefs.corpus import ReadView
 from beliefs.errors import (
@@ -205,7 +207,45 @@ def _contract_entries(
     ]
 
 
+@dataclass(frozen=True)
+class RepinConfig:
+    world_id: str
+    world_root: Path
+    corpus_roots: tuple[Path, ...]
+    write_root: Path
+    available: tuple[DomainContract, ...]
+    write_profile: ProfileSpec
+
+
+def _checked_path(path: Path, *, file: bool = False) -> Path:
+    """Keep the original path through inspection and the kernel call."""
+    path = path.absolute()
+    if ".." in path.parts:
+        _refuse(f"parent traversal in {path}")
+    try:
+        for part in (*reversed(path.parents), path):
+            info = part.lstat()
+            expected = stat.S_ISREG if file and part == path else stat.S_ISDIR
+            if not expected(info.st_mode):
+                _refuse(f"unexpected path type or symlink at {part}")
+    except OSError as caught:
+        _refuse(f"cannot inspect {path}: {caught}")
+    return path
+
+
+def load_repin_config(path: Path) -> RepinConfig:
+    result = _load_config(_checked_path(path, file=True), offline=True)
+    assert isinstance(result, RepinConfig)
+    return result
+
+
 def load_config(path: Path) -> ScienceConfig:
+    result = _load_config(path, offline=False)
+    assert isinstance(result, ScienceConfig)
+    return result
+
+
+def _load_config(path: Path, *, offline: bool) -> ScienceConfig | RepinConfig:
     if not path.is_file():
         _refuse(f"config file not found: {path}")
     try:
@@ -277,14 +317,19 @@ def load_config(path: Path) -> ScienceConfig:
         default_project = _project_address(raw["default_project"])
     if not _WORLD_ID_RE.fullmatch(raw["world_id"]):
         _refuse("config world_id must be 32 lowercase hex characters")
-    base_dir = path.resolve().parent
+    if offline and "sharing_root" in raw:
+        _refuse("offline base maintenance cannot use sharing_root")
+    base_dir = path.parent if offline else path.resolve().parent
 
     def located(value: str) -> Path:
-        # Relative paths name places beside the configuration file, never the
-        # process's working directory ; an absolute value
-        # is unchanged by the join.
         return (base_dir / value).resolve()
 
+    def managed(value: str) -> Path:
+        return _checked_path(base_dir / value) if offline else located(value)
+
+    world_root = managed(raw["world_root"])
+    corpus_roots = tuple(managed(value) for value in raw["corpus_roots"])
+    write_root = managed(raw["write_root"]) if "write_root" in raw else None
     store_root, *read_roots = _unique_store_roots(
         located(raw["store_root"]), tuple(located(value) for value in read_store_roots))
 
@@ -311,9 +356,7 @@ def load_config(path: Path) -> ScienceConfig:
     plans = tuple(plan for _, plan in local if plan is not None)
     for plan in plans:
         validate_plan(plan, profile)
-    corpus_roots = tuple(located(value) for value in raw["corpus_roots"])
-    if "write_root" in raw:
-        write_root = located(raw["write_root"])
+    if write_root is not None:
         if write_root not in corpus_roots:
             _refuse(f"config write_root {write_root} is not one of corpus_roots")
     elif len(corpus_roots) == 1:
@@ -321,6 +364,10 @@ def load_config(path: Path) -> ScienceConfig:
     else:
         _refuse(f"config names {len(corpus_roots)} corpus_roots and no write_root; "
                 "name the one the session writes")
+    available = tuple(contract for contract, _ in local + readable)
+    acquisition = AcquisitionBounds.from_mapping(acquire)
+    if offline:
+        return RepinConfig(raw["world_id"], world_root, corpus_roots, write_root, available, profile)
     operations_root = located(raw["operations_root"])
     sharing_root = located(raw["sharing_root"]) if "sharing_root" in raw else None
     if sharing_root is not None:
@@ -348,8 +395,6 @@ def load_config(path: Path) -> ScienceConfig:
         if "service_socket" in raw
         else operations_root / "service.sock"
     )
-    world_root = located(raw["world_root"])
-    acquisition = AcquisitionBounds.from_mapping(acquire)
     attended_scope = {
         "settings": {name: value for name, value in raw.items() if name != "service_socket"},
         "paths": list(map(str, (world_root, operations_root, write_root, store_root, *corpus_roots, *read_roots))),
@@ -375,7 +420,7 @@ def load_config(path: Path) -> ScienceConfig:
         write_root=write_root,
         plans=plans,
         default_project=default_project,
-        available_contracts=tuple(contract for contract, _ in local + readable),
+        available_contracts=available,
         sharing_root=sharing_root,
         accept=tuple(accept),
         fetch=fetch,
@@ -398,10 +443,17 @@ def resolve_config_path(cli_value: str | None, env: Mapping[str, str] | None = N
 
 
 def _base_pin_message(root: Path, pinned: str, shipped: str) -> str:
-    return (
+    reason = (
         f"Corpus manifest {root / 'corpus.yaml'} pins base {pinned}. "
         f"The corpus cannot be read under the shipped base {shipped}. "
-        "Beliefs provides neither a compatibility reader nor a migration. "
+    )
+    if supports_base_repin(pinned, shipped):
+        return reason + (
+            "Back up the complete world and take it offline before checking eligibility "
+            "with science-repin-base prepare."
+        )
+    return reason + (
+        "Beliefs provides neither a compatibility reader nor a migration for this pair. "
         "To use the shipped base, recreate the records in a new corpus. "
         "Where identities change, this is a new measurement."
     )

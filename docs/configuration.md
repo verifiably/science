@@ -88,9 +88,10 @@ retired v1 grammar. Replace it with a new genesis in the current grammar.
 Conversion and cross-base succession are unavailable.
 
 If a readable corpus manifest pins a different base, the corpus cannot be read
-under the shipped base. Beliefs provides neither a compatibility reader nor a
-migration. To use the shipped base, recreate the records in a new corpus.
-Where identities change, this is a new measurement.
+under the shipped base. The exact Science v6 to shipped v7 pair can be
+[qualified offline](#offline-base-maintenance). For unsupported pairs, use
+the matching software or recreate records in a new corpus. Where identities
+change, this is a new measurement.
 
 A corpus's namespaces are fixed at adoption. A domain pin can move to its
 immediate successor on the same base. A world can hold further corpora with
@@ -179,3 +180,48 @@ a positive integer with a default of 67,108,864 bytes (64 MiB). It counts
 the converted log and all declared original journals together. Member data
 has its own byte budget. Raise the evidence limit for larger journals after
 allowing for the extra memory needed to decode and seal them.
+
+## Offline base maintenance
+
+`science-repin-base` is a separate executable. Neither a Science session nor a
+regular command performs a base change. Authority to change the world must
+be arranged separately. Finish outstanding publications with the original
+software and take readers, builds, services and writers offline across all
+hosts. Back up the entire consistent world, all corpora, metadata siblings,
+store, operations, configurations and old software. Verify restoration in
+isolation before proceeding.
+
+Supply an explicit configuration covering exactly the live admissions, with
+one writable carrier each. Declare `write_root` for multiple corpora. The writer
+profile must match the target pins. Paths relative to the configuration are
+anchored beside it. Avoid links, aliases, parent traversal and overlapping roots.
+Omit `sharing_root`. The loader validates `accept`, `fetch` and `keep` without
+acting on them. No socket, service or session ledger is involved.
+
+Use fresh output names outside managed storage. The examples assume a shell
+where the descriptor limit can be raised for coherent disk capture.
+
+```sh
+(ulimit -n 8192 && science-repin-base prepare --config world.toml --actor Ada > request.json)
+```
+
+Check for zero exit status. Keep the exact request and the SHA-256 printed on
+standard error separately. Review coverage, before and after states, record
+counts, file hashes, target profiles and missing registers. An audit without
+derivation evidence cannot establish scientific equivalence. For an authorized
+move, substitute the saved digest for HEX.
+
+```sh
+(ulimit -n 8192 && science-repin-base apply --config world.toml --actor Ada --request request.json --sha256 HEX > receipt.json)
+```
+
+Recovery can settle prior corpus work even if apply refuses. A failure can
+leave a mixed world. Keep it offline, preserve evidence and retry the same
+apply with the original bytes, digest, actor and configuration and a fresh
+output path. Never regenerate a request in a mixed world. Only a successful
+exit with a complete receipt establishes verified readback. Repeating apply
+before further activity returns the same receipt. The chain records each
+replacement without authenticating the supplied actor. If verification cannot
+complete, restore the entire verified backup under separate authorization.
+Reopen from scratch with matching software. Published epochs can report drift
+and require a separate rebuild for current use.

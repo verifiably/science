@@ -392,6 +392,7 @@ def test_corpus_manifest_with_a_different_base_calls_for_recreating_records(tmp_
     assert str(root) in refusal.message and old_pin in refusal.message
     assert f"science:{config.profile.base_contract_identity}" in refusal.message
     assert "compatibility reader" in refusal.message and "migration" in refusal.message
+    assert "science-repin-base" not in refusal.message
     assert "recreate the records in a new corpus" in refusal.message
     assert "new measurement" in refusal.message and "identities change" in refusal.message
 
