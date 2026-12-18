@@ -83,10 +83,48 @@ docs:
 # What a fresh checkout or worktree needs before tests run: link sibling checkouts
 # into `.siblings/` and sync the Python environment (refreshing editable sibling `.pth`
 # paths after any checkout move). Idempotent.
-setup_cmd := "python3 tools/tt link-siblings beliefs atoms nodes && (cd python && uv sync --frozen --reinstall-package verifiably-beliefs --reinstall-package verifiably-atoms --reinstall-package verifiably-nodes)"
+setup_cmd := "python3 tools/tt link-siblings beliefs atoms nodes refs && (cd python && uv sync --frozen --reinstall-package verifiably-beliefs --reinstall-package verifiably-atoms --reinstall-package verifiably-nodes --reinstall-package verifiably-refs)"
 
 setup:
     {{tt}} setup -- sh -c '{{setup_cmd}}'
+
+# A locked workflow project installs the library under python/crosswalk from wheels it pins
+# by path and sha256, together with the refs and nodes checkouts the library runs on. It
+# keeps the files: a later build with another hatchling release need not give the same
+# bytes. Each printed line is a digest, a wheel and the commit it was built from.
+# Build the workflow library wheel, with refs and nodes, into the directory given.
+crosswalk-wheels out:
+    {{tt}} crosswalk-wheels -- just _crosswalk-wheels "$1"
+
+[private]
+_crosswalk-wheels out:
+    #!/bin/sh
+    set -eu
+    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
+    out=$(realpath -m -- "$1")
+    mkdir -p "$out"
+    refs=.siblings/refs
+    want=$(cd "$refs/registry" && sha256sum -- *)
+    have=$(cd "$refs/python/src/refs/data" 2>/dev/null && sha256sum -- *) || have=
+    if [ "$want" != "$have" ]; then
+        echo "crosswalk-wheels: the refs package copy of the registry is missing or stale; run just registry-sync in refs" >&2
+        exit 1
+    fi
+    if ls "$out" | grep -q "\\.whl$"; then
+        echo "crosswalk-wheels: $out already holds a wheel; give a directory without one" >&2
+        exit 1
+    fi
+    for built in python/crosswalk:verifiably_science_crosswalk "$refs/python:verifiably_refs" .siblings/nodes/python:verifiably_nodes; do
+        source=${built%:*}
+        top=$(git -C "$source" rev-parse --show-toplevel)
+        if [ -n "$(git -C "$top" status --porcelain)" ]; then
+            echo "crosswalk-wheels: $top has uncommitted changes; a wheel is named by the commit it was built from" >&2
+            exit 1
+        fi
+        (cd "$source" && env -u SOURCE_DATE_EPOCH uv build --wheel --quiet --out-dir "$out")
+        wheel=$(cd "$out" && ls "${built#*:}"-*.whl)
+        printf "%s  %s  %s\n" "$(sha256sum -- "$out/$wheel" | cut -d" " -f1)" "$wheel" "$(git -C "$top" rev-parse HEAD)"
+    done
 
 # Link bin/science to ~/.local/bin/science so `science ...` runs from any directory.
 # Idempotent. Main checkout only: a link into a worktree breaks when the worktree is

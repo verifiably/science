@@ -52,6 +52,13 @@ jobs:
           repository: verifiably/nodes
           ref: 527a271721995f55b2311ac4957c09f4f1f3204e
           path: nodes
+      # The workflow library under python/crosswalk parses identifiers with this refs revision.
+      - name: Check out refs
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: verifiably/refs
+          ref: 274c5c5a914ebafa63bcc3d8a664930b888feda6
+          path: refs
       - name: Check out the closing-check consumer for conformance tests
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
@@ -66,6 +73,9 @@ jobs:
           cache-dependency-glob: "science/python/uv.lock"
       - name: Set up just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3
+      - name: Hydrate refs registry
+        working-directory: refs
+        run: just registry-sync
       - name: Prepare coverage evidence
         run: |
           evidence="${RUNNER_TEMP}/science-ci-evidence"
@@ -76,12 +86,13 @@ jobs:
             printf 'beliefs %s\n' "$(git -C "${GITHUB_WORKSPACE}/beliefs" rev-parse HEAD)"
             printf 'atoms %s\n' "$(git -C "${GITHUB_WORKSPACE}/atoms" rev-parse HEAD)"
             printf 'nodes %s\n' "$(git -C "${GITHUB_WORKSPACE}/nodes" rev-parse HEAD)"
+            printf 'refs %s\n' "$(git -C "${GITHUB_WORKSPACE}/refs" rev-parse HEAD)"
             printf 'autonomy %s\n' "$(git -C "${GITHUB_WORKSPACE}/autonomy" rev-parse HEAD)"
             printf '\n[test modules]\n'
             find tests -maxdepth 2 -name 'test_*.py' | sort
           } > "${evidence}/module-inventory.txt"
       - name: Link sibling checkouts
-        run: python3 ../tools/tt link-siblings beliefs atoms nodes
+        run: python3 ../tools/tt link-siblings beliefs atoms nodes refs
       - name: Install Python dependencies
         run: uv sync --frozen
       - name: Run Python hygiene and test suite

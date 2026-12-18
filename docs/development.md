@@ -7,7 +7,7 @@ and handler authority; [sessions](sessions.md) is invocation authority. The
 
 ## Set up and add a command
 
-Use sibling atoms, nodes and beliefs source checkouts and the README's frozen
+Use sibling atoms, nodes, beliefs and refs source checkouts and the README's frozen
 install. Install hooks with `git config core.hooksPath .githooks`; keep worktree
 editable dependency paths resolving to the intended sibling revisions. Never
 substitute an unrelated environment to make a failing setup appear hydrated.
@@ -51,13 +51,14 @@ reproduce this build.
 | beliefs | `d1b840e439d224febf84bd6350e2963bc2b55b69` |
 | atoms | `855dbaa882a2de755d15b625822e448cba7489d5` |
 | nodes | `527a271721995f55b2311ac4957c09f4f1f3204e` |
+| refs | `274c5c5a914ebafa63bcc3d8a664930b888feda6` |
 
 To upgrade, choose and record a replacement tuple. Verify that each exact commit
 is published and resolvable in its GitHub repository before accepting the tuple;
 a local commit alone cannot supply a hosted checkout. Align the local sibling
 checkouts (isolated sibling worktrees are supported), then run `uv sync --frozen`
 from `python/`. Confirm installed editable source paths and Git revisions before
-using test results. Update all three CI refs together, run affected focused checks,
+using test results. Update the CI refs together, run affected focused checks,
 hygiene and the required certified fast/full routes below, then obtain passing
 Python 3.11 and 3.13 hosted evidence for that exact science build and tuple. Do not
 substitute floating HEADs or widen host skips when contract behavior fails.

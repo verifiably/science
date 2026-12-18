@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# The workflow library: importable inside a confined derive job without the Science
+# service, a world connection or a mutable checkout. It depends on refs alone and never
+# imports science or beliefs. `just crosswalk-wheel` builds the wheel a workflow project pins.
+[project]
+name = "verifiably-science-crosswalk"
+version = "0.1.0"
+description = "Offline gene crosswalks for workflows: build, load and resolve over held HGNC releases."
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["verifiably-refs"]
+
+[tool.uv.sources]
+verifiably-refs = { path = "../../.siblings/refs/python", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/science_crosswalk"]

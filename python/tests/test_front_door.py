@@ -223,6 +223,7 @@ def test_recipes_match_shared_contract(front_door: FrontDoor) -> None:
         "hook-pre-push",
         "hook-pre-push-fast",
         "install",
+        "crosswalk-wheels",
     }
 
 

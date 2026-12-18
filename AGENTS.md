@@ -83,6 +83,9 @@ dependency.
 - `commands/<name>/` — `command.toml` and `prompt.md` per command; `tools/cli.toml` is
   the authority for the surface.
 - `python/` — the package; tests under `python/tests/`.
+- `python/crosswalk/` — the workflow library `science_crosswalk`, a second distribution in the
+  Python root because workflow environments install it without Science; tests under
+  `python/tests/crosswalk/`. See `docs/crosswalk.md`.
 - The `project_*` handlers stay together in `python/src/science/commands/` because `schema.handler_module` maps each command directly to a module there by replacing hyphens with underscores.
 - `bin/science` — the launcher `just install` links into `~/.local/bin`; it runs
   `python/.venv/bin/science` of the checkout the link points into.

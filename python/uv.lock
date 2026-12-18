@@ -1443,7 +1443,7 @@ dev = [
 
 [[package]]
 name = "verifiably-nodes"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "../.siblings/nodes/python" }
 dependencies = [
     { name = "pydantic" },
@@ -1456,6 +1456,31 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "rfc8785", specifier = ">=0.1.4,<0.2" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pyright", specifier = ">=1.1.390" },
+    { name = "pytest", specifier = ">=9.0" },
+    { name = "pytest-testmon", specifier = ">=2.2.0" },
+    { name = "ruff", specifier = ">=0.15.7" },
+]
+
+[[package]]
+name = "verifiably-refs"
+version = "0.1.0"
+source = { editable = "../.siblings/refs/python" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "rfc8785" },
+    { name = "verifiably-nodes" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.0" },
+    { name = "rfc8785", specifier = ">=0.1.4,<0.2" },
+    { name = "verifiably-nodes", editable = "../.siblings/refs/.siblings/nodes/python" },
 ]
 
 [package.metadata.requires-dev]
@@ -1480,6 +1505,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-testmon" },
     { name = "pytest-xdist" },
+    { name = "verifiably-science-crosswalk" },
 ]
 
 [package.metadata]
@@ -1493,7 +1519,19 @@ dev = [
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-testmon", specifier = ">=2.3.0" },
     { name = "pytest-xdist", specifier = ">=3.6" },
+    { name = "verifiably-science-crosswalk", editable = "crosswalk" },
 ]
+
+[[package]]
+name = "verifiably-science-crosswalk"
+version = "0.1.0"
+source = { editable = "crosswalk" }
+dependencies = [
+    { name = "verifiably-refs" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "verifiably-refs", editable = "../.siblings/refs/python" }]
 
 [[package]]
 name = "wrapt"
