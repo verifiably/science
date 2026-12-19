@@ -68,3 +68,12 @@ def test_a_key_that_is_not_text_is_refused():
     with pytest.raises(CrosswalkError) as caught:
         string_parameters({1: "a"})
     assert caught.value.code == "parameters"
+
+
+def test_a_uniprot_release_bound_bare_is_refused_with_the_way_to_bind_it():
+    # Python reads 2026_04 as the integer 202604, and so does Snakemake.
+    with pytest.raises(CrosswalkError) as caught:
+        string_parameters(parse_config(["uniprot_release=2026_04"]))
+    assert (caught.value.code, caught.value.key) == ("parameters", "uniprot_release")
+    assert "single quotes with a space outside each" in caught.value.detail
+    assert string_parameters(parse_config(["uniprot_release= '2026_04' "])) == {"uniprot_release": "2026_04"}

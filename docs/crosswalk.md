@@ -52,6 +52,14 @@ in single quotes with a space outside each, and double any single quote inside i
 --config "key_column= 'Symbol #2' "
 ```
 
+A UniProtKB release is the one pin that needs this form. Snakemake reads `2026_04`
+as the number 202604, so a protein or deletion job bound with a bare release is
+refused, and the binding is written:
+
+```sh
+--config "uniprot_release= '2026_04' "
+```
+
 The spaces keep the quotes from being stripped, and YAML then returns the text
 between them. This carries any text without a line break into a job that runs in the
 main Snakemake process, as `science derive` and `--force-use-threads` run it. Each
