@@ -371,6 +371,13 @@ def test_no_permission_accepts_the_symbol_through_the_gene_id(gene_index):
 
 # --- job configuration --------------------------------------------------------------------------
 
+def test_a_scheme_of_no_tier_is_refused_with_the_schemes_that_are():
+    with pytest.raises(CrosswalkError) as caught:
+        Column("s", "taxon")
+    assert caught.value.code == "mapping-plan"
+    assert "not a key scheme of any tier" in caught.value.detail and "uniprot.isoform" in caught.value.detail
+
+
 @pytest.mark.parametrize("build", [
     lambda: Column("", "hgnc.symbol"),
     lambda: Column("s", "uniprot", "exact-version"),

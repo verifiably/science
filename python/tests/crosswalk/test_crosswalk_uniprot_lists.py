@@ -146,6 +146,38 @@ def test_a_truncated_or_missing_compressed_list_is_refused(tmp_path):
     assert caught.value.code == "malformed-list"
 
 
+def test_a_short_list_with_no_final_line_feed_is_refused_at_its_last_record(tmp_path):
+    # The whole list arrives in one read, so the unfinished record is not the first of its block.
+    with pytest.raises(CrosswalkError) as caught:
+        scan(tmp_path, deleted_bytes("delac_sp.txt", DELETED_SWISSPROT, footer=False)[:-1])
+    assert caught.value.code == "malformed-list"
+    assert caught.value.positions == ({"role": "deleted-swissprot", "record": 2},)
+
+
+def test_a_line_longer_than_the_limit_is_refused_before_it_is_held(tmp_path, monkeypatch):
+    # No accession is this long in a real list; the small limit shows that an unbroken line is not gathered whole.
+    monkeypatch.setattr(accession_lists, "_CHUNK", 1)
+    monkeypatch.setattr(accession_lists, "_HEADER_LIMIT", 512)
+    monkeypatch.setattr(accession_lists, "_LINE_LIMIT", 4)
+    listed = deleted_bytes("delac_sp.txt", [f"P{number:05d}" for number in range(200)])
+    with pytest.raises(CrosswalkError) as caught:
+        scan(tmp_path, listed)
+    assert caught.value.code == "malformed-list" and "line feed" in caught.value.detail
+    monkeypatch.setattr(accession_lists, "_LINE_LIMIT", 6)
+    assert scan(tmp_path, listed).listed == 200
+
+
+def test_a_closing_notice_longer_than_the_limit_is_refused(tmp_path, monkeypatch):
+    # Every added line is one the notice may hold, so only the bound on what follows the records refuses it.
+    monkeypatch.setattr(accession_lists, "_CHUNK", 64)
+    monkeypatch.setattr(accession_lists, "_HEADER_LIMIT", 512)
+    listed = deleted_bytes("delac_sp.txt", DELETED_SWISSPROT)
+    assert scan(tmp_path, listed).listed == 2
+    with pytest.raises(CrosswalkError) as caught:
+        scan(tmp_path, listed + b"-----\n" * 200)
+    assert (caught.value.code, caught.value.positions) == ("malformed-list", ())
+
+
 @pytest.mark.parametrize("pattern", ["[A-Z0-9]+", "^[A-Z0-9]+", None])
 def test_a_missing_or_unanchored_pattern_is_refused(tmp_path, pattern):
     with pytest.raises(CrosswalkError) as caught:

@@ -177,3 +177,56 @@ def test_every_one_place_corruption_of_a_manifest_is_refused_by_name(make_unipro
     bare, refused = unlocated(document, read)
     assert bare == []
     assert refused > 300
+
+
+# --- what each manifest and metalink check refuses by its own code ---------------------------------
+
+def _metalink(old: bytes, new: bytes) -> bytes:
+    held = synthetic_proteins.metalink_bytes(synthetic_proteins.idmapping_bytes())
+    assert held.count(old) == 1
+    return held.replace(old, new)
+
+
+_SIZE = b"<size>%d</size>" % len(synthetic_proteins.idmapping_bytes())
+_MD5 = synthetic_proteins.metalink_bytes(synthetic_proteins.idmapping_bytes()).split(b'<hash type="md5">')[2][:32]
+
+
+@pytest.mark.parametrize("metalink", [
+    _metalink(_SIZE, b"<size>12x</size>"),
+    _metalink(_SIZE, b""),
+    _metalink(b'<hash type="md5">' + _MD5 + b"</hash>", b""),
+    _metalink(b'<hash type="md5">' + _MD5 + b"</hash>", b'<hash type="md5">' + _MD5 + b'</hash><hash type="md5">' + _MD5 + b"</hash>"),
+    _metalink(_MD5, _MD5.upper() if _MD5.upper() != _MD5 else b"G" * 32),
+], ids=["the size is not a number", "no size", "no MD5", "two MD5 values", "the MD5 is not lower-case hex"])
+def test_a_metalink_entry_without_one_size_and_one_md5_is_refused(make_uniprot, metalink):
+    with pytest.raises(CrosswalkError) as caught:
+        make_uniprot(metalink_bytes=metalink)
+    assert (caught.value.code, caught.value.table) == ("release-evidence", "metalink")
+
+
+@pytest.mark.parametrize(("change", "code"), [
+    (lambda manifest: manifest.update(schema="science-crosswalk/uniprot-source/2"), "source-schema"),
+    (lambda manifest: manifest.update(authority="hgnc"), "source-authority"),
+    (lambda manifest: manifest.update(package="deletions"), "source-authority"),
+    (lambda manifest: manifest["files"][0].update(format="uniprot-idmapping-dat/2"), "source-format"),
+    (lambda manifest: manifest["files"][0].update(compression="none"), "source-format"),
+    (lambda manifest: manifest["files"][0].update(scope="global"), "source-format"),
+    (lambda manifest: manifest["files"][0].update(bytes=float(manifest["files"][0]["bytes"])), "source-fields"),
+    (lambda manifest: manifest["files"][0].update(sha256=manifest["files"][0]["sha256"].upper()), "source-fields"),
+    (lambda manifest: manifest["files"][0]["evidence"].update(
+        sha256=manifest["files"][0]["evidence"]["sha256"] + "\n"), "source-fields"),
+    (lambda manifest: manifest["files"][1].update(release="2026_03"), "source-release"),
+    (lambda manifest: manifest["files"][1]["evidence"].update(manifest["files"][0]["evidence"]), "source-path"),
+    (lambda manifest: manifest["files"][1]["evidence"].update(path="uniprot/source.json"), "source-path"),
+], ids=["another schema", "another authority", "the other package", "another format revision", "another compression",
+        "another scope", "bytes as a decimal", "a digest in another case", "a digest with a line end",
+        "one file of another release", "one evidence file listed twice", "the manifest listed as evidence"])
+def test_a_manifest_that_misstates_itself_or_a_file_is_refused_by_its_own_code(make_uniprot, change, code):
+    package = make_uniprot()
+    path = package.root / "uniprot/source.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    change(manifest)
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(CrosswalkError) as caught:
+        read_uniprot(package.root)
+    assert (caught.value.code, caught.value.table) == (code, "source")

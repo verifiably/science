@@ -97,6 +97,14 @@ def test_a_line_that_is_not_canonical_is_refused(built_proteins, name):
 
 # --- the manifest -------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("records", [0, 2])
+def test_a_manifest_of_other_than_one_record_is_refused(built_proteins, records):
+    path = built_proteins.root / "proteins/manifest.json"
+    path.write_bytes(path.read_bytes() * records)
+    error = refused(built_proteins.root, address_of(built_proteins.root))
+    assert (error.code, error.table) == ("schema", "manifest")
+
+
 @pytest.mark.parametrize(("change", "code"), [
     (lambda m: m.update(schema="science-crosswalk/proteins/2"), "schema"),
     (lambda m: m.update(rules=1), "rules-version"),
@@ -201,6 +209,7 @@ def test_a_registry_that_parses_protein_keys_differently_is_refused(built_protei
      "conflicting-state"),
     ("uniprot:O00633", lambda r: r["targets"].reverse(), "unsorted"),
     ("uniprot:O00633", lambda r: r["targets"][0].update(scope="human-index"), "conflicting-state"),
+    ("uniprot:O00633", lambda r: r["targets"][0].update(scope="mouse-index"), "conflicting-state"),
     ("uniprot:O00633", lambda r: r["targets"].pop(1), "conflicting-state"),
     ("uniprot:O00633", lambda r: r["source"].update(role="idmapping"), "row-fields"),
 ])
