@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 # The workflow library: importable inside a confined derive job without the Science
 # service, a world connection or a mutable checkout. It depends on refs alone and never
-# imports science or beliefs. `just crosswalk-wheel` builds the wheel a workflow project pins.
+# imports science or beliefs. `just crosswalk-wheels` builds the wheels a workflow project pins.
 [project]
 name = "verifiably-science-crosswalk"
 version = "0.1.0"

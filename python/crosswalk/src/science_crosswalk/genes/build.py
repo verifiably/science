@@ -18,6 +18,7 @@ from science_crosswalk.genes.keys import (
     parses,
     scheme_records,
 )
+from science_crosswalk.genes.replacements import refuse_cycles
 from science_crosswalk.hgnc_source import (
     COMPLETE_REQUIRED,
     ApprovedRecord,
@@ -26,6 +27,7 @@ from science_crosswalk.hgnc_source import (
     parse_withdrawn,
     read_source,
 )
+from science_crosswalk.staged import refuse_unlisted
 
 __all__ = ["EXCLUSIONS_NAME", "GENES_SCHEMA", "GENE_FILES", "MANIFEST_NAME", "ROWS_NAME", "RULES_VERSION", "build_genes"]
 
@@ -139,6 +141,12 @@ def _approved_row(
     }
 
 
+def _check_symbol(source: ApprovedRecord | RetiredRecord, role: str, gene: str) -> None:
+    if not source.symbol:
+        raise CrosswalkError("missing-symbol", "every entry has a symbol", table=role, key=gene,
+                             positions=[_position(role, source.record, "symbol")])
+
+
 def _retired_status(source: RetiredRecord, gene: str) -> str:
     position = [_position("withdrawn", source.record)]
     if source.status == "Entry Withdrawn":
@@ -153,27 +161,6 @@ def _retired_status(source: RetiredRecord, gene: str) -> str:
         return "merged" if len(set(source.successors)) == 1 else "split"
     raise CrosswalkError("unknown-status", f"unknown withdrawn status {source.status!r}", table="withdrawn",
                          key=gene, positions=position)
-
-
-def _check_cycles(rows: dict[str, dict[str, Any]]) -> None:
-    """Refuse a replacement path that returns to an entry already on it."""
-    settled: set[str] = set()
-    for start in sorted(rows):
-        on_path = {start}
-        stack = [(start, iter([r["id"] for r in rows[start]["replacements"]]))]
-        while stack:
-            node, successors = stack[-1]
-            following = next(successors, None)
-            if following is None:
-                stack.pop()
-                on_path.discard(node)
-                settled.add(node)
-            elif following in on_path:
-                raise CrosswalkError("replacement-cycle", f"the replacements return to {following}", table="rows",
-                                     key=start, positions=[rows[start]["source"]])
-            elif following not in settled:
-                stack.append((following, iter([r["id"] for r in rows[following]["replacements"]])))
-                on_path.add(following)
 
 
 def _versions() -> dict[str, Any]:
@@ -197,6 +184,7 @@ def build_genes(
 
     The three pins are explicit: `hgnc_dataset` is H's dataset address, `hgnc_release` the date of
     the complete set and `withdrawn_date` the date of the withdrawn file, the same or earlier.
+    `inputs` holds H and nothing else.
     Every check runs before the first byte is written. Returns the manifest.
     """
     registry = registry or refs.Registry.default()
@@ -204,6 +192,7 @@ def build_genes(
     if source.address != hgnc_dataset:
         raise CrosswalkError("input-identity", f"the staged package is {source.address}, not the pinned "
                              f"{hgnc_dataset}", table="source")
+    refuse_unlisted(inputs, source.resources)
     if source.dates != {"complete": hgnc_release, "withdrawn": withdrawn_date}:
         raise CrosswalkError("release-mismatch", f"the staged package holds {source.dates}, not complete "
                              f"{hgnc_release} with withdrawn {withdrawn_date}", table="source")
@@ -233,6 +222,7 @@ def build_genes(
                                  f"{record.status!r}", table="complete", key=gene,
                                  positions=[_position("complete", record.record)])
         claim(gene, "complete", record.record)
+        _check_symbol(record, "complete", gene)
         rows[gene] = _approved_row(record, gene, registry, tallies["complete"], exclusions)
 
     reported: dict[str, list[tuple[str, str, str]]] = {}
@@ -241,6 +231,7 @@ def build_genes(
     for record in retired:
         gene = canonical_hgnc_id(record.hgnc_id, registry, table="withdrawn", record=record.record)
         claim(gene, "withdrawn", record.record)
+        _check_symbol(record, "withdrawn", gene)
         status = _retired_status(record, gene)
         by_status[status] += 1
         _labels([record.symbol], registry=registry, role="withdrawn", record=record.record, owner=gene,
@@ -281,7 +272,7 @@ def build_genes(
             targets["approved" if found["status"] == "approved" else "retired"] += 1
             rows[gene]["replacements"].append({"id": target, "symbol": symbol, "status": found["status"]})
         rows[gene]["replacements"].sort(key=lambda replacement: replacement["id"])
-    _check_cycles(rows)
+    refuse_cycles(rows)
 
     for role_tallies in tallies.values():
         for field, tally in role_tallies.items():

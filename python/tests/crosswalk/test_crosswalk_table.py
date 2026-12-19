@@ -1,6 +1,8 @@
 """The mapping job a workflow rule calls: one held tab-separated table in, `mapping.jsonl` out."""
 from __future__ import annotations
 
+import tracemalloc
+
 import pytest
 
 from science_crosswalk import CrosswalkError, dataset_address, map_table
@@ -142,12 +144,37 @@ def test_a_malformed_table_aborts_the_job(staged, tmp_path, data, code):
     assert caught.value.code == code and not (tmp_path / "out").exists()
 
 
-def test_a_staged_file_outside_the_declared_inventory_is_refused(staged, tmp_path):
+@pytest.mark.parametrize("stray", ["annotations/stray.tsv", "genes/stray.tsv"])
+def test_a_staged_file_outside_the_declared_inventory_is_refused(staged, tmp_path, stray):
     inputs, parameters = staged()
-    (inputs / "annotations" / "stray.tsv").write_bytes(b"ID\n")
+    (inputs / stray).write_bytes(b"ID\n")
     with pytest.raises(CrosswalkError) as caught:
         map_table(inputs, tmp_path / "out", parameters)
     assert caught.value.code == "input-identity"
+
+
+def test_a_large_resource_beside_the_table_is_never_held_in_memory(staged, tmp_path):
+    inputs, parameters = staged()
+    table = (inputs / RESOURCE).read_bytes()
+    large = bytes(32 * 1024 * 1024)
+    (inputs / "annotations" / "large.bin").write_bytes(large)
+    parameters["input_dataset"] = dataset_address([digest_of(table), digest_of(large)])
+    del large
+    tracemalloc.start()
+    try:
+        map_table(inputs, tmp_path / "out", parameters)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 8 * 1024 * 1024
+
+
+def test_a_double_quote_is_an_ordinary_character(staged, tmp_path):
+    data = b'ID\tGene Symbol\n"p1"\t"NSD2"\n'
+    inputs, parameters = staged(data, key_split=None)
+    map_table(inputs, tmp_path / "out", parameters)
+    line, = read_lines(tmp_path / "out" / "mapping.jsonl", table="mapping")
+    assert (line["source"]["row"], line["original"], line["accepted"]) == ('"p1"', '"NSD2"', False)
 
 
 def test_a_damaged_crosswalk_is_refused_before_the_first_lookup(staged, tmp_path):

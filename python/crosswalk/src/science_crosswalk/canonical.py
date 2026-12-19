@@ -9,11 +9,20 @@ from typing import Any, NoReturn
 
 from science_crosswalk.errors import CrosswalkError
 
-__all__ = ["dataset_address", "digest_of", "encode_line", "read_document", "read_lines", "write_document", "write_lines"]
+__all__ = ["dataset_address", "digest_of", "digest_of_file", "encode_line", "read_document", "read_lines", "write_document", "write_lines"]
 
 
 def digest_of(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def digest_of_file(path: Path, *, table: str) -> str:
+    """The digest of a file's bytes, read in blocks so that its size never reaches memory."""
+    try:
+        with path.open("rb") as file:
+            return "sha256:" + hashlib.file_digest(file, "sha256").hexdigest()
+    except OSError as error:
+        raise CrosswalkError("unreadable", f"{path.name}: {error.strerror}", table=table) from error
 
 
 def dataset_address(digests: Iterable[str]) -> str:

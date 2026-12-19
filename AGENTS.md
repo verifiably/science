@@ -58,9 +58,11 @@ dependency.
 - Remote CI and certified-host split: `.github/workflows/ci.yml` (`CI`) runs
   `TT_FORCE=1 VERIFIABLY_UNCERTIFIED_HOST=1 just ci-python` on `ubuntu-latest` for Python
   3.11 and 3.13 on every branch push (`branches: ["**"]`), `workflow_dispatch`, and fork
-  `pull_request` events, checking out beliefs, atoms, and nodes beside `science` and
-  uploading 30-day JUnit and module-inventory artifacts. `VERIFIABLY_UNCERTIFIED_HOST=1`
-  converts only `atoms.core.errors.CapabilityUnavailable` (direct or direct `__cause__` on
+  `pull_request` events, checking out beliefs, atoms, nodes, refs, and autonomy (the
+  closing-check consumer) beside `science`, hydrating the refs package's registry copy
+  with refs' own recipe, and uploading 30-day JUnit and module-inventory artifacts.
+  `VERIFIABLY_UNCERTIFIED_HOST=1` converts only
+  `atoms.core.errors.CapabilityUnavailable` (direct or direct `__cause__` on
   `nodes.core.errors.ExecutionError` or `science.refusal.Refused`) into a `pytest.skip`
   prefixed `certified tuple unavailable on this host:`; on the uncertified pilot, 532 of
   1,195 items pass across 41 modules while 663 items across 58 test modules skip (661 at

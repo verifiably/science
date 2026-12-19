@@ -139,11 +139,12 @@ def resolve(index: GeneIndex, taxon: int, tier: str, prefix: str, local: str, ve
     splits = [gene for gene in retired if index.rows[gene]["status"] == "split"]
     if splits:
         candidates = {gene: entry(gene) for gene in hits}
+        replacements: dict[str, dict[str, Any]] = {}
         for gene in splits:
             for replacement in index.rows[gene]["replacements"]:
                 candidates.setdefault(replacement["id"], entry(replacement["id"], "successor"))
-            part["replacements"] += _replacements(index, gene)
-        part["replacements"].sort(key=lambda replacement: replacement["reference"]["id"])
+            replacements.update((found["reference"]["id"], found) for found in _replacements(index, gene))
+        part["replacements"] = [replacements[gene] for gene in sorted(replacements)]
         return unresolved("ambiguous", "split-history", [candidates[gene] for gene in sorted(candidates)])
     # 3. HGNC history that agrees: every retired hit merged, by single merges, into the one approved hit.
     if len(approved) == 1 and retired:

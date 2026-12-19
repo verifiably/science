@@ -13,6 +13,7 @@ from science_crosswalk.canonical import dataset_address, decode_lines, digest_of
 from science_crosswalk.errors import CrosswalkError
 from science_crosswalk.genes.build import EXCLUSIONS_NAME, GENES_SCHEMA, MANIFEST_NAME, ROWS_NAME, RULES_VERSION
 from science_crosswalk.genes.keys import TAXON, ensembl_gene, is_positive_integer, parses, scheme_records
+from science_crosswalk.genes.replacements import refuse_cycles
 
 __all__ = ["GeneIndex", "MergePath", "SymbolHit", "load_genes"]
 
@@ -21,11 +22,24 @@ _MANIFEST_FIELDS = frozenset({
     "schema", "rules", "taxon", "inputs", "source", "releases", "coverage", "registry", "vocabularies", "builder",
     "checks", "counts", "files",
 })
+# Every value the checks below read, by its place in the manifest.
+_MANIFEST_VALUES: tuple[tuple[str, type], ...] = (
+    ("source.files", list),
+    ("releases.hgnc", str),
+    ("releases.withdrawn_date", str),
+    ("coverage.retirements_through", str),
+    ("registry.fingerprint", str),
+    ("registry.schemes", dict),
+    ("counts.rows", int),
+    ("counts.exclusions", int),
+    ("counts.complete.records", int),
+    ("counts.withdrawn.by_status", dict),
+)
 _ROW_FIELDS = frozenset({
     "taxon", "id", "status", "symbol", "previous", "aliases", "ensembl", "ncbigene", "collapsed", "uniprot_raw",
     "replacements", "source",
 })
-_EXCLUSION_FIELDS = frozenset({"role", "record", "owner", "field", "position", "raw", "reason"})
+_EXCLUSION_FIELDS = {"role": str, "record": int, "owner": str, "field": str, "position": int, "raw": str, "reason": str}
 _EXCLUSION_REASONS = ("label-outside-grammar", "cross-reference-outside-tier")
 _SOURCE_ROLE = {"approved": "complete", "withdrawn": "withdrawn", "merged": "withdrawn", "split": "withdrawn"}
 
@@ -84,6 +98,22 @@ def _strictly_sorted(values: list[Any]) -> bool:
     return all(first < second for first, second in zip(values, values[1:]))
 
 
+def _check_manifest_values(manifest: dict[str, Any]) -> None:
+    """Refuse a manifest that lacks a value the checks read, or holds it as another type."""
+    def refuse(key: str, detail: str) -> CrosswalkError:
+        return CrosswalkError("schema", detail, table="manifest", key=key)
+
+    for place, kind in _MANIFEST_VALUES:
+        value: Any = manifest
+        for name in place.split("."):
+            value = value.get(name) if isinstance(value, dict) else None
+        if type(value) is not kind:
+            raise refuse(place, f"the manifest lacks this value or holds another type than {kind.__name__}")
+    for position, entry in enumerate(manifest["source"]["files"]):
+        if not isinstance(entry, dict) or not all(isinstance(entry.get(name), str) for name in ("role", "date")):
+            raise refuse(f"source.files[{position}]", "a source file entry names its role and its date")
+
+
 def _check_manifest(manifest: dict[str, Any], files: Mapping[str, bytes], registry: refs.Registry) -> None:
     def refuse(code: str, detail: str, key: str | None = None) -> CrosswalkError:
         return CrosswalkError(code, detail, table="manifest", key=key)
@@ -94,9 +124,11 @@ def _check_manifest(manifest: dict[str, Any], files: Mapping[str, bytes], regist
         raise refuse("rules-version", f"this reader applies rules {RULES_VERSION}, not {manifest['rules']!r}")
     if manifest["taxon"] != TAXON:
         raise refuse("taxon", f"the crosswalk must be for taxon {TAXON}")
+    _check_manifest_values(manifest)
     listed = manifest["files"]
-    if not isinstance(listed, list) or [entry.get("name") for entry in listed] != [EXCLUSIONS_NAME, ROWS_NAME]:
-        raise refuse("schema", "the manifest lists its two sibling data files by name")
+    if not isinstance(listed, list) or [entry.get("name") if isinstance(entry, dict) else None for entry in listed] != [
+            EXCLUSIONS_NAME, ROWS_NAME]:
+        raise refuse("schema", "the manifest lists its two sibling data files by name", "files")
     for entry in listed:
         data = files[entry["name"]]
         observed = {"name": entry["name"], "bytes": len(data), "sha256": digest_of(data),
@@ -120,6 +152,10 @@ def _check_manifest(manifest: dict[str, Any], files: Mapping[str, bytes], regist
                      "this crosswalk was built under; rebuild it under the pinned registry")
 
 
+def _holds_text(item: object, fields: set[str]) -> bool:
+    return isinstance(item, dict) and set(item) == fields and all(isinstance(value, str) for value in item.values())
+
+
 def _check_row(row: dict[str, Any], line: int, release: str, registry: refs.Registry,
                vocabularies: Mapping[str, refs.Vocabulary]) -> None:
     def refuse(code: str, detail: str) -> CrosswalkError:
@@ -139,8 +175,8 @@ def _check_row(row: dict[str, Any], line: int, release: str, registry: refs.Regi
         and isinstance(row["symbol"], str) and row["symbol"] != ""
         and (row["uniprot_raw"] is None or (isinstance(row["uniprot_raw"], str) and row["uniprot_raw"] != ""))
         and all(isinstance(item, str) for name in lists[:4] for item in row[name])
-        and all(isinstance(item, dict) and set(item) == {"field", "raw", "version"} for item in row["collapsed"])
-        and all(isinstance(item, dict) and set(item) == {"id", "symbol", "status"} for item in row["replacements"])
+        and all(_holds_text(item, {"field", "raw", "version"}) for item in row["collapsed"])
+        and all(_holds_text(item, {"id", "symbol", "status"}) for item in row["replacements"])
     )
     if not shaped:
         raise refuse("row-fields", "a row field has the wrong shape")
@@ -202,11 +238,11 @@ def _check_replacements(rows: Mapping[str, dict[str, Any]]) -> None:
 
 def _merge_paths(rows: Mapping[str, dict[str, Any]]) -> dict[str, MergePath]:
     """Follow single merges from each retired entry, refusing a path that returns to itself."""
+    refuse_cycles(rows)
     paths: dict[str, MergePath] = {}
     for gene, row in rows.items():
         if row["status"] == "approved":
             continue
-        _refuse_cycle(gene, rows)
         edges: list[tuple[str, str]] = []
         node = row
         while node["status"] == "merged":
@@ -215,23 +251,6 @@ def _merge_paths(rows: Mapping[str, dict[str, Any]]) -> dict[str, MergePath]:
             node = rows[target]
         paths[gene] = MergePath(tuple(edges), node["id"] if node["status"] == "approved" else None)
     return paths
-
-
-def _refuse_cycle(start: str, rows: Mapping[str, dict[str, Any]]) -> None:
-    on_path = {start}
-    stack = [(start, iter([r["id"] for r in rows[start]["replacements"]]))]
-    while stack:
-        node, successors = stack[-1]
-        following = next(successors, None)
-        if following is None:
-            stack.pop()
-            on_path.discard(node)
-        elif following in on_path:
-            raise CrosswalkError("replacement-cycle", f"the replacements return to {following}", table="rows",
-                                 key=start, positions=[rows[start]["source"]])
-        else:
-            on_path.add(following)
-            stack.append((following, iter([r["id"] for r in rows[following]["replacements"]])))
 
 
 def _check_exclusions(exclusions: list[dict[str, Any]], rows: Mapping[str, dict[str, Any]],
@@ -243,7 +262,9 @@ def _check_exclusions(exclusions: list[dict[str, Any]], rows: Mapping[str, dict[
     own_symbols: set[tuple[str, str]] = set()
     order = []
     for number, exclusion in enumerate(exclusions, start=1):
-        if set(exclusion) != _EXCLUSION_FIELDS or exclusion["reason"] not in _EXCLUSION_REASONS:
+        shaped = set(exclusion) == set(_EXCLUSION_FIELDS) and all(
+            type(exclusion[name]) is kind for name, kind in _EXCLUSION_FIELDS.items())
+        if not shaped or exclusion["reason"] not in _EXCLUSION_REASONS:
             raise refuse("exclusion-fields", f"an exclusion holds exactly {sorted(_EXCLUSION_FIELDS)}", number)
         owner = rows.get(exclusion["owner"])
         if owner is None or owner["source"] != {"role": exclusion["role"], "record": exclusion["record"]}:

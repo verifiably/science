@@ -7,12 +7,13 @@ from typing import Any
 
 import refs
 
-from science_crosswalk.canonical import dataset_address, digest_of
+from science_crosswalk.canonical import dataset_address, digest_of_file
 from science_crosswalk.errors import CrosswalkError
-from science_crosswalk.genes.build import EXCLUSIONS_NAME, MANIFEST_NAME, ROWS_NAME
+from science_crosswalk.genes.build import GENE_FILES
 from science_crosswalk.genes.index import load_genes
 from science_crosswalk.mapping import Column, Table, map_rows, write_mapping
 from science_crosswalk.policy import MATCH_PARAMETERS, Policy
+from science_crosswalk.staged import staged_files
 
 __all__ = ["MAPPING_NAME", "map_table"]
 
@@ -36,7 +37,8 @@ def _column(parameters: Mapping[str, str], role: str, scheme: str, rule: str) ->
 
 
 def _records(data: bytes, resource: str) -> tuple[list[str], list[list[str]]]:
-    """Read a plain tab-separated table: UTF-8, a header line, LF line ends, no quoting."""
+    """Read a plain tab-separated table: UTF-8, a header line and LF line ends. A double quote is an
+    ordinary character: there is no CSV quoting, so a quoted cell keeps its quotes."""
     def refuse(detail: str, number: int) -> CrosswalkError:
         return CrosswalkError("malformed-table", detail, table=resource, positions=(number,))
 
@@ -85,17 +87,15 @@ def map_table(inputs: Path, out: Path, parameters: Mapping[str, str], *,
     table = Table(parameters["input_dataset"], parameters["input_resource"], key, symbol)
 
     index = load_genes(inputs, expected=parameters["gene_crosswalk"], registry=registry)
-    crosswalk = {MANIFEST_NAME, ROWS_NAME, EXCLUSIONS_NAME}
-    staged = {path.relative_to(inputs).as_posix(): path for path in inputs.rglob("*") if path.is_file()}
-    held = {name: path.read_bytes() for name, path in sorted(staged.items()) if name not in crosswalk}
-    if not held or dataset_address(digest_of(data) for data in held.values()) != table.dataset:
+    held = {name: path for name, path in staged_files(inputs).items() if name not in GENE_FILES}
+    if not held or dataset_address(digest_of_file(path, table=name) for name, path in held.items()) != table.dataset:
         raise CrosswalkError("input-identity", f"the staged resources {sorted(held)} are not the inventory of "
                              f"{table.dataset}", table="mapping")
     if table.resource not in held:
         raise CrosswalkError("missing-resource", f"{table.resource!r} is not among the staged resources "
                              f"{sorted(held)}", table="mapping")
 
-    header, records = _records(held[table.resource], table.resource)
+    header, records = _records(held[table.resource].read_bytes(), table.resource)
     columns = [column.name for column in (key, symbol) if column is not None]
     row_column = parameters.get("row_column")
     for name in (*columns, *([row_column] if row_column is not None else [])):

@@ -231,6 +231,14 @@ def test_a_split_is_ambiguous_by_symbol_and_by_its_own_id(gene_index, key):
     assert ids(part["replacements"]) == ["hgnc:4823", "hgnc:4824"]
 
 
+def test_two_splits_of_one_symbol_name_a_shared_successor_once(make_index):
+    second = ("HGNC:132", "Merged/Split", "SPLT", "HGNC:4824|HBA2|Approved, HGNC:300|OTHER|Approved")
+    part = look(make_index(retired=(*RETIRED, second)), "hgnc.symbol:SPLT")
+    assert (part["outcome"], part["reasons"]) == ("ambiguous", ["split-history"])
+    assert ids(part["replacements"]) == ["hgnc:300", "hgnc:4823", "hgnc:4824"]
+    assert ids(part["candidates"]) == ["hgnc:131", "hgnc:132", "hgnc:300", "hgnc:4823", "hgnc:4824"]
+
+
 # --- several approved entries ------------------------------------------------------------------------
 
 

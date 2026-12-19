@@ -125,12 +125,13 @@ def _read_field(index: GeneIndex, column: Column, raw: str) -> _Field:
 
 
 def _union(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Every identity any part proposes, once each, with the parts and evidence that propose it."""
+    """Every identity any part proposes, once each, with the parts and evidence that propose it. The
+    entries a current symbol shadows count: the probe names them too."""
     union: dict[str, dict[str, Any]] = {}
     for part in parts:
         if "refusal" in part:
             continue
-        proposed = list(part["candidates"])
+        proposed = [*part["candidates"], *part["shadowed"]]
         if part["selected"] is not None:
             proposed.append({"reference": part["selected"], "match": part["match"], "status": part["status"],
                              "evidence": part["evidence"]})

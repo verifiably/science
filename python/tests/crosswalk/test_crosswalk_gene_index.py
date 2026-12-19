@@ -9,7 +9,9 @@ import refs
 from refs.registry import Amendment, LocalScheme
 from science_crosswalk import CrosswalkError, build_genes, dataset_address, load_genes, project_approved
 from science_crosswalk.canonical import digest_of, encode_line, read_lines
+from science_crosswalk.genes import index as gene_index_module
 
+from corruption import unlocated
 from synthetic_release import APPROVED
 
 NAMES = ("genes/exclusions.jsonl", "genes/manifest.json", "genes/rows.jsonl")
@@ -153,6 +155,67 @@ def test_a_manifest_that_disagrees_with_its_package_is_refused(genes, change, co
 
 
 @pytest.mark.parametrize(
+    ("change", "key"),
+    [
+        (lambda m: m["source"].pop("files"), "source.files"),
+        (lambda m: m["source"]["files"][1].pop("date"), "source.files[1]"),
+        (lambda m: m["source"]["files"][0].update(role=["complete"]), "source.files[0]"),
+        (lambda m: m["counts"].pop("rows"), "counts.rows"),
+        (lambda m: m["counts"].update(complete=[]), "counts.complete.records"),
+        (lambda m: m["registry"].pop("schemes"), "registry.schemes"),
+        (lambda m: m["coverage"].pop("retirements_through"), "coverage.retirements_through"),
+        (lambda m: m["releases"].update(hgnc=20250905), "releases.hgnc"),
+        (lambda m: m["releases"].pop("withdrawn_date"), "releases.withdrawn_date"),
+        (lambda m: m["files"].__setitem__(0, "genes/exclusions.jsonl"), "files"),
+    ],
+)
+def test_a_missing_or_mistyped_manifest_value_is_refused_by_its_place(genes, change, key):
+    root, _ = genes
+    address = reseal(root, manifest=change)
+    with pytest.raises(CrosswalkError) as caught:
+        load_genes(root, expected=address)
+    assert (caught.value.code, caught.value.table, caught.value.key) == ("schema", "manifest", key)
+
+
+def test_no_corrupt_manifest_row_or_exclusion_escapes_as_a_bare_error(genes):
+    root, _ = genes
+    kept = {name: (root / name).read_bytes() for name in NAMES}
+
+    def restore():
+        for name, data in kept.items():
+            (root / name).write_bytes(data)
+
+    def read_manifest(manifest):
+        restore()
+        (root / "genes/manifest.json").write_bytes(encode_line(manifest))
+        load_genes(root, expected=address_of(root))
+
+    bare, refused = unlocated(json.loads(kept["genes/manifest.json"]), read_manifest)
+    assert bare == [] and refused > 400
+
+    rows = rows_of(root)
+    for place, row in enumerate(rows):
+        if row["id"] not in ("hgnc:12766", "hgnc:131"):
+            continue
+
+        def read_row(changed, place=place):
+            restore()
+            load_genes(root, expected=reseal(root, rows=[*rows[:place], changed, *rows[place + 1:]]))
+
+        bare, refused = unlocated(row, read_row)
+        assert bare == [] and refused > 100
+
+    exclusions = read_lines(root / "genes/exclusions.jsonl", table="exclusions")
+
+    def read_exclusion(changed):
+        restore()
+        load_genes(root, expected=reseal(root, exclusions=[changed, *exclusions[1:]]))
+
+    bare, refused = unlocated(exclusions[0], read_exclusion)
+    assert bare == [] and refused > 40
+
+
+@pytest.mark.parametrize(
     ("gene", "change", "code"),
     [
         ("hgnc:12766", lambda r: r.update(id="hgnc:012766"), "malformed-id"),
@@ -278,6 +341,42 @@ def test_the_approved_projection_is_one_canonical_id_per_line(genes, tmp_path):
         project_approved(root, tmp_path / "w.txt", gene_crosswalk="dataset:sha256:" + "0" * 64)
     assert caught.value.code == "identity"
     assert not (tmp_path / "w.txt").exists()
+
+
+@pytest.mark.parametrize("stray", ["genes/stray.txt", "stray.txt", "other/rows.jsonl"])
+def test_the_approved_projection_refuses_a_staged_file_the_crosswalk_does_not_hold(genes, tmp_path, stray):
+    root, address = genes
+    (root / stray).parent.mkdir(exist_ok=True)
+    (root / stray).write_text("x\n", encoding="utf-8")
+    out = tmp_path / "v" / "hgnc-approved.txt"
+    with pytest.raises(CrosswalkError) as caught:
+        project_approved(root, out, gene_crosswalk=address)
+    assert (caught.value.code, caught.value.table, caught.value.key) == ("unlisted-file", "inputs", stray)
+    assert not out.parent.exists()
+
+
+class CountedRows(dict):
+    """Rows that count how often one is looked up."""
+
+    lookups = 0
+
+    def __getitem__(self, key):
+        self.lookups += 1
+        return super().__getitem__(key)
+
+
+def test_settling_a_ladder_of_splits_takes_steps_linear_in_its_entries():
+    # Every level splits into both entries of the next, so the number of paths doubles with each level.
+    levels = 14
+    rows = CountedRows()
+    for level in range(levels):
+        for side in "ab":
+            successors = [{"id": f"{level + 1}{other}"} for other in "ab"] if level + 1 < levels else []
+            rows[f"{level}{side}"] = {"id": f"{level}{side}", "status": "split" if successors else "approved",
+                                      "replacements": successors, "source": {}}
+    paths = gene_index_module._merge_paths(rows)
+    assert len(paths) == 2 * (levels - 1) and all(path.terminal is None for path in paths.values())
+    assert rows.lookups <= 4 * len(rows)
 
 
 def test_a_new_withdrawn_file_changes_the_crosswalk_but_not_the_approved_list(make_release, tmp_path):

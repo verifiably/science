@@ -187,6 +187,41 @@ def test_a_withdrawn_file_later_than_the_release_is_refused(make_release, tmp_pa
     assert caught.value.code == "withdrawn-after-release"
 
 
+@pytest.mark.parametrize("stray", ["stray.tsv", "genes/rows.jsonl"])
+def test_a_staged_file_the_source_package_does_not_hold_is_refused(make_release, tmp_path, stray):
+    release = make_release()
+    (release.root / stray).parent.mkdir(exist_ok=True)
+    (release.root / stray).write_text("x\n", encoding="utf-8")
+    with pytest.raises(CrosswalkError) as caught:
+        build(release, tmp_path / "out")
+    assert (caught.value.code, caught.value.table, caught.value.key) == ("unlisted-file", "inputs", stray)
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_staged_link_is_a_staged_file(make_release, tmp_path):
+    release = make_release()
+    (tmp_path / "elsewhere").mkdir()
+    (release.root / "linked").symlink_to(tmp_path / "elsewhere")
+    with pytest.raises(CrosswalkError) as caught:
+        build(release, tmp_path / "out")
+    assert (caught.value.code, caught.value.key) == ("unlisted-file", "linked")
+
+
+@pytest.mark.parametrize(
+    ("approved", "retired", "table", "record"),
+    [
+        ((*APPROVED, ("HGNC:7", "", "n", "Approved", "", "", "", "", "")), RETIRED, "complete", len(APPROVED) + 1),
+        (APPROVED, (*RETIRED, ("HGNC:7", "Entry Withdrawn", "", "")), "withdrawn", len(RETIRED) + 1),
+    ],
+)
+def test_a_source_record_without_a_symbol_stops_the_build(make_release, tmp_path, approved, retired, table, record):
+    with pytest.raises(CrosswalkError) as caught:
+        build(make_release(approved=approved, retired=retired), tmp_path / "out")
+    assert (caught.value.code, caught.value.table, caught.value.key) == ("missing-symbol", table, "hgnc:7")
+    assert caught.value.positions == ({"role": table, "record": record, "field": "symbol"},)
+    assert not (tmp_path / "out").exists()
+
+
 def retired_with(*replaced):
     """The default retired rows, with the named ids replaced or added."""
     by_id = {row[0]: row for row in RETIRED}

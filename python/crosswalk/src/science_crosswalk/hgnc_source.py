@@ -63,9 +63,10 @@ class WrittenSource:
 
 @dataclass(frozen=True)
 class HgncSource:
-    """A verified H package: every listed byte matched its digest."""
+    """A verified H package: every listed byte matched its digest. `resources` names every file it holds."""
 
     address: str
+    resources: tuple[str, ...]
     manifest_sha256: str
     files: tuple[dict[str, Any], ...]
     dates: dict[str, str]
@@ -152,8 +153,7 @@ def write_source_manifest(root: Path, entries: Sequence[SourceEntry]) -> Written
     encoded = (json.dumps(manifest, sort_keys=True, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     (root / MANIFEST_PATH).write_bytes(encoded)
     source = read_source(root)
-    resources = sorted([MANIFEST_PATH, *(f["path"] for f in files), *(f["evidence"]["path"] for f in files)])
-    return WrittenSource(tuple(resources), source.address)
+    return WrittenSource(source.resources, source.address)
 
 
 def _checked_files(manifest: object) -> list[dict[str, Any]]:
@@ -169,6 +169,8 @@ def _checked_files(manifest: object) -> list[dict[str, Any]]:
         if not isinstance(entry, dict) or set(entry) != _FILE_FIELDS:
             raise CrosswalkError("source-fields", f"an entry holds exactly {sorted(_FILE_FIELDS)}", table="source",
                                  key=key)
+        if not isinstance(entry["role"], str):
+            raise CrosswalkError("source-fields", "the role must be text", table="source", key=key)
         evidence = entry["evidence"]
         if not isinstance(evidence, dict) or set(evidence) != _EVIDENCE_FIELDS:
             raise CrosswalkError("source-fields", "evidence holds a path and its sha256", table="source", key=key)
@@ -228,6 +230,7 @@ def read_source(root: Path) -> HgncSource:
                                  table="source", key=relative)
     return HgncSource(
         address=dataset_address(digests),
+        resources=tuple(sorted(listed)),
         manifest_sha256=digest_of(raw),
         files=tuple(files),
         dates={entry["role"]: entry["date"] for entry in files},

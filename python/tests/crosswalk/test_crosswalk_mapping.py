@@ -219,6 +219,15 @@ def test_distinct_tokens_for_one_locus_are_still_a_multi_gene_probe(gene_index):
     assert [(source["position"], source["match"]) for source in candidate["sources"]] == [(0, "exact"), (1, "previous")]
 
 
+def test_the_aggregate_names_the_entries_a_current_symbol_shadows(gene_index):
+    line = one(gene_index, SYMBOLS, "XBP1 /// HBA1")
+    assert [candidate["reference"]["id"] for candidate in line["candidates"]] == ["hgnc:12801", "hgnc:12802", "hgnc:4823"]
+    assert line["candidates"][1] == {
+        "reference": ref("hgnc:12802"), "status": "approved",
+        "sources": [{"position": 0, "match": "previous", "evidence": line["parts"][0]["shadowed"][0]["evidence"]}],
+    }
+
+
 def test_the_aggregate_keeps_the_union_of_candidates_when_a_token_is_itself_ambiguous(gene_index):
     line = one(gene_index, SYMBOLS, "OLDX /// HBA1")
     assert [candidate["reference"]["id"] for candidate in line["candidates"]] == ["hgnc:303", "hgnc:304", "hgnc:4823"]

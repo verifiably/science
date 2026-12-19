@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pytest
+from snakemake.cli import parse_config
 
 from science_crosswalk import CrosswalkError, Policy, string_parameters
 
@@ -28,6 +29,27 @@ def test_a_value_whose_bound_spelling_is_lost_is_refused(value):
     with pytest.raises(CrosswalkError) as caught:
         string_parameters({"key_column": value})
     assert caught.value.code == "parameters" and caught.value.key == "key_column"
+
+
+@pytest.mark.parametrize(("bound", "arrives"), [
+    # What docs/crosswalk.md promises: these reach the library as they were bound.
+    ("Gene Symbol", "Gene Symbol"), ("Symbol#2", "Symbol#2"), ("3' end", "3' end"), ("a:b", "a:b"), ("Gene & !Symbol", "Gene & !Symbol"),
+    ("exact,previous", "exact,previous"), ("2025-09-05", "2025-09-05"), ("null", "null"), ("true", "true"),
+    ("dataset:sha256:" + "0" * 64, "dataset:sha256:" + "0" * 64), ("", ""), ("True", "True"), ("False", "False"),
+    # And what it says cannot be bound: Snakemake rewrites these before the library sees them.
+    ("Symbol #2", "Symbol"), ('"Symbol #2"', "Symbol"), ('"Symbol"', "Symbol"), ("Symbol'", "Symbol"), ("''", ""),
+    (" Symbol ", "Symbol"), ("Gene\nSymbol", "Gene Symbol"), ("!tag Symbol", "Symbol"), ("&anchor Symbol", "Symbol"),
+    ("---", ""), ("'True'", "True"),
+])
+def test_what_snakemake_leaves_of_a_text_binding(bound, arrives):
+    assert string_parameters(parse_config([f"key_column={bound}"])) == {"key_column": arrives}
+
+
+@pytest.mark.parametrize("bound", ["7468", "0042", "1e5", "nan", "Symbol: 2", "Symbol:", "- Symbol", "[Symbol]", "{Symbol}"])
+def test_a_binding_snakemake_reads_as_a_number_or_a_collection_is_refused(bound):
+    with pytest.raises(CrosswalkError) as caught:
+        string_parameters(parse_config([f"key_column={bound}"]))
+    assert (caught.value.code, caught.value.key) == ("parameters", "key_column")
 
 
 def test_a_key_that_is_not_text_is_refused():

@@ -29,11 +29,29 @@ raises `CrosswalkError` (a `code`, a `detail`, and the `table`, `key` and source
 raises has written nothing.
 
 A Snakemake rule gets its bindings from `--config KEY=VALUE`, which Snakemake reads
-as scalars. `string_parameters(config)` returns them as the strings they were bound
-with: `True`, `False` and an empty value go back to their spellings, and a value
-Snakemake read as a number or a collection is refused, because its spelling is
-lost. `GENE_FILES`, `APPROVED_NAME` and `MAPPING_NAME` name the products a rule
-declares as outputs.
+as scalars. `string_parameters(config)` returns them as strings: `True`, `False` and
+an empty value go back to those spellings, and a value Snakemake read as a number or
+a collection is refused, because its spelling is lost. `GENE_FILES`, `APPROVED_NAME`
+and `MAPPING_NAME` name the products a rule declares as outputs.
+
+A value that stays a string can still differ from the one bound, and the library
+cannot tell. Snakemake 9.27.2 strips quotation marks from both ends of a value and
+then reads the rest as YAML:
+
+| Bound value | What arrives |
+| --- | --- |
+| Quotation marks (`'` or `"`) at either end | The value without them, so quoting protects nothing |
+| A space or line break at either end | The value without it |
+| ` #` and what follows | Nothing from ` #` on: `Symbol #2` arrives as `Symbol` |
+| A line break inside the value | A space |
+| A first word that starts with `!` or `&` | The value without that word |
+| A leading `#`, or nothing but spaces | Nothing: Snakemake stops |
+| A number, `name: value`, a final `:`, a leading `- ` or `? `, or a whole value in `[…]` or `{…}` | Refused by `string_parameters` |
+
+A column, resource or output name of one of these forms cannot be bound: rename it
+in the held table, or write an entrypoint that names it in code. Dataset addresses,
+dates, schemes, rules and policy values never have such a spelling. Each mapping
+line's `source` names the resource and column that were read.
 
 ## The held source package H
 
@@ -56,8 +74,9 @@ historical evidence.
 
 ## Building G and V
 
-`build_genes(inputs, out, hgnc_dataset=…, hgnc_release=…, withdrawn_date=…)` reads
-H staged under `inputs` and writes three files under `out`:
+`build_genes(inputs, out, hgnc_dataset=…, hgnc_release=…, withdrawn_date=…)` reads H
+staged under `inputs`, where nothing else may be staged, and writes three files
+under `out`:
 
 | File | Content |
 | --- | --- |
@@ -66,28 +85,34 @@ H staged under `inputs` and writes three files under `out`:
 | `genes/exclusions.jsonl` | Every label or cross-reference left out of the index, with its source position and reason (`label-outside-grammar`, `cross-reference-outside-tier`) |
 
 The build stops, before writing, on a pin that does not match the staged files, a
-withdrawn date after the complete set's, an id in both files, a status it does not
-know, a replacement that is missing, misreported or cyclic, or an entry the two
-files do not account for. A merged entry has one successor and a split entry at
-least two; a successor HGNC lists twice in the same words counts once and is
-tallied in the manifest. UniProt strings are kept as raw evidence and are not
-checked against the protein grammar.
+staged file H does not list, a withdrawn date after the complete set's, an id in
+both files, an entry without a symbol, a status it does not know, a replacement that
+is missing, misreported or cyclic, or an entry the two files do not account for. A
+merged entry has one successor and a split entry at least two; a successor HGNC
+lists twice in the same words counts once and is tallied in the manifest. UniProt
+strings are kept as raw evidence and are not checked against the protein grammar.
 
 All three files are canonical JSON (sorted keys, no insignificant space, LF), so
-the same inputs give the same bytes and the same dataset address.
+the same inputs give the same bytes and the same dataset address under one set of
+installed packages. The builder record holds the versions of the library, refs and
+nodes, so a G address is specific to the pinned wheel set: the same rows built on
+another nodes version have another address. Build a production G only from the
+datasets lock, which pins the three wheels by sha256.
 
-`project_approved(inputs, out, gene_crosswalk=…)` loads G and writes V: every
-approved id, one `hgnc:<n>` per line in code point order. V is a single-resource
-vocabulary that Science's snapshot reader can bind a sort to. It identifies the
-set, not the release: keep G and the producing run for provenance.
+`project_approved(inputs, out, gene_crosswalk=…)` loads G, refusing any other file
+staged beside it, and writes V: every approved id, one `hgnc:<n>` per line in code
+point order. V is a single-resource vocabulary that Science's snapshot reader can
+bind a sort to. It identifies the set, not the release: keep G and the producing run
+for provenance.
 
 ## Loading and looking up
 
 `load_genes(root, expected=…)` repeats every structural check before it returns an
 immutable `GeneIndex`: the dataset address, schema, rules version, digests, counts,
 sort order, canonical spelling, release agreement, statuses, cardinalities,
-replacements and cycles, and that every excluded spelling still fails to parse. It
-compares the manifest's gene scheme records with the loaded refs registry and
+replacements and cycles, and that every excluded spelling still fails to parse. A
+missing or mistyped manifest value is refused by its place, such as `counts.rows`.
+It compares the manifest's gene scheme records with the loaded refs registry and
 refuses a difference; a registry that differs elsewhere loads, and the index keeps
 both fingerprints.
 
@@ -148,15 +173,31 @@ trimmed (`trim`). A column's class is declared, never guessed from its values.
 
 Each line carries `source` (dataset, resource, row, column), `original`, `taxon`,
 `tier`, `prefix`, `version_rule`, `crosswalks`, `releases`, `rules`, `policy`, the
-ordered `parts`, and the disposition: `accepted`, `reasons` and `overrides`. Only a
-line with `accepted` true permits use of its selected reference. A part is a
-lookup result with its `position` and `raw` text; a value that cannot be looked up
-is a part with a `refusal` (code and detail) and no outcome.
+ordered `parts`, and the disposition: `accepted`, `reasons` and `overrides`. A line
+of a compound column also carries `split`: the `delimiter` and whether the spaces
+around it were trimmed (`trim`). Only a line with `accepted` true permits use of its
+selected reference.
+
+A part is a lookup result with its `position` and `raw` text; a value that cannot be
+looked up is a part with a `refusal` (code and detail) and no outcome. The result's
+fields are:
+
+| Part field | Content |
+| --- | --- |
+| `key` | The key as asked, such as `ensembl:ENSG00000109685.15` |
+| `lookup` | The key searched, such as `ensembl:ENSG00000109685` |
+| `operation`, `version` | `gene-stable` and the version when one was collapsed; otherwise `literal` and null |
+| `outcome`, `match`, `status`, `selected`, `evidence`, `reasons` | The result, its entry and what names it. A withdrawn result has a `status` and `evidence` and no `selected` |
+| `candidates` | Every entry an ambiguous key leads to |
+| `shadowed` | The other approved entries that carry a current symbol as a previous or alias symbol |
+| `history` | The retired entries that all merged into the selected one, each with its merge `edges` |
+| `replacements` | The direct successors of a withdrawn or split entry, each once |
+| `chain` | A withdrawn result's path of single merges, each step with `from`, `to` and the status of the entry it reaches |
 
 | Field state | Line |
 | --- | --- |
 | One token, or the same token repeated | The token's `outcome`, judged by the policy |
-| Two or more distinct tokens | `outcome` `ambiguous`, reason `multi-gene-probe`, and `candidates`: every identity any part proposes with the positions and evidence that propose it. This holds when two tokens name one locus and when one is refused |
+| Two or more distinct tokens | `outcome` `ambiguous`, reason `multi-gene-probe`, and `candidates`: every identity any part selects, proposes or shadows, with the positions and evidence that name it. This holds when two tokens name one locus and when one is refused |
 | An empty or refused part | No `outcome`, reason `incomplete-field` (for a compound column) and the refusal codes |
 | An empty key field | No parts, reason `missing-key` |
 
@@ -166,7 +207,11 @@ or incomplete field.
 With a corroborating symbol column, each row gives two lines, the key's first, and
 each has a `probe` object naming the key column, the line's role and the finding.
 The key line is the probe's answer; the symbol line keeps its own result and
-disposition as evidence and is never accepted through the Gene ID.
+disposition as evidence and is never accepted through the Gene ID. In such a table
+the row's reference is the key line's, the one whose `probe.role` is `key`. An
+accepted symbol line records the symbol's own disposition only, and may select
+another gene than the key line of its row, so a consumer never filters on `accepted`
+alone.
 
 | Finding | Meaning | Probe |
 | --- | --- | --- |
@@ -185,9 +230,10 @@ and every line is either accepted with no reasons or rejected with at least one.
 sorted, once each, and never empty.
 
 `map_table(inputs, out, parameters)` is the whole job for one plain tab-separated
-table (UTF-8, a header line, LF line ends, no quoting). It takes string parameters
-only, checks the staged G and the staged input inventory against their pinned
-addresses, and writes `mapping.jsonl`.
+table: UTF-8, a header line and LF line ends. There is no CSV quoting: a double
+quote is an ordinary character, and a quoted cell keeps its quotes. It takes string
+parameters only, checks the staged G and the staged input inventory against their
+pinned addresses, and writes `mapping.jsonl`.
 
 | Parameter | Required | Value |
 | --- | --- | --- |

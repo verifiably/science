@@ -8,6 +8,7 @@ import pytest
 from science_crosswalk import CrosswalkError, SourceEntry, read_source, write_source_manifest
 from science_crosswalk.hgnc_source import parse_complete, parse_withdrawn
 
+from corruption import unlocated
 from synthetic_release import COMPLETE_COLUMNS, WITHDRAWN_COLUMNS, tsv
 
 
@@ -78,6 +79,7 @@ def test_a_file_the_manifest_does_not_list_changes_the_inventory(make_release):
         (lambda m: m["files"][0].pop("evidence"), "source-fields"),
         (lambda m: m["files"][0].update(path="../hgnc_complete_set_2025-09-05.tsv"), "source-path"),
         (lambda m: m["files"][0].update(note="extra"), "source-fields"),
+        (lambda m: m["files"][0].update(role=["complete"]), "source-fields"),
         (lambda m: m["files"][0].update(path=""), "source-path"),
         (lambda m: m["files"][0].update(path=7), "source-path"),
         (lambda m: m.update(note="extra"), "source-fields"),
@@ -102,6 +104,18 @@ def test_a_manifest_outside_the_schema_is_refused(make_release, mutate, code):
     with pytest.raises(CrosswalkError) as caught:
         read_source(release.root)
     assert caught.value.code == code
+
+
+def test_no_corrupt_manifest_value_escapes_as_a_bare_error(make_release):
+    release = make_release()
+    path = release.root / "hgnc/source.json"
+
+    def read(manifest):
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        read_source(release.root)
+
+    bare, refused = unlocated(json.loads(path.read_text(encoding="utf-8")), read)
+    assert bare == [] and refused > 200
 
 
 def test_the_manifest_writer_refuses_an_undated_or_misplaced_entry(tmp_path):
