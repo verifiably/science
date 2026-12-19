@@ -102,10 +102,10 @@ class RetiredRecord:
 
 
 def _relative(path: object, key: str) -> str:
-    if not isinstance(path, str) or not path:
-        raise CrosswalkError("source-path", "a path must be a non-empty string", table="source", key=key)
+    if not isinstance(path, str) or not path or "\0" in path:
+        raise CrosswalkError("source-path", "a path must be a non-empty string without a NUL", table="source", key=key)
     pure = PurePosixPath(path)
-    if pure.is_absolute() or ".." in pure.parts or pure.as_posix() != path or pure.parts[0] != AUTHORITY:
+    if pure.is_absolute() or ".." in pure.parts or pure.as_posix() != path or pure.parts[:1] != (AUTHORITY,):
         raise CrosswalkError("source-path", f"{path!r} is not a relative path under {AUTHORITY}/", table="source",
                              key=key)
     return path
@@ -205,7 +205,9 @@ def read_source(root: Path) -> HgncSource:
     raw = _read(root, MANIFEST_PATH)
     try:
         manifest = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        # An escaped lone surrogate reads as JSON but has no UTF-8 spelling, as a path or in G's manifest.
+        json.dumps(manifest, ensure_ascii=False).encode("utf-8")
+    except (ValueError, RecursionError) as error:
         raise CrosswalkError("source-schema", f"the manifest is not UTF-8 JSON: {error}", table="source") from error
     files = _checked_files(manifest)
     digests = [digest_of(raw)]

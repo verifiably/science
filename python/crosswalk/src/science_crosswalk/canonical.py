@@ -93,11 +93,15 @@ def decode_lines(data: bytes, *, table: str) -> list[dict[str, Any]]:
                                 parse_constant=_float_seen)
         except CrosswalkError as error:
             raise CrosswalkError(error.code, error.detail, table=table, key=key) from error
-        except json.JSONDecodeError as error:
+        except (ValueError, RecursionError) as error:
             raise CrosswalkError("non-canonical", f"not JSON: {error}", table=table, key=key) from error
         if not isinstance(record, dict):
             raise CrosswalkError("not-an-object", "each line holds one JSON object", table=table, key=key)
-        if encode_line(record) != raw + b"\n":
+        try:
+            canonical = encode_line(record)
+        except (UnicodeEncodeError, RecursionError) as error:
+            raise CrosswalkError("non-canonical", f"no canonical spelling: {error}", table=table, key=key) from error
+        if canonical != raw + b"\n":
             raise CrosswalkError("non-canonical", "the line is not in canonical spelling", table=table, key=key)
         records.append(record)
     return records

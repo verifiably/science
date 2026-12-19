@@ -17,11 +17,11 @@ def string_parameters(config: Mapping[object, object]) -> dict[str, str]:
     binding here is either.
 
     A value that arrives as a string is returned as it arrived, which is not always as it was bound:
-    Snakemake first strips quotation marks from both ends, then reads the rest as YAML, which strips
-    edge spaces, drops everything from a ` #` on, joins lines and consumes a leading `!` tag or `&`
-    anchor. Nothing here can see that, and quoting does not prevent it. A dataset address, a date, a
-    scheme, a rule or a policy value never has such a spelling; a column or resource name that does
-    cannot be bound.
+    Snakemake first strips quotation marks from both ends, then reads the rest as YAML, which drops
+    edge spaces and everything from a ` #` on, among other things. Nothing here can see that. A
+    dataset address, a date, a scheme, a rule or a policy value never has such a spelling. Bind any
+    other one-line text in single quotes with a space outside each, an inner single quote doubled:
+    the spaces keep the quotes from being stripped, and YAML then returns the text between them.
     """
     bindings: dict[str, str] = {}
     for key, value in config.items():

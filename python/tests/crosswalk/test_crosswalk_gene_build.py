@@ -158,6 +158,13 @@ def test_two_builds_of_one_package_are_byte_identical(make_release, tmp_path):
         assert (tmp_path / "a" / name).read_bytes() == (tmp_path / "b" / name).read_bytes()
 
 
+def test_a_manifest_that_cannot_be_encoded_leaves_no_file_behind(make_release, tmp_path, monkeypatch):
+    monkeypatch.setattr(gene_build, "_versions", lambda: {"version": 0.1})
+    with pytest.raises(CrosswalkError) as caught:
+        build(make_release(), tmp_path / "out")
+    assert caught.value.code == "float-value" and not (tmp_path / "out").exists()
+
+
 def test_the_same_date_for_both_files_leaves_no_coverage_gap(make_release, tmp_path):
     release = make_release(withdrawn_date="2025-09-05")
     manifest = build(release, tmp_path / "out", withdrawn_date="2025-09-05")

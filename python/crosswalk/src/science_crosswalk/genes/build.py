@@ -321,8 +321,9 @@ def build_genes(
         ],
     }
     refs.parse_vocabularies(manifest["vocabularies"], registry)
+    manifest_bytes = encode_line(manifest)
     (out / "genes").mkdir(parents=True, exist_ok=True)
     (out / ROWS_NAME).write_bytes(row_bytes)
     (out / EXCLUSIONS_NAME).write_bytes(exclusion_bytes)
-    (out / MANIFEST_NAME).write_bytes(encode_line(manifest))
+    (out / MANIFEST_NAME).write_bytes(manifest_bytes)
     return manifest

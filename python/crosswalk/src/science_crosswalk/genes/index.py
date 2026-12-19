@@ -28,6 +28,7 @@ _MANIFEST_VALUES: tuple[tuple[str, type], ...] = (
     ("releases.hgnc", str),
     ("releases.withdrawn_date", str),
     ("coverage.retirements_through", str),
+    ("vocabularies.hgnc", dict),
     ("registry.fingerprint", str),
     ("registry.schemes", dict),
     ("counts.rows", int),

@@ -32,17 +32,29 @@ def test_a_value_whose_bound_spelling_is_lost_is_refused(value):
 
 
 @pytest.mark.parametrize(("bound", "arrives"), [
-    # What docs/crosswalk.md promises: these reach the library as they were bound.
+    # These reach the library as they were bound.
     ("Gene Symbol", "Gene Symbol"), ("Symbol#2", "Symbol#2"), ("3' end", "3' end"), ("a:b", "a:b"), ("Gene & !Symbol", "Gene & !Symbol"),
     ("exact,previous", "exact,previous"), ("2025-09-05", "2025-09-05"), ("null", "null"), ("true", "true"),
     ("dataset:sha256:" + "0" * 64, "dataset:sha256:" + "0" * 64), ("", ""), ("True", "True"), ("False", "False"),
-    # And what it says cannot be bound: Snakemake rewrites these before the library sees them.
+    # Snakemake rewrites these before the library sees them.
     ("Symbol #2", "Symbol"), ('"Symbol #2"', "Symbol"), ('"Symbol"', "Symbol"), ("Symbol'", "Symbol"), ("''", ""),
     (" Symbol ", "Symbol"), ("Gene\nSymbol", "Gene Symbol"), ("!tag Symbol", "Symbol"), ("&anchor Symbol", "Symbol"),
-    ("---", ""), ("'True'", "True"),
+    ("---", ""), ("--- Symbol", "Symbol"), ("|", ""), ("'True'", "True"), (" 'Symbol #2'", " 'Symbol #2"),
+    ("Gene\n\nSymbol", "Gene\nSymbol"),
+    # Text YAML cannot read is handed over as it stands.
+    ("a: b: c", "a: b: c"), ("& Symbol", "& Symbol"),
 ])
 def test_what_snakemake_leaves_of_a_text_binding(bound, arrives):
     assert string_parameters(parse_config([f"key_column={bound}"])) == {"key_column": arrives}
+
+
+@pytest.mark.parametrize("text", [
+    "Symbol #2", "'Symbol'", '"Symbol"', "3' end", " Symbol ", "!tag Symbol", "&anchor Symbol", "- Symbol", "Symbol: 2",
+    "Symbol:", "[Symbol]", "{Symbol}", "---", "|", "# Symbol", "7468", "0042", "nan", "True", "null", "", "a\\b", "a\tb",
+])
+def test_single_quotes_with_a_space_outside_them_carry_any_one_line_text(text):
+    bound = " '" + text.replace("'", "''") + "' "
+    assert string_parameters(parse_config([f"key_column={bound}"])) == {"key_column": text}
 
 
 @pytest.mark.parametrize("bound", ["7468", "0042", "1e5", "nan", "Symbol: 2", "Symbol:", "- Symbol", "[Symbol]", "{Symbol}"])

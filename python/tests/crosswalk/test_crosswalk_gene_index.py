@@ -163,6 +163,7 @@ def test_a_manifest_that_disagrees_with_its_package_is_refused(genes, change, co
         (lambda m: m["counts"].pop("rows"), "counts.rows"),
         (lambda m: m["counts"].update(complete=[]), "counts.complete.records"),
         (lambda m: m["registry"].pop("schemes"), "registry.schemes"),
+        (lambda m: m["vocabularies"].pop("hgnc"), "vocabularies.hgnc"),
         (lambda m: m["coverage"].pop("retirements_through"), "coverage.retirements_through"),
         (lambda m: m["releases"].update(hgnc=20250905), "releases.hgnc"),
         (lambda m: m["releases"].pop("withdrawn_date"), "releases.withdrawn_date"),

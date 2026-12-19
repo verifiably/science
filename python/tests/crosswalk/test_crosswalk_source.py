@@ -118,6 +118,30 @@ def test_no_corrupt_manifest_value_escapes_as_a_bare_error(make_release):
     assert bare == [] and refused > 200
 
 
+@pytest.mark.parametrize("text", [
+    '{"schema": ' + "9" * 5000 + "}",
+    "[" * 100_000 + "]" * 100_000,
+], ids=["an over-long integer", "deep nesting"])
+def test_a_manifest_json_cannot_be_read_is_refused(make_release, text):
+    release = make_release()
+    (release.root / "hgnc/source.json").write_text(text, encoding="utf-8")
+    with pytest.raises(CrosswalkError) as caught:
+        read_source(release.root)
+    assert (caught.value.code, caught.value.table) == ("source-schema", "source")
+
+
+@pytest.mark.parametrize("field", ["source", "path"])
+def test_a_manifest_with_text_utf8_cannot_spell_is_refused(make_release, field):
+    release = make_release()
+    path = release.root / "hgnc/source.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["files"][0][field] = "hgnc/\ud800"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(CrosswalkError) as caught:
+        read_source(release.root)
+    assert (caught.value.code, caught.value.table) == ("source-schema", "source")
+
+
 def test_the_manifest_writer_refuses_an_undated_or_misplaced_entry(tmp_path):
     (tmp_path / "hgnc").mkdir()
     (tmp_path / "hgnc/a.tsv").write_text("x\n", encoding="utf-8")

@@ -36,22 +36,23 @@ and `MAPPING_NAME` name the products a rule declares as outputs.
 
 A value that stays a string can still differ from the one bound, and the library
 cannot tell. Snakemake 9.27.2 strips quotation marks from both ends of a value and
-then reads the rest as YAML:
+then reads the rest as YAML, so `Symbol #2` arrives as `Symbol`, with or without
+quotes directly around it. Dataset addresses, dates, schemes, rules and policy
+values never have a spelling this changes. A column, resource or output name can:
+spaces or quotation marks at either end, ` #` and what follows, and a leading `!`,
+`&` or `---` are among the things lost without a sign.
 
-| Bound value | What arrives |
-| --- | --- |
-| Quotation marks (`'` or `"`) at either end | The value without them, so quoting protects nothing |
-| A space or line break at either end | The value without it |
-| ` #` and what follows | Nothing from ` #` on: `Symbol #2` arrives as `Symbol` |
-| A line break inside the value | A space |
-| A first word that starts with `!` or `&` | The value without that word |
-| A leading `#`, or nothing but spaces | Nothing: Snakemake stops |
-| A number, `name: value`, a final `:`, a leading `- ` or `? `, or a whole value in `[…]` or `{…}` | Refused by `string_parameters` |
+To bind such a name, or one Snakemake would read as a number or a collection, put it
+in single quotes with a space outside each, and double any single quote inside it:
 
-A column, resource or output name of one of these forms cannot be bound: rename it
-in the held table, or write an entrypoint that names it in code. Dataset addresses,
-dates, schemes, rules and policy values never have such a spelling. Each mapping
-line's `source` names the resource and column that were read.
+```sh
+--config "key_column= 'Symbol #2' "
+```
+
+The spaces keep the quotes from being stripped, and YAML then returns the text
+between them. This carries any text without a line break into a job that runs in the
+main Snakemake process, as `science derive` and `--force-use-threads` run it. Each
+mapping line's `source` names the resource and column that were read.
 
 ## The held source package H
 
@@ -112,10 +113,11 @@ for provenance.
 immutable `GeneIndex`: the dataset address, schema, rules version, digests, counts,
 sort order, canonical spelling, release agreement, statuses, cardinalities,
 replacements and cycles, and that every excluded spelling still fails to parse. A
-missing or mistyped manifest value is refused by its place, such as `counts.rows`.
-It compares the manifest's gene scheme records with the loaded refs registry and
-refuses a difference; a registry that differs elsewhere loads, and the index keeps
-both fingerprints.
+missing or mistyped manifest value that these checks read is refused by its place,
+such as `counts.rows`; the rest of the manifest, such as the builder record, is
+covered by the address alone. It compares the manifest's gene scheme records with
+the loaded refs registry and refuses a difference; a registry that differs elsewhere
+loads, and the index keeps both fingerprints.
 
 `resolve(index, taxon, tier, prefix, local, version_rule)` is pure: it reads only
 the index. It requires taxon 9606, tier `gene`, the canonical spelling of the key
@@ -189,7 +191,7 @@ fields are:
 | `lookup` | The key searched, such as `ensembl:ENSG00000109685` |
 | `operation`, `version` | `gene-stable` and the version when one was collapsed; otherwise `literal` and null |
 | `outcome`, `match`, `status`, `selected`, `evidence`, `reasons` | The result, its entry and what names it. A withdrawn result has a `status` and `evidence` and no `selected` |
-| `candidates` | Every entry an ambiguous key leads to |
+| `candidates` | Every entry an ambiguous key names, and the successors of a split it names. Where a merged entry it names leads is not listed |
 | `shadowed` | The other approved entries that carry a current symbol as a previous or alias symbol |
 | `history` | The retired entries that all merged into the selected one, each with its merge `edges` |
 | `replacements` | The direct successors of a withdrawn or split entry, each once |

@@ -5,7 +5,7 @@ import copy
 from collections.abc import Iterator
 from typing import Any
 
-REPLACEMENTS = (None, True, -1, "", "x", [], [[]], ["x"], {}, {"x": "y"})
+REPLACEMENTS = (None, True, -1, "", "x", ".", "hgnc/\0", [], [[]], ["x"], {}, {"x": "y"})
 
 
 def _paths(value: Any, path: tuple[str | int, ...] = ()) -> Iterator[tuple[str | int, ...]]:

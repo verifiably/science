@@ -49,6 +49,20 @@ def test_a_non_canonical_file_is_refused_with_its_line(tmp_path, raw, code):
     assert caught.value.table == "rows"
 
 
+@pytest.mark.parametrize("raw", [
+    b'{"a":"\\ud800"}\n',
+    b'{"a":' + b"9" * 5000 + b"}\n",
+    b'{"a":' + b"[" * 3000 + b"]" * 3000 + b"}\n",
+    b'{"a":' + b"[" * 100_000 + b"]" * 100_000 + b"}\n",
+], ids=["a lone surrogate", "an over-long integer", "nesting", "deeper nesting"])
+def test_a_line_json_or_utf8_cannot_hold_is_refused_with_its_place(tmp_path, raw):
+    path = tmp_path / "rows.jsonl"
+    path.write_bytes(raw)
+    with pytest.raises(CrosswalkError) as caught:
+        read_lines(path, table="rows")
+    assert (caught.value.code, caught.value.table, caught.value.key) == ("non-canonical", "rows", "line 1")
+
+
 @pytest.mark.parametrize("raw", [b"", b'{"a":1}\n{"a":2}\n'])
 def test_a_document_is_exactly_one_record(tmp_path, raw):
     path = tmp_path / "manifest.json"
