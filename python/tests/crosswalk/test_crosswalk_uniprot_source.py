@@ -230,3 +230,57 @@ def test_a_manifest_that_misstates_itself_or_a_file_is_refused_by_its_own_code(m
     with pytest.raises(CrosswalkError) as caught:
         read_uniprot(package.root)
     assert (caught.value.code, caught.value.table) == (code, "source")
+
+
+# --- what the lists state of themselves, checked at admission ------------------------------------
+
+@pytest.mark.parametrize(("arguments", "code"), [
+    ({"secondary_bytes": synthetic_proteins.secondary_bytes(date="01-Oct-2026")}, "release-mismatch"),
+    ({"secondary_bytes": synthetic_proteins.deleted_bytes("delac_sp.txt", synthetic_proteins.DELETED_SWISSPROT)},
+     "malformed-list"),
+    ({"secondary_bytes": synthetic_proteins.secondary_bytes(name="delac_sp.txt")}, "malformed-list"),
+    ({"secondary_bytes": b"not a list\n"}, "malformed-list"),
+    ({"secondary_bytes": b""}, "malformed-list"),
+], ids=["another date", "a deletion list", "another list's name", "no header", "empty"])
+def test_a_uniprot_package_is_not_admitted_with_a_secondary_list_that_is_not_its_release_s(make_uniprot, arguments, code):
+    with pytest.raises(CrosswalkError) as caught:
+        make_uniprot(**arguments)
+    assert (caught.value.code, caught.value.table) == (code, "secondary")
+
+
+def _deleted(name, accessions, **changes):
+    return synthetic_proteins.deleted_bytes(name, accessions, **changes)
+
+
+@pytest.mark.parametrize(("arguments", "code", "table"), [
+    ({"release": "2026_05", "swissprot_bytes": _deleted("delac_sp.txt", synthetic_proteins.DELETED_SWISSPROT)},
+     "release-mismatch", "deleted-swissprot"),
+    ({"trembl_bytes": _deleted("DELAC_TR.TXT", synthetic_proteins.DELETED_TREMBL, release="2026_03", footer=False,
+                               compressed=True)}, "release-mismatch", "deleted-trembl"),
+    ({"swissprot_bytes": _deleted("DELAC_TR.TXT", synthetic_proteins.DELETED_SWISSPROT)}, "malformed-list",
+     "deleted-swissprot"),
+    ({"swissprot_bytes": synthetic_proteins.secondary_bytes()}, "malformed-list", "deleted-swissprot"),
+    ({"swissprot_bytes": b"not a list\n"}, "malformed-list", "deleted-swissprot"),
+    ({"trembl_bytes": _deleted("DELAC_TR.TXT", synthetic_proteins.DELETED_TREMBL, footer=False)}, "malformed-list",
+     "deleted-trembl"),
+    ({"trembl_bytes": b""}, "malformed-list", "deleted-trembl"),
+], ids=["the manifest names another release", "the TrEMBL list is of another release", "the other list's name",
+        "the secondary list", "no header", "a list that is not compressed", "an empty compressed list"])
+def test_a_deletion_package_is_not_admitted_with_a_list_that_is_not_its_release_s(make_deletions, arguments, code,
+                                                                                  table):
+    with pytest.raises(CrosswalkError) as caught:
+        make_deletions(**arguments)
+    assert (caught.value.code, caught.value.table) == (code, table)
+
+
+def test_a_held_package_whose_list_changed_with_its_manifest_is_refused_when_read(make_deletions):
+    # The digests agree, so only the list's own header shows it is not the release the manifest names.
+    package = make_deletions()
+    path = package.root / "deletions/source.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    for entry in manifest["files"]:
+        entry["release"] = "2026_05"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(CrosswalkError) as caught:
+        read_deletions(package.root)
+    assert (caught.value.code, caught.value.table) == ("release-mismatch", "deleted-swissprot")

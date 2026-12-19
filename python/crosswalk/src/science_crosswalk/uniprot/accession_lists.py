@@ -10,7 +10,7 @@ from pathlib import Path
 
 from science_crosswalk.errors import CrosswalkError
 
-__all__ = ["DeletedScan", "scan_deleted", "secondary_pairs"]
+__all__ = ["DeletedScan", "check_list_header", "scan_deleted", "secondary_pairs"]
 
 LIST_NAMES = {"secondary": "sec_ac.txt", "deleted-swissprot": "delac_sp.txt", "deleted-trembl": "delac_tr.txt"}
 # The column names over each list's rule, and the number of ruled columns.
@@ -57,6 +57,33 @@ def _body_offset(head: bytes, role: str) -> tuple[str, int]:
     return fields["Release"][0], ruled.end()
 
 
+def _first_record(head: bytes, role: str, expected: str) -> int:
+    """Check that a list's header names the list of its role and states `expected`: the release date
+    for the secondary list, which names no release number, and the release for a deletion list.
+    Returns the offset of the first record."""
+    stated, offset = _body_offset(head, role)
+    if role == "secondary":
+        agrees = stated == expected
+    else:
+        named = _DELETED_RELEASE_RE.fullmatch(stated)
+        agrees = named is not None and named.group(1) == expected
+    if not agrees:
+        raise CrosswalkError("release-mismatch", f"the list states release {stated!r}, not {expected}", table=role)
+    return offset
+
+
+def check_list_header(path: Path, role: str, *, compressed: bool, expected: str) -> None:
+    """Check what the list at `path` states of itself, reading only its header: it is the list of
+    its role and of the release (`expected`, a date for the secondary list). This is the check a
+    package passes before it is held; the records are checked when the list is read."""
+    try:
+        with (gzip.open(path, "rb") if compressed else path.open("rb")) as stream:
+            head = stream.read(_HEADER_LIMIT)
+    except (OSError, EOFError, zlib.error) as error:
+        raise _refuse(role, f"the list is not readable: {error}") from error
+    _first_record(head, role, expected)
+
+
 def _check_footer(footer: bytes, role: str) -> None:
     if _FOOTER_RE.fullmatch(footer) is None:
         raise _refuse(role, "after the blank line that ends the records, only UniProt's closing notice may follow")
@@ -71,10 +98,7 @@ def secondary_pairs(data: bytes, *, release_date: str) -> list[tuple[str, str]]:
     valid identifier is the builder's question, asked of the pairs it keeps.
     """
     role = "secondary"
-    stated, offset = _body_offset(data[:_HEADER_LIMIT], role)
-    if stated != release_date:
-        raise CrosswalkError("release-mismatch", f"the secondary list states {stated!r}, not the release date "
-                             f"{release_date!r}", table=role)
+    offset = _first_record(data[:_HEADER_LIMIT], role, release_date)
     body, blank, footer = data[offset:].partition(b"\n\n")
     if body.startswith(b"\n"):
         body, blank, footer = b"", b"\n", data[offset + 1:]
@@ -115,12 +139,7 @@ def scan_deleted(path: Path, role: str, *, compressed: bool, release: str, patte
     try:
         with (gzip.open(path, "rb") if compressed else path.open("rb")) as stream:
             head = stream.read(_HEADER_LIMIT)
-            stated, offset = _body_offset(head, role)
-            named = _DELETED_RELEASE_RE.fullmatch(stated)
-            if named is None or named.group(1) != release:
-                raise CrosswalkError("release-mismatch", f"the list states release {stated!r}, not {release}",
-                                     table=role)
-            pending = head[offset:]
+            pending = head[_first_record(head, role, release):]
             while True:
                 chunk = stream.read(_CHUNK)
                 data = pending + chunk

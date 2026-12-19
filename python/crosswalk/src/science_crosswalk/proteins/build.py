@@ -190,6 +190,11 @@ def _secondaries(pairs: list[tuple[str, str]], primaries: set[str], entities: di
         rows[f"uniprot:{secondary}"] = {
             "taxon": TAXON, "id": f"uniprot:{secondary}", "kind": "secondary", "name": None, "parent": None,
             "ensembl": [], "refseq": [], "targets": listed, "source": {"role": role, "record": first}}
+    for identity, row in rows.items():
+        for target in row["targets"]:
+            if target["id"] in rows:
+                raise _stop("conflicting-state", f"the primary {target['id']} is itself a kept secondary accession",
+                            role, identity.removeprefix("uniprot:"), *target["records"])
     counts["outside_targets"] = len(outside)
     return rows, counts
 

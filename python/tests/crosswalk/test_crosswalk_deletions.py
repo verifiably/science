@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import shutil
 
 import pytest
@@ -234,26 +235,42 @@ def test_deletion_lists_of_another_release_abort_the_job(staged, tmp_path):
     assert not (tmp_path / "out").exists()
 
 
-@pytest.mark.parametrize("arguments", [
-    {"swissprot_bytes": deleted_bytes("delac_sp.txt", ("Q9ZZZ9",), release="2026_03")},
-    {"trembl_bytes": deleted_bytes("DELAC_TR.TXT", DELETED_TREMBL, release="2026_03", footer=False, compressed=True)},
+def restaged(staged, name: str, data: bytes):
+    """Stage a job, then replace one list and restate its manifest entry: a package whose list is not
+    what its manifest says, which admission would have refused, with every digest in agreement."""
+    inputs, parameters = staged()
+    (inputs / "deletions" / name).write_bytes(data)
+    path = inputs / "deletions/source.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    next(entry for entry in manifest["files"] if entry["path"] == f"deletions/{name}").update(
+        bytes=len(data), sha256=digest_of(data))
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    address = dataset_address(digest_of(held.read_bytes()) for held in (inputs / "deletions").rglob("*")
+                              if held.is_file())
+    return inputs, {**parameters, "deletions_dataset": address}
+
+
+@pytest.mark.parametrize(("name", "data"), [
+    ("delac_sp.txt", deleted_bytes("delac_sp.txt", ("Q9ZZZ9",), release="2026_03")),
+    ("delac_tr.txt.gz", deleted_bytes("DELAC_TR.TXT", DELETED_TREMBL, release="2026_03", footer=False,
+                                      compressed=True)),
 ], ids=["the Swiss-Prot list", "the TrEMBL list"])
-def test_a_list_that_states_another_release_than_its_manifest_aborts_the_job(staged, tmp_path, arguments):
-    inputs, parameters = staged(**arguments)
+def test_a_list_that_states_another_release_than_its_manifest_aborts_the_job(staged, tmp_path, name, data):
+    inputs, parameters = restaged(staged, name, data)
     with pytest.raises(CrosswalkError) as caught:
         explain_misses(inputs, tmp_path / "out", parameters)
     assert caught.value.code == "release-mismatch" and not (tmp_path / "out").exists()
 
 
-@pytest.mark.parametrize(("arguments", "table"), [
-    ({"swissprot_bytes": deleted_bytes("delac_sp.txt", ("Q9ZZZ9", "not an accession"))}, "deleted-swissprot"),
-    ({"trembl_bytes": deleted_bytes("DELAC_TR.TXT", DELETED_TREMBL, footer=False, compressed=True)[:-9]},
+@pytest.mark.parametrize(("name", "data", "table"), [
+    ("delac_sp.txt", deleted_bytes("delac_sp.txt", ("Q9ZZZ9", "not an accession")), "deleted-swissprot"),
+    ("delac_tr.txt.gz", deleted_bytes("DELAC_TR.TXT", DELETED_TREMBL, footer=False, compressed=True)[:-9],
      "deleted-trembl"),
-    ({"trembl_bytes": deleted_bytes("DELAC_TR.TXT", DELETED_TREMBL, footer=False)}, "deleted-trembl"),
-    ({"trembl_bytes": b""}, "deleted-trembl"),
+    ("delac_tr.txt.gz", deleted_bytes("DELAC_TR.TXT", DELETED_TREMBL, footer=False), "deleted-trembl"),
+    ("delac_tr.txt.gz", b"", "deleted-trembl"),
 ], ids=["a line that is no accession", "a truncated list", "a list that is not compressed", "an empty list"])
-def test_a_corrupt_list_aborts_the_job_even_when_the_other_list_has_the_hit(staged, tmp_path, arguments, table):
-    inputs, parameters = staged(**arguments)
+def test_a_corrupt_list_aborts_the_job_even_when_the_other_list_has_the_hit(staged, tmp_path, name, data, table):
+    inputs, parameters = restaged(staged, name, data)
     with pytest.raises(CrosswalkError) as caught:
         explain_misses(inputs, tmp_path / "out", parameters)
     assert (caught.value.code, caught.value.table) == ("malformed-list", table)

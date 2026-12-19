@@ -241,12 +241,13 @@ def without(*records):
     ({"secondary": (*SECONDARY, ("BAD", "P69905"))}, "malformed-id", "secondary", "BAD"),
     ({"secondary": (*SECONDARY, ("Q9ZZZ6", "P69905"), ("Q9ZZZ6", "BAD"))}, "malformed-id", "secondary", "Q9ZZZ6"),
     ({"secondary": (*SECONDARY, ("Q9ZZZ6", "P69905-1"))}, "malformed-list", "secondary", None),
-    ({"secondary_bytes": synthetic_proteins.secondary_bytes(date="01-Oct-2026")}, "release-mismatch", "secondary", None),
+    ({"secondary": (*SECONDARY, ("Q9ZZZ4", "Q9ZZZ1"), ("Q9ZZZ4", "P17861"))}, "conflicting-state", "secondary",
+     "Q9ZZZ4"),
 ], ids=["an entry without a name", "an entry with two names", "an entry without a taxon", "an entry of another taxon",
         "an entry with two taxa", "an isoform without its entry", "an isoform with a name", "an isoform with a taxon",
         "an accession outside the grammar", "a suffix that is not a number", "two suffixes", "a short record",
         "a secondary that is an entry", "a kept secondary outside the grammar", "a primary outside the grammar",
-        "an isoform as a primary", "a secondary list of another date"])
+        "an isoform as a primary", "a primary that is itself a kept secondary"])
 def test_broken_identity_evidence_stops_the_build(stage_proteins, tmp_path, arguments, code, table, key):
     inputs, pins = stage_proteins(**arguments)
     with pytest.raises(CrosswalkError) as caught:

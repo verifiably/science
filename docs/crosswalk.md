@@ -143,9 +143,13 @@ does not list.
 A title or a moving URL cannot pin a release, so U carries UniProt's own evidence.
 `read_uniprot` requires `reldate.txt` and the metalink to name the manifest's
 release, and the metalink to list the idmapping file with the size and MD5 the held
-file has. `sec_ac.txt` states only a date, which the build compares with the date
-`reldate.txt` gives the release. Each deletion list states its release in its header,
-which the scan checks.
+file has. `sec_ac.txt` states only a date, so its header must name that list and
+the date `reldate.txt` gives the release. `read_deletions` requires each list's
+header to name the list of its role and the manifest's release. Both functions read
+only the headers, and `write_uniprot_manifest` reads the package back through them,
+so a package whose list is another file or of another release is refused before it
+is held. The records of a list are checked when it is read: the secondary list by
+the build, a deletion list by the scan.
 
 ## Building P
 
@@ -177,8 +181,8 @@ The build stops, before writing, on a pin that does not match the staged files, 
 staged file no pinned package lists, an accession or kept secondary outside the refs
 grammar, an entry without exactly one entry name and one taxon 9606, an isoform
 without its entry or with an entry name of its own, a secondary accession that is
-also an entry, a secondary list of another date, or a source record the counts do not
-account for. Isoform accessions are checked against the pinned `uniprot.isoform`
+also an entry, a kept secondary whose primary is itself a kept secondary, a secondary
+list of another date, or a source record the counts do not account for. Isoform accessions are checked against the pinned `uniprot.isoform`
 grammar, so a registry that rejects a listed isoform blocks the build.
 
 P records the exact G it was built against. A new U changes neither G nor V. The

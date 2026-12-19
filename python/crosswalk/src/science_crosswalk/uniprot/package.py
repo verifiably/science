@@ -12,6 +12,7 @@ from typing import Any
 from science_crosswalk.canonical import dataset_address, digest_of
 from science_crosswalk.errors import CrosswalkError
 from science_crosswalk.hgnc_source import WrittenSource
+from science_crosswalk.uniprot.accession_lists import check_list_header
 from science_crosswalk.uniprot.release import RELEASE_RE, listed_file, release_and_date
 
 __all__ = [
@@ -267,7 +268,8 @@ def read_uniprot(root: Path) -> UniprotSource:
 
     Beyond the digests, the held `reldate.txt` must name the manifest's release, and the held
     metalink must list the idmapping file under that release with the size and MD5 the file has.
-    The secondary accession list states only a date, which the build compares with `release_date`.
+    The secondary accession list states only a date, so its header must name that list and the date
+    `reldate.txt` gives the release.
     """
     package = _read_package(root, "uniprot")
     release, date = release_and_date(package.paths["reldate"].read_bytes())
@@ -280,12 +282,18 @@ def read_uniprot(root: Path) -> UniprotSource:
     if (listed.size, listed.md5) != (held["bytes"], package.md5["idmapping"]):
         raise CrosswalkError("release-evidence", "the idmapping file is not the one the metalink lists: its size "
                              "or MD5 differs", table="source", key=held["path"])
+    check_list_header(package.paths["secondary"], "secondary", compressed=False, expected=date)
     return UniprotSource(package.address, package.resources, package.manifest_sha256, package.files,
                          package.release, date, package.paths["idmapping"], package.paths["secondary"])
 
 
 def read_deletions(root: Path) -> DeletionSource:
-    """Read the D package staged under `root`, checking every listed byte against the manifest."""
+    """Read the D package staged under `root`, checking every listed byte against the manifest and
+    each list's header against its role and the manifest's release. The records are checked by the
+    scan that reads them."""
     package = _read_package(root, "deletions")
+    for entry in package.files:
+        check_list_header(package.paths[entry["role"]], entry["role"], compressed=entry["compression"] == "gzip",
+                          expected=package.release)
     return DeletionSource(package.address, package.resources, package.manifest_sha256, package.files,
                           package.release, tuple((role, package.paths[role]) for role in DELETION_ROLES))
