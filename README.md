@@ -132,7 +132,7 @@ the list of upstream works their guides cite
 - `skills/` — authored research workflows and methodology QA guides.
 - `adapters/` — generated harness adapters.
 - `python/` — package, dispatcher, CLI, MCP and tests.
-- `python/crosswalk/` — the separately installable workflow library for offline gene crosswalks.
+- `python/crosswalk/` — the separately installable workflow library for offline gene and protein crosswalks.
 - `docs/` — current public references. Task records and historical working documents
   live in the maintainer's separate records home; application use does not need it.
 
@@ -144,7 +144,7 @@ the list of upstream works their guides cite
 - [Sessions](docs/sessions.md) — launch, invocation, replay and transports.
 - [Sharing](docs/sharing.md) — publication, pins, acceptance and retirement.
 - [Stores](docs/stores.md) — inherited stores, admission, relocation and recovery.
-- [Offline gene crosswalk](docs/crosswalk.md) — held HGNC releases, lookups, policy and the mapping record.
+- [Offline gene and protein crosswalks](docs/crosswalk.md) — held HGNC and UniProt releases, lookups, links, policy and the mapping record.
 - [Development](docs/development.md) — changes, tests, adapters and snapshots.
 - [Kernel guide](https://github.com/verifiably/beliefs/blob/main/docs/guide.md) —
   scientific record and belief concepts.

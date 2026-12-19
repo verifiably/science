@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +26,7 @@ from science_crosswalk.hgnc_source import (
     parse_withdrawn,
     read_source,
 )
+from science_crosswalk.provenance import builder_record
 from science_crosswalk.staged import refuse_unlisted
 
 __all__ = ["EXCLUSIONS_NAME", "GENES_SCHEMA", "GENE_FILES", "MANIFEST_NAME", "ROWS_NAME", "RULES_VERSION", "build_genes"]
@@ -38,8 +38,6 @@ ROWS_NAME = "genes/rows.jsonl"
 EXCLUSIONS_NAME = "genes/exclusions.jsonl"
 # The three resources of G, as a job declares its targets.
 GENE_FILES = (MANIFEST_NAME, ROWS_NAME, EXCLUSIONS_NAME)
-DISTRIBUTION = "verifiably-science-crosswalk"
-DEPENDENCIES = ("verifiably-nodes", "verifiably-refs")
 
 _SOURCE_STATUS = {"Approved": "approved", "Entry Withdrawn": "withdrawn", "Merged/Split": "merged-or-split"}
 
@@ -161,14 +159,6 @@ def _retired_status(source: RetiredRecord, gene: str) -> str:
         return "merged" if len(set(source.successors)) == 1 else "split"
     raise CrosswalkError("unknown-status", f"unknown withdrawn status {source.status!r}", table="withdrawn",
                          key=gene, positions=position)
-
-
-def _versions() -> dict[str, Any]:
-    return {
-        "name": DISTRIBUTION,
-        "version": metadata.version(DISTRIBUTION),
-        "dependencies": {name: metadata.version(name) for name in DEPENDENCIES},
-    }
 
 
 def build_genes(
@@ -295,7 +285,7 @@ def build_genes(
         "registry": {"version": registry.version, "fingerprint": registry.fingerprint,
                      "schemes": scheme_records(registry)},
         "vocabularies": {"hgnc": {"issuer": "external", "release": hgnc_release}},
-        "builder": _versions(),
+        "builder": builder_record(),
         "checks": {
             "approved_ids": len(approved), "retired_ids": len(retired),
             "replacement_targets": targets["approved"] + targets["retired"] + repeated,

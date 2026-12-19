@@ -14,7 +14,8 @@ from science_crosswalk.errors import CrosswalkError, Refusal
 from science_crosswalk.genes.index import GeneIndex
 from science_crosswalk.genes.keys import TAXON
 from science_crosswalk.policy import Policy, decide
-from science_crosswalk.resolve import REQUIRED_RULE, resolve
+from science_crosswalk.proteins.index import ProteinIndex
+from science_crosswalk.resolve import KEY_RULES, resolve
 
 __all__ = ["Column", "Table", "about_facet", "map_rows", "write_mapping"]
 
@@ -45,10 +46,12 @@ class Column:
     def __post_init__(self) -> None:
         if not self.name:
             raise _plan("a column has a name")
-        if self.prefix not in REQUIRED_RULE:
-            raise _plan(f"{self.prefix!r} is not a gene-tier key scheme; declare one of {sorted(REQUIRED_RULE)}")
-        if self.version_rule != REQUIRED_RULE[self.prefix]:
-            raise _plan(f"{self.prefix} keys are looked up under the {REQUIRED_RULE[self.prefix]} rule, not "
+        rules = sorted({tier[self.prefix] for tier in KEY_RULES.values() if self.prefix in tier})
+        if not rules:
+            raise _plan(f"{self.prefix!r} is not a key scheme of any tier; declare one of "
+                        f"{sorted(set().union(*KEY_RULES.values()))}")
+        if self.version_rule not in rules:
+            raise _plan(f"{self.prefix} keys are looked up under the {' or '.join(rules)} rule, not "
                         f"{self.version_rule!r}")
         if self.trim and not self.compound:
             raise _plan("trimming applies to the spaces around the delimiter of a compound column")
@@ -56,16 +59,25 @@ class Column:
 
 @dataclass(frozen=True)
 class Table:
-    """What a mapping job declares up front: the held source, its key column and, optionally, a symbol
-    column that must corroborate an NCBI Gene ID key. A job keyed by symbol alone declares the
-    symbol column as its key."""
+    """What a mapping job declares up front: the held source, its key column, the tier the keys are
+    looked up in and, optionally in the gene tier, a symbol column that must corroborate an NCBI
+    Gene ID key. A job keyed by symbol alone declares the symbol column as its key. A protein-tier
+    table has one key column, read whole."""
 
     dataset: str
     resource: str
     key: Column
     corroboration: Column | None = None
+    tier: str = "gene"
 
     def __post_init__(self) -> None:
+        if self.tier not in KEY_RULES:
+            raise _plan(f"the tier is one of {list(KEY_RULES)}, not {self.tier!r}")
+        if KEY_RULES[self.tier].get(self.key.prefix) != self.key.version_rule:
+            raise _plan(f"{self.key.prefix} under the {self.key.version_rule} rule is not a {self.tier}-tier key; "
+                        f"that tier's schemes and rules are {KEY_RULES[self.tier]}")
+        if self.tier == "protein" and (self.corroboration is not None or self.key.compound):
+            raise _plan("a protein-tier table has one key column, read whole: no corroborating column, no split")
         if not _DATASET_RE.fullmatch(self.dataset):
             raise _plan(f"the source is named by its dataset address, not {self.dataset!r}")
         if not self.resource:
@@ -97,7 +109,7 @@ def _unique(values: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(values))
 
 
-def _read_field(index: GeneIndex, column: Column, raw: str) -> _Field:
+def _read_field(index: GeneIndex | ProteinIndex, tier: str, column: Column, raw: str) -> _Field:
     """Split and look up one value. The structure of the field is settled here, before any policy."""
     pad = " " if column.trim else ""
     if not raw.strip(pad):
@@ -111,7 +123,7 @@ def _read_field(index: GeneIndex, column: Column, raw: str) -> _Field:
         else:
             part["key"] = f"{column.prefix}:{text}"
             try:
-                part.update(resolve(index, TAXON, "gene", column.prefix, text, column.version_rule))
+                part.update(resolve(index, TAXON, tier, column.prefix, text, column.version_rule))
             except Refusal as refusal:
                 part["refusal"] = {"code": refusal.code, "detail": refusal.detail}
         parts.append(part)
@@ -174,14 +186,22 @@ def _corroborate(key: _Field, symbol: _Field) -> tuple[str, list[str]]:
                                                                            ["symbol-not-corroborated"])
 
 
-def _line(index: GeneIndex, table: Table, row: str | int, column: Column, raw: str, field: _Field, policy: Policy,
-          *, missing: str, probe: tuple[str, str, list[str]] | None) -> dict[str, Any]:
+def _provenance(index: GeneIndex | ProteinIndex) -> dict[str, Any]:
+    """The crosswalk a line was read from and its releases. A protein line also carries the gene
+    crosswalk P was built against, as P records it."""
+    if isinstance(index, ProteinIndex):
+        return {"crosswalks": {"protein": index.address}, "releases": {"uniprot": index.releases["uniprot"]},
+                "genes": {"crosswalk": index.genes["address"], "releases": dict(index.genes["releases"])}}
+    return {"crosswalks": {"gene": index.address}, "releases": dict(index.releases)}
+
+
+def _line(index: GeneIndex | ProteinIndex, table: Table, row: str | int, column: Column, raw: str, field: _Field,
+          policy: Policy, *, missing: str, probe: tuple[str, str, list[str]] | None) -> dict[str, Any]:
     line: dict[str, Any] = {
         "source": {"dataset": table.dataset, "resource": table.resource, "row": row, "column": column.name},
         "original": raw,
-        "taxon": TAXON, "tier": "gene", "prefix": column.prefix, "version_rule": column.version_rule,
-        "crosswalks": {"gene": index.address},
-        "releases": dict(index.releases),
+        "taxon": TAXON, "tier": table.tier, "prefix": column.prefix, "version_rule": column.version_rule,
+        **_provenance(index),
         "rules": index.rules,
         "policy": policy.record(),
         "parts": field.parts,
@@ -210,15 +230,19 @@ def _line(index: GeneIndex, table: Table, row: str | int, column: Column, raw: s
     return line
 
 
-def map_rows(index: GeneIndex, table: Table, rows: Iterable[tuple[str | int, Mapping[str, str]]],
+def map_rows(index: GeneIndex | ProteinIndex, table: Table, rows: Iterable[tuple[str | int, Mapping[str, str]]],
              policy: Policy) -> Iterator[dict[str, Any]]:
     """Map every occurrence of the declared columns, in source order.
+
+    `index` is the crosswalk of the table's tier: G for `gene`, P for `protein`.
 
     `rows` gives each source row's key and its raw text by column name. Yields one line per row
     and declared column, the key column first. Only a line with `accepted` true permits use of its
     selected reference, and in a corroborated table only the key column's line is the probe's
     answer: the symbol line keeps its own result and disposition as evidence.
     """
+    if isinstance(index, ProteinIndex) != (table.tier == "protein"):
+        raise _plan(f"a {table.tier}-tier table is mapped against the {table.tier} crosswalk")
     columns = [table.key] + ([table.corroboration] if table.corroboration else [])
     seen: set[str | int] = set()
     for row, values in rows:
@@ -236,7 +260,7 @@ def map_rows(index: GeneIndex, table: Table, rows: Iterable[tuple[str | int, Map
             if not isinstance(raw, str):
                 raise CrosswalkError("mapping-input", f"the {column.name!r} value is text, not {raw!r}",
                                      table="mapping", key=str(row))
-            fields.append((column, raw, _read_field(index, column, raw)))
+            fields.append((column, raw, _read_field(index, table.tier, column, raw)))
         if table.corroboration is None:
             (column, raw, field), = fields
             yield _line(index, table, row, column, raw, field, policy, missing="missing-key", probe=None)
@@ -295,7 +319,7 @@ def write_mapping(path: Path, lines: Iterable[Mapping[str, Any]], *, occurrences
             "bytes": len(data), "sha256": digest_of(data)}
 
 
-def about_facet(index: GeneIndex, lines: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
+def about_facet(index: GeneIndex | ProteinIndex, lines: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
     """The released references a mapping's accepted answers name, for a `refs/about` facet.
 
     Takes the selected reference of every accepted line, leaving out a corroborating symbol line,
@@ -308,13 +332,13 @@ def about_facet(index: GeneIndex, lines: Iterable[Mapping[str, Any]]) -> list[di
         if not line["accepted"] or line.get("probe", {}).get("role") == "corroboration":
             continue
         for part in line["parts"]:
-            gene, release = part["selected"]["id"], part["selected"]["release"]
+            identity, release = part["selected"]["id"], part["selected"]["release"]
             try:
-                refs.check_reference(gene, release, index.registry, index.vocabularies)
+                refs.check_reference(identity, release, index.registry, index.vocabularies)
             except refs.RefsError as error:
-                raise CrosswalkError("reference-release", f"{gene} at {release}: {error.detail}", table="mapping",
-                                     key=gene) from error
-            entries.add((gene, release))
+                raise CrosswalkError("reference-release", f"{identity} at {release}: {error.detail}",
+                                     table="mapping", key=identity) from error
+            entries.add((identity, release))
     if not entries:
         raise CrosswalkError("empty-facet", "the mapping accepted no reference", table="mapping")
-    return [{"id": gene, "release": release} for gene, release in sorted(entries)]
+    return [{"id": identity, "release": release} for identity, release in sorted(entries)]

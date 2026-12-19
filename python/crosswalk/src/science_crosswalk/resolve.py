@@ -1,4 +1,5 @@
-"""The pure gene-tier resolver: one identifier in, one of four outcomes out, with all its evidence."""
+"""The pure resolver: one identifier in, one of four outcomes out, with all its evidence. The gene
+tier is decided here; the protein tier in `proteins.lookup`."""
 from __future__ import annotations
 
 from typing import Any
@@ -8,14 +9,18 @@ import refs
 from science_crosswalk.errors import Refusal
 from science_crosswalk.genes.index import GeneIndex
 from science_crosswalk.genes.keys import TAXON, ensembl_gene, is_positive_integer
+from science_crosswalk.proteins.index import ProteinIndex
+from science_crosswalk.proteins.lookup import PROTEIN_RULE, resolve_protein
 
-__all__ = ["OUTCOMES", "REQUIRED_RULE", "VERSION_RULES", "resolve"]
+__all__ = ["KEY_RULES", "OUTCOMES", "VERSION_RULES", "resolve"]
 
 OUTCOMES = ("resolved", "ambiguous", "withdrawn", "not-found")
 VERSION_RULES = ("literal", "gene-stable", "exact-version")
-TIERS = ("gene", "protein")
-# The rule each gene-tier scheme requires: an Ensembl gene is found by its stable base.
-REQUIRED_RULE = {"hgnc": "literal", "ncbigene": "literal", "hgnc.symbol": "literal", "ensembl": "gene-stable"}
+# The rule each scheme requires in each tier: an Ensembl gene is found by its stable base, an Ensembl
+# or RefSeq protein at its exact version.
+_GENE_RULE = {"hgnc": "literal", "ncbigene": "literal", "hgnc.symbol": "literal", "ensembl": "gene-stable"}
+KEY_RULES = {"gene": _GENE_RULE, "protein": PROTEIN_RULE}
+_INDEX = {"gene": GeneIndex, "protein": ProteinIndex}
 _MISS_REASON = {"hgnc": "unknown-hgnc-id", "ncbigene": "no-hgnc-link", "hgnc.symbol": "unknown-symbol",
                 "ensembl": "no-hgnc-link"}
 # A symbol's strongest matching field on one entry wins; the weaker ones stay in its evidence.
@@ -33,7 +38,7 @@ def _parse_key(index: GeneIndex, prefix: str, local: str, version_rule: str) -> 
         raise Refusal(code, error.detail) from error
     if str(curie) != text:
         raise Refusal("non-canonical-id", f"{text!r} is not in canonical spelling; write {curie}")
-    if prefix not in REQUIRED_RULE:
+    if prefix not in _GENE_RULE:
         raise Refusal("unsupported-prefix", f"{prefix} is not a gene-tier key")
     searched, version = local, None
     if prefix in ("hgnc", "ncbigene") and not is_positive_integer(local):
@@ -44,8 +49,8 @@ def _parse_key(index: GeneIndex, prefix: str, local: str, version_rule: str) -> 
             raise Refusal("wrong-tier", f"{text!r} is not an Ensembl gene id: ENSG, eleven digits and an optional "
                           "positive version")
         searched, version = split
-    if version_rule != REQUIRED_RULE[prefix]:
-        raise Refusal("version-rule", f"{prefix} keys are looked up under the {REQUIRED_RULE[prefix]} rule, not "
+    if version_rule != _GENE_RULE[prefix]:
+        raise Refusal("version-rule", f"{prefix} keys are looked up under the {_GENE_RULE[prefix]} rule, not "
                       f"{version_rule}")
     return searched, version
 
@@ -80,8 +85,9 @@ def _direct_hits(index: GeneIndex, prefix: str, searched: str) -> dict[str, list
     return dict(sorted(hits.items()))
 
 
-def resolve(index: GeneIndex, taxon: int, tier: str, prefix: str, local: str, version_rule: str) -> dict[str, Any]:
-    """Look one identifier up in a validated gene crosswalk.
+def resolve(index: GeneIndex | ProteinIndex, taxon: int, tier: str, prefix: str, local: str,
+            version_rule: str) -> dict[str, Any]:
+    """Look one identifier up in a validated crosswalk: a gene key in G, a protein key in P.
 
     Returns a record with one of four outcomes: `resolved` (the only one with a `selected`
     reference), `ambiguous`, `withdrawn` or `not-found`. The evidence is the same under every
@@ -91,12 +97,14 @@ def resolve(index: GeneIndex, taxon: int, tier: str, prefix: str, local: str, ve
     """
     if taxon != TAXON:
         raise Refusal("taxon", f"the crosswalk answers for taxon {TAXON} only, not {taxon!r}")
-    if tier not in TIERS:
-        raise Refusal("tier", f"the tier must be one of {list(TIERS)}, not {tier!r}")
-    if tier != "gene":
-        raise Refusal("tier-unavailable", "this index holds the gene crosswalk only")
+    if tier not in KEY_RULES:
+        raise Refusal("tier", f"the tier must be one of {list(KEY_RULES)}, not {tier!r}")
+    if not isinstance(index, _INDEX[tier]):
+        raise Refusal("tier-unavailable", f"this index does not hold the {tier} crosswalk")
     if version_rule not in VERSION_RULES:
         raise Refusal("unknown-rule", f"unknown version rule {version_rule!r}")
+    if isinstance(index, ProteinIndex):
+        return resolve_protein(index, prefix, local, version_rule)
     searched, version = _parse_key(index, prefix, local, version_rule)
     hits = _direct_hits(index, prefix, searched)
 

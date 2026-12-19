@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Any
 
 import refs
@@ -54,10 +55,11 @@ def ensembl_gene(local: str) -> tuple[str, str | None] | None:
     return None if matched is None else (matched.group(1), matched.group(2))
 
 
-def scheme_records(registry: refs.Registry) -> dict[str, dict[str, Any]]:
-    """The effective definition of each gene scheme, as the registry fingerprint spells a scheme."""
+def scheme_records(registry: refs.Registry, schemes: Sequence[str] = GENE_SCHEMES) -> dict[str, dict[str, Any]]:
+    """The effective definition of each scheme (the gene schemes unless others are named), as the
+    registry fingerprint spells a scheme."""
     records = {}
-    for prefix in GENE_SCHEMES:
+    for prefix in schemes:
         scheme = registry.scheme(prefix)
         records[prefix] = {
             "name": scheme.name,

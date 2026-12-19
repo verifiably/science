@@ -8,7 +8,7 @@ build-backend = "hatchling.build"
 [project]
 name = "verifiably-science-crosswalk"
 version = "0.1.0"
-description = "Offline gene crosswalks for workflows: build, load and resolve over held HGNC releases."
+description = "Offline gene and protein crosswalks for workflows: build, load and resolve over held HGNC and UniProt releases."
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"

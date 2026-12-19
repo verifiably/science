@@ -373,7 +373,8 @@ def test_no_permission_accepts_the_symbol_through_the_gene_id(gene_index):
 
 @pytest.mark.parametrize("build", [
     lambda: Column("", "hgnc.symbol"),
-    lambda: Column("s", "uniprot"),
+    lambda: Column("s", "uniprot", "exact-version"),
+    lambda: Table(DATASET, "a.tsv", Column("s", "uniprot")),
     lambda: Column("s", "HGNC"),
     lambda: Column("s", "ensembl"),
     lambda: Column("s", "hgnc.symbol", "gene-stable"),

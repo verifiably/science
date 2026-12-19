@@ -25,8 +25,10 @@ def _refuse(detail: str) -> CrosswalkError:
 class Policy:
     """The acceptance policy a job pins. The default is strict: an unshadowed, active, exact match
     with no version collapse. `allow` and `versions` widen it one match type or version operation
-    at a time. Each boolean covers exactly one further case and enables nothing else; the
-    `secondary` match type has no `allow` entry, so `allow_single_secondary` is the only way to it.
+    at a time. Each boolean covers exactly one further case and enables nothing else: a current
+    symbol that other approved genes held before, and a secondary UniProt accession with one
+    primary. The `secondary` match type has no `allow` entry, so `allow_single_secondary` is the
+    only way to it.
     """
 
     allow: tuple[str, ...] = ("exact",)
@@ -81,7 +83,8 @@ def decide(part: Mapping[str, Any], policy: Policy) -> Decision:
     if part["outcome"] != "resolved":
         return Decision(False, tuple(part["reasons"]), None)
     reasons = []
-    if part["match"] not in policy.allow:
+    secondary = part["match"] == "secondary"
+    if not secondary and part["match"] not in policy.allow:
         reasons.append(f"{part['match']}-not-allowed")
     if part["operation"] not in policy.versions:
         reasons.append("version-collapse-not-allowed")
@@ -89,4 +92,8 @@ def decide(part: Mapping[str, Any], policy: Policy) -> Decision:
         if not reasons and policy.allow_current_with_shadows:
             return Decision(True, (), {"permission": SHADOW_PERMISSION, "strict_reason": "current-symbol-shadowed"})
         reasons.insert(0, "current-symbol-shadowed")
+    if secondary:
+        if not reasons and policy.allow_single_secondary:
+            return Decision(True, (), {"permission": SECONDARY_PERMISSION, "strict_reason": "secondary-accession"})
+        reasons.insert(0, "secondary-accession")
     return Decision(not reasons, tuple(reasons), None)

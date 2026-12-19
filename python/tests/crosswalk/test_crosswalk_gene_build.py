@@ -159,7 +159,7 @@ def test_two_builds_of_one_package_are_byte_identical(make_release, tmp_path):
 
 
 def test_a_manifest_that_cannot_be_encoded_leaves_no_file_behind(make_release, tmp_path, monkeypatch):
-    monkeypatch.setattr(gene_build, "_versions", lambda: {"version": 0.1})
+    monkeypatch.setattr(gene_build, "builder_record", lambda: {"version": 0.1})
     with pytest.raises(CrosswalkError) as caught:
         build(make_release(), tmp_path / "out")
     assert caught.value.code == "float-value" and not (tmp_path / "out").exists()
