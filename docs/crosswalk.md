@@ -92,12 +92,13 @@ merged entry has one successor and a split entry at least two; a successor HGNC
 lists twice in the same words counts once and is tallied in the manifest. UniProt
 strings are kept as raw evidence and are not checked against the protein grammar.
 
-All three files are canonical JSON (sorted keys, no insignificant space, LF), so
-the same inputs give the same bytes and the same dataset address under one set of
+All three files are canonical JSON (sorted keys, no insignificant space, LF), so the
+same inputs give the same bytes and the same dataset address under one set of
 installed packages. The builder record holds the versions of the library, refs and
-nodes, so a G address is specific to the pinned wheel set: the same rows built on
-another nodes version have another address. Build a production G only from the
-datasets lock, which pins the three wheels by sha256.
+nodes, so a G address is specific to the pinned wheel set: the same rows built
+beside another nodes version have another address. Build a production G only from
+the datasets lock, which pins the three wheels by sha256; the versions in the record
+do not tell two builds of one version apart.
 
 `project_approved(inputs, out, gene_crosswalk=…)` loads G, refusing any other file
 staged beside it, and writes V: every approved id, one `hgnc:<n>` per line in code
