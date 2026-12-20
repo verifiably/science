@@ -12,7 +12,9 @@ from helpers.reservation import (
 )
 from helpers.research import raw_write_node, research_rig
 from helpers.snapshot import snapshot
-from helpers.world import FIXTURE_AUTHORITY, build_fixture_world, build_shared_contract_world, mount_config
+from helpers.world import (
+    FIXTURE_AUTHORITY, build_fixture_world, build_shared_contract_world, fixture_proposition_node, mount_config,
+)
 from science.config import corpus_id_at
 from science.refusal import Refused
 
@@ -110,7 +112,9 @@ def test_a_subject_no_corpus_holds_is_listed_without_a_title(shared):
     node = event_node(event_facet(channel="read", subjects=sorted([held, "dataset:absent"]), **{"class": "unmask"}),
                       actor="fixture")
     raw_write_node(cfg.write_root, node)
-    assert f'subjects: dataset:absent (not held), {held} "GSE24080"' in _section(_read(cfg, "exposure-log"), node.id)
+    text = _read(cfg, "exposure-log", subject="dataset:absent")
+    assert f'subjects: dataset:absent (not held), {held} "GSE24080"' in _section(text, node.id)
+    assert _listed(_read(cfg, "exposure-log", subject="dataset:other")) == []
 
 
 def test_a_titles_text_cannot_start_another_report_line(shared):
@@ -186,6 +190,55 @@ def test_the_read_surface_does_not_depend_on_coordination(shared):
     cfg = shared
     _three_events(cfg)
     assert _read(cfg, "exposure-log") == _read(replace(cfg, coordination=None), "exposure-log")
+
+
+def test_log_finds_exposures_before_and_after_source_correction(shared):
+    former = _source(shared, "GSE24080")
+    before = _event(shared, channel="read", subjects=[former], observed_at="2026-11-01T00:00:00Z")
+    with research_rig(shared, ("source-correct",)) as (d, _):
+        reply = d.invoke("source-correct", {"address": former, "accession": "GSE24081", "grounds": "index"})
+        current = reply.text.split()[1]
+    assert current != former
+    after = _event(shared, channel="read", subjects=[current])
+    for address in (current, former):
+        text = _read(shared, "exposure-log", subject=address)
+        assert _listed(text) == [before, after]
+        assert f'subjects: {former} "GSE24080"' in _section(text, before)
+        assert f'subjects: {current} "GSE24080"' in _section(text, after)
+
+
+def test_log_intersects_dataset_and_proposition_redirects_on_a_read_mount(shared):
+    mounted = mount_config(shared)
+    dataset = stored.dataset_node(title="Counts", resources=[{"name": "counts", "digest": digest("counts")}])
+    prop = fixture_proposition_node("response")
+    for node, former in ((dataset, "dataset:old"), (prop, "proposition:old")):
+        raw_write_node(mounted.write_root, node.model_copy(update={"deprecated_ids": [former]}))
+    match = _event(mounted, channel="read", subjects=["dataset:old"], propositions=[prop.id])
+    _event(mounted, channel="read", subjects=[dataset.id])
+    _event(mounted, propositions=["proposition:old"])
+    text = _read(shared, "exposure-log", subject=dataset.id, proposition="proposition:old")
+    assert _listed(text) == [match]
+
+
+def test_log_only_needs_the_subject_copies_relevant_to_the_filter(shared):
+    source = stored.source_node(title="First", identifiers={"accession": "GSE24080"})
+    _hold(shared, source)
+    _event(shared, channel="read", subjects=[source.id])
+    other = _source(shared, "GSE24081")
+    match = _event(shared, channel="read", subjects=[other])
+    _hold(mount_config(shared), source.model_copy(update={"title": "Second"}))
+    assert _listed(_read(shared, "exposure-log", subject=other)) == [match]
+    assert "copies differ" in _refused(shared, "exposure-log", subject=source.id).message
+
+
+def test_log_refuses_a_former_proposition_address_with_two_live_targets(shared):
+    mounted = mount_config(shared)
+    for target, slug in ((mounted, "one"), (shared, "two")):
+        node = fixture_proposition_node(slug).model_copy(update={"deprecated_ids": ["proposition:old"]})
+        raw_write_node(target.write_root, node)
+    _event(mounted, propositions=["proposition:old"])
+    for address in ("proposition:one", "proposition:old"):
+        assert "copies differ" in _refused(shared, "exposure-log", proposition=address).message
 
 
 def test_filters_intersect_and_a_well_formed_miss_is_an_empty_list(shared):
