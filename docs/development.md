@@ -60,7 +60,7 @@ a local commit alone cannot supply a hosted checkout. Align the local sibling
 checkouts (isolated sibling worktrees are supported), then run `uv sync --frozen`
 from `python/`. Confirm installed editable source paths and Git revisions before
 using test results. Update the CI refs together, run affected focused checks,
-hygiene and the required certified fast/full routes below, then obtain passing
+hygiene and the required certified `just test-full` route below, then obtain passing
 Python 3.11 and 3.13 hosted evidence for that exact science build and tuple. Do not
 substitute floating HEADs or widen host skips when contract behavior fails.
 
@@ -144,16 +144,20 @@ tool and no private records; see
 typechecker is configured here.
 
 The root `.tt.toml`, validated by `tools/tt`, controls broad execution. When it is
-absent the registered stage decides (experimental and pre-release skip `test` and
-`test-fast`); invalid means error. With `automatic_broad = false`, ordinary `test`,
-`test-fast` and `ci-python` record a policy-disabled skip; it is not a passing suite.
-Always run fresh focused checks for changed behavior and hygiene. A deliberate
-broad run is `TT_FORCE=1 just test` or `just test-full`.
+absent the registered stage decides (experimental and pre-release skip broad
+defaults); invalid means error. `test-fast` (formerly `pytest-testmon`) is retired.
+With `automatic_broad = false`, ordinary `test` and `ci-python` record a
+policy-disabled skip; it is not a passing suite. Always run fresh focused checks for
+changed behavior and hygiene. A deliberate broad run is `TT_FORCE=1 just test` or
+`just test-full`.
 
-Every branch touching Python requires `TT_FORCE=1 just test-fast` on a certified
-host before merge. Shared fixtures/helpers, session/dispatch/store lifecycle or
-locked sibling dependency changes additionally require `just test-full`; the exact
-paths and hook/CI routing are listed in [AGENTS.md](../AGENTS.md#gates).
+`just test-one` runs locally on the certified volume, so fresh focused checks over
+all affected modules plus `just check-hygiene` suffice locally before merging narrow
+changes whose affected certified modules are clear. Shared fixtures/helpers,
+session/dispatch/store/world lifecycle modules, sibling or locked dependency changes,
+or changes whose reach across certified-volume tests is unclear require one
+`just test-full` on the certified host before merge; the exact paths and hook/CI
+routing are listed in [AGENTS.md](../AGENTS.md#gates).
 Hosted CI runs forced Python checks but converts only named certified-tuple or
 confinement unavailability to skips; it proves the portable surface only. Record
 real passes, failures and skips separately. A local correctness failure needs
@@ -206,11 +210,10 @@ restoring evicts beliefs' process registries but cannot rewrite a reader already
 held by a test. Live sockets under the world (including its short service socket)
 block restore explicitly.
 
-Shared lazy ancestors reduce repeated construction but reduce testmon's coverage
-precision: the first test pays for a step, later descendants may not be recorded
-as dependent on its production code. Use focused affected integration modules and
-the mandated forced final checks for shared changes. Do not assume a small fast
-selection covers a changed lineage. The snapshot/helper tests cover cold deep
+Shared lazy ancestors reduce repeated construction across tests on a worker; verify
+lineage changes with focused affected integration modules and the mandatory
+`just test-full` check for shared fixture/helper changes (`test-fast` / `pytest-testmon`
+is retired). The snapshot/helper tests cover cold deep
 construction, dirty-base isolation, data copy, declaration collisions and both
 halves of the live-world refusal.
 

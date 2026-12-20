@@ -26,59 +26,59 @@ them as editable path dependencies.
 
 - Focused and broad tests: `just test-one <pytest args>` runs the test at hand (a path
   relative to `python/`, `tests/test_file.py::test_name`, or `-k "a and b"`; at least
-  one argument is required) and is protected from policy disabling.
-  `just test-fast` is the inner broad loop (pytest-testmon selects affected tests from
-  its dependency data); `just test` is the broad full suite; `just test-full` is an
-  untimed alias for `TT_FORCE=1 just test` so only the inner `test` target records a
-  forced timing row; `just ci-python` is the broad hosted CI recipe (requires absolute
+  one argument is required) and is protected from policy disabling. `test-fast`
+  (formerly `pytest-testmon`) is retired: fresh worktrees rebuilt `.testmondata` slower
+  than `just test` while warm DBs missed `.siblings/`, non-Python assets, and shared
+  snapshot descendants. `just test` is the broad full suite; `just test-full` is an
+  untimed alias for `TT_FORCE=1 just test` (only the inner `test` target records a
+  forced row); `just ci-python` is the hosted CI recipe (requires absolute
   `SCIENCE_CI_EVIDENCE_DIR`, runs `python3 tools/ops-check`, and writes JUnit XML).
-  All local test recipes run under `host-budget run`, which sizes `-n auto` to the
-  host's budget, and record through `tools/tt`; do not call `pytest` directly.
-- Hygiene and composition targets: `just check-hygiene` runs the mandatory seconds-long
-  checks (`python3 tools/ops-check && python3 tools/ops-docs check && tasks check`) and
-  is protected in `tools/tt`. `just check` is an untimed alias for `just check-hygiene`,
-  and `just gate` is an untimed alias running `just check` then `just test`
-  (`TT_FORCE=1 just gate` forces the full gate).
-- Test execution policy comes from the root tt policy configuration validated by
-  `tools/tt`; see `docs/development.md`. If the policy file is absent, the registered
-  stage decides: experimental and pre-release skip `test` and `test-fast`, while
-  supported and unregistered checkouts run every target. With `automatic_broad = false`, automatic
-  invocations of the broad targets (`test`, `test-fast`, `ci-python`) record a
-  `policy-disabled` skip row (`exit: null`, `tests: null`) instead of running unless
-  `TT_FORCE=1` is set; `test-one`, `test-full`, `check-hygiene`, `docs`, and the
-  `hook-*` recipes are protected and always run their hygiene commands.
-- Git hooks: `.githooks/pre-commit` classifies every staged path against `docs_paths` in
-  `justfile` (`README.md`, `AGENTS.md`, `docs/*.md` take
-  `hook-pre-commit-docs`; markdown command fixtures under `python/tests/fixtures/` are
-  excluded; renames count on both sides and failed classification runs `hook-pre-commit`).
-  At pre-push, `.githooks/pre-push` routes pushes to `ci_remote` (`origin`) whose
-  non-deletion refs all match `ci_suite_refs` to `just hook-pre-push-fast` (hygiene under
-  `hook-pre-push-fast`, then `just test-fast`), and routes any other push to
-  `just hook-pre-push` (hygiene under `hook-pre-push`, then `just test`), printing a
-  stderr warning when policy skips `test` on an uncovered push and exiting `2` if
-  the policy file is malformed.
+  Local test recipes run under `host-budget run` (sizing `-n auto`) and record through
+  `tools/tt`; do not call `pytest` directly.
+- Hygiene and composition: `just check-hygiene` (`python3 tools/ops-check && python3
+  tools/ops-docs check && tasks check`) is protected in `tools/tt`. `just check` aliases
+  `just check-hygiene`; `just gate` runs `just check` then `just test`
+  (`TT_FORCE=1 just gate` forces both).
+- Test execution policy comes from root `.tt.toml` validated by `tools/tt`
+  (`docs/development.md`). When absent, registered stage decides (experimental and
+  pre-release skip broad defaults; supported and unregistered run all targets). With
+  `automatic_broad = false`, automatic `test` and `ci-python` record a `policy-disabled`
+  skip (`exit: null`, `tests: null`) unless `TT_FORCE=1` is set; `test-one`,
+  `test-full`, `check-hygiene`, `docs`, and `hook-*` always run.
+- Git hooks: `.githooks/pre-commit` classifies staged paths against `docs_paths` in
+  `justfile` (`README.md`, `AGENTS.md`, `docs/*.md` take `hook-pre-commit-docs`;
+  `python/tests/fixtures/` is excluded; renames count on both sides and failed
+  classification runs `hook-pre-commit`). `.githooks/pre-push` routes pushes to
+  `ci_remote` (`origin`) whose non-deletion refs match `ci_suite_refs` to
+  `just hook-pre-push-fast` (hygiene, then `just test`, skipped silently under policy
+  since CI covers the push), and any other push to `just hook-pre-push` (hygiene, then
+  `just test`, warning on stderr when policy skips an uncovered push; malformed policy
+  exits `2`).
 - Remote CI and certified-host split: `.github/workflows/ci.yml` (`CI`) runs
   `TT_FORCE=1 VERIFIABLY_UNCERTIFIED_HOST=1 just ci-python` on `ubuntu-latest` for Python
   3.11 and 3.13 on every branch push (`branches: ["**"]`), `workflow_dispatch`, and fork
-  `pull_request` events, checking out beliefs, atoms, nodes, refs, and autonomy (the
-  closing-check consumer) beside `science`, hydrating the refs package's registry copy
-  with refs' own recipe, and uploading 30-day JUnit and module-inventory artifacts.
-  `VERIFIABLY_UNCERTIFIED_HOST=1` converts only
+  `pull_request`, checking out beliefs, atoms, nodes, refs, and autonomy beside `science`,
+  hydrating the refs registry copy, and uploading 30-day JUnit and module-inventory
+  artifacts. `VERIFIABLY_UNCERTIFIED_HOST=1` converts only
   `atoms.core.errors.CapabilityUnavailable` (direct or direct `__cause__` on
   `nodes.core.errors.ExecutionError` or `science.refusal.Refused`) into a `pytest.skip`
-  prefixed `certified tuple unavailable on this host:`. Hosted CI therefore verifies the
+  prefixed `certified tuple unavailable on this host:`. Hosted CI verifies the
   non-certified surface only.
 - Mandatory certified-host verification rule:
-  1. Every change runs `just test-one` on its affected test module(s) during development.
-  2. Any branch that touches `python/` must run `TT_FORCE=1 just test-fast` on the
-     certified host before merging to `main`.
-  3. Any branch that changes shared test fixtures (`python/tests/conftest.py`,
-     `python/tests/helpers/`), session/dispatch/store lifecycle modules
+  1. Every change runs `just test-one` on its affected test module(s) — including
+     certified-fixture tests for the changed command, skill, adapter, or module — plus
+     `just check-hygiene`. Because `just test-one` runs locally on the certified volume,
+     fresh focused checks and hygiene suffice before merging narrow changes whose
+     affected certified modules are clear (hosted CI covers the portable surface).
+  2. Any branch that changes shared test fixtures (`python/tests/conftest.py`,
+     `python/tests/helpers/`), session/dispatch/store/world lifecycle modules
      (`python/src/science/config.py`, `python/src/science/session.py`,
      `python/src/science/dispatch.py`, `python/src/science/holdings.py`,
      `python/src/science/publication.py`, `python/src/science/world_belief.py`),
-     or sibling/locked dependencies (`python/pyproject.toml`, `python/uv.lock`) must run
-     `just test-full` on the certified host before merging to `main`.
+     sibling or locked dependencies (`python/pyproject.toml`, `python/uv.lock`, or
+     sibling kernel revisions), or any change whose reach across certified-volume tests
+     is unclear must run one `just test-full` on the certified host before merging to
+     `main`.
 
 ## Layout
 

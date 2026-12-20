@@ -86,7 +86,7 @@ class FrontDoor:
             "if os.environ.get('FAIL_TARGET') == name:\n"
             "    print('1 failed in 0.01s')\n"
             "    sys.exit(7)\n"
-            "if name in {'suite', 'fast', 'one', 'ci-py'}:\n"
+            "if name in {'suite', 'one', 'ci-py'}:\n"
             "    print('1 passed in 0.01s')\n"
         )
         self.env["MARKER_LOG"] = str(self.marker_log)
@@ -99,9 +99,6 @@ class FrontDoor:
         replacements = {
             'check_hygiene_cmd := "python3 tools/ops-check && python3 tools/ops-docs check && tasks check"': (
                 f'check_hygiene_cmd := "{py} {mk} hygiene"'
-            ),
-            'fast_cmd := "cd python && uv run --frozen pytest --testmon " + xdist': (
-                f'fast_cmd := "{py} {mk} fast"'
             ),
             'test_cmd := "cd python && uv run --frozen pytest " + xdist': (
                 f'test_cmd := "{py} {mk} suite"'
@@ -134,7 +131,7 @@ class FrontDoor:
     def write_policy(self, automatic_broad: bool = False) -> None:
         val = "true" if automatic_broad else "false"
         (self.repo / ".tt.toml").write_text(
-            f'automatic_broad = {val}\nbroad_targets = ["test", "test-fast", "ci-python"]\n',
+            f'automatic_broad = {val}\nbroad_targets = ["test", "ci-python"]\n',
             encoding="utf-8",
         )
 
@@ -208,7 +205,6 @@ def test_recipes_match_shared_contract(front_door: FrontDoor) -> None:
     res = front_door.run_just("--summary")
     assert res.returncode == 0, res.stderr
     assert set(res.stdout.split()) == {
-        "test-fast",
         "test-one",
         "test",
         "test-full",
@@ -225,6 +221,20 @@ def test_recipes_match_shared_contract(front_door: FrontDoor) -> None:
         "install",
         "crosswalk-wheels",
     }
+
+
+def test_retired_test_fast_recipe_and_dependency_are_absent(front_door: FrontDoor) -> None:
+    import importlib.util
+    import tomllib
+
+    res = front_door.run_just("test-fast")
+    assert res.returncode != 0
+    assert "does not contain recipe `test-fast`" in res.stderr
+
+    pyproject = tomllib.loads((REPO / "python/pyproject.toml").read_text(encoding="utf-8"))
+    dev_deps = pyproject.get("dependency-groups", {}).get("dev", [])
+    assert not any("pytest-testmon" in dep for dep in dev_deps), dev_deps
+    assert importlib.util.find_spec("testmon") is None
 
 
 @pytest.mark.parametrize(
@@ -262,7 +272,7 @@ def test_pre_commit_routes_docs_paths_only_when_every_staged_file_matches(
         ("hook-pre-commit", []),
         ("hook-pre-commit-docs", []),
         ("hook-pre-push", ["test"]),
-        ("hook-pre-push-fast", ["test-fast"]),
+        ("hook-pre-push-fast", ["test"]),
     ],
 )
 def test_policy_off_keeps_hygiene_and_skips_broad_children(
@@ -299,19 +309,19 @@ def test_enabled_hooks_run_hygiene_then_suite_and_stop_on_hygiene_failure(
 
     res_fast = front_door.run_just("hook-pre-push-fast")
     assert res_fast.returncode == 0, res_fast.stderr
-    assert front_door.markers() == [["hygiene"], ["fast"]]
+    assert front_door.markers() == [["hygiene"], ["suite"]]
     assert [(r["target"], r["execution"]) for r in front_door.timings()] == [
         ("hook-pre-push-fast", "ran"),
-        ("test-fast", "ran"),
+        ("test", "ran"),
     ]
 
     fail_hygiene = front_door.run_just("hook-pre-push", extra_env={"FAIL_TARGET": "hygiene"})
     assert fail_hygiene.returncode == 7
     assert front_door.markers() == [["hygiene"]]
 
-    fail_suite = front_door.run_just("hook-pre-push-fast", extra_env={"FAIL_TARGET": "fast"})
+    fail_suite = front_door.run_just("hook-pre-push-fast", extra_env={"FAIL_TARGET": "suite"})
     assert fail_suite.returncode == 7
-    assert front_door.markers() == [["hygiene"], ["fast"]]
+    assert front_door.markers() == [["hygiene"], ["suite"]]
 
 
 def test_test_full_and_forced_gate_override_policy_off(front_door: FrontDoor) -> None:
@@ -389,7 +399,7 @@ def test_ci_python_requires_absolute_evidence_dir_and_runs_when_forced(
     ]
 
 
-@pytest.mark.parametrize("target", ["test", "test-fast", "ci-python", "hook-pre-push-fast"])
+@pytest.mark.parametrize("target", ["test", "ci-python", "hook-pre-push-fast"])
 def test_hosted_broad_targets_without_force_fail_loudly(
     front_door: FrontDoor, target: str, tmp_path: Path
 ) -> None:
@@ -429,23 +439,25 @@ def test_pre_push_routes_refs_and_warns_only_on_uncovered_skipped_push(
     assert front_door.stdin_log.read_text(encoding="utf-8") == branch_stdin
     assert [(r["target"], r["execution"]) for r in front_door.timings()] == [
         ("hook-pre-push-fast", "ran"),
-        ("test-fast", "skipped"),
+        ("test", "skipped"),
     ]
 
     feat_stdin = f"refs/heads/feat/x {'a' * 40} refs/heads/feat/x {'b' * 40}\n"
     res_feat = front_door.run_hook("pre-push", "origin", "https://example.invalid/repo.git", stdin=feat_stdin)
     assert res_feat.returncode == 0, res_feat.stderr
+    assert "remote full-suite coverage is not declared" not in res_feat.stderr
     assert [(r["target"], r["execution"]) for r in front_door.timings()] == [
         ("hook-pre-push-fast", "ran"),
-        ("test-fast", "skipped"),
+        ("test", "skipped"),
     ]
 
     delete_stdin = f"(delete) {'0' * 40} refs/heads/old {'b' * 40}\n"
     res_del = front_door.run_hook("pre-push", "origin", "https://example.invalid/repo.git", stdin=delete_stdin)
     assert res_del.returncode == 0, res_del.stderr
+    assert "remote full-suite coverage is not declared" not in res_del.stderr
     assert [(r["target"], r["execution"]) for r in front_door.timings()] == [
         ("hook-pre-push-fast", "ran"),
-        ("test-fast", "skipped"),
+        ("test", "skipped"),
     ]
 
     tag_stdin = f"refs/tags/v1 {'a' * 40} refs/tags/v1 {'b' * 40}\n"
@@ -625,7 +637,7 @@ def test_live_repository_policy_and_ci_suite_refs(front_door: FrontDoor) -> None
     )
     assert json.loads(res.stdout) == {
         "automatic_broad": False,
-        "broad_targets": ["test", "test-fast", "ci-python"],
+        "broad_targets": ["test", "ci-python"],
     }
 
     refs = subprocess.run(
@@ -736,7 +748,6 @@ def test_python_test_recipes_invoke_uv_run_frozen(tmp_path: Path) -> None:
 
     cases = [
         (["test-one", "tests/test_sample.py"], ["run", "--frozen", "pytest", "tests/test_sample.py"]),
-        (["test-fast"], ["run", "--frozen", "pytest", "--testmon", "-n", "auto", "--dist", "worksteal"]),
         (["test"], ["run", "--frozen", "pytest", "-n", "auto", "--dist", "worksteal"]),
         (
             ["ci-python"],

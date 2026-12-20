@@ -4,7 +4,7 @@
 # Fallback test-timing log, written by tools/tt when the shared log is unwritable and
 # emptied by ops `tt-report`; never committed.
 .tt/
-# pytest-testmon selection data for `just test-fast`; per checkout, never committed.
+# Legacy pytest-testmon databases from before `test-fast` was retired; never committed.
 .testmondata*
 # Measurement work directories (worlds, corpora, stores) beside the main checkout.
 .work/

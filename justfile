@@ -1,6 +1,5 @@
 # Front door for tests. Focused loop: `just test-one <pytest args>`.
-# Inner loop: `just test-fast` (affected-only via pytest-testmon).
-# Full suite: `just test` (forced override: `just test-full`).
+# Full suite: `just test` (forced override: `just test-full`). `test-fast` is retired.
 # Gates: `just check` at pre-commit, `just gate` at pre-push.
 # The git hooks in .githooks/ call `hook-pre-commit` and `hook-pre-push`, which run
 # hygiene under their own target names and delegate broad suites so the report and
@@ -14,7 +13,7 @@ tt := "python3 tools/tt"
 
 # The commands, each written once. Recipes and hooks all run these, so a hook can
 # never drift from the gate it is supposed to be. Avoid single quotes inside them.
-# The package lives under python/; `uv run --frozen` syncs the dev group (pytest, pytest-testmon,
+# The package lives under python/; `uv run --frozen` syncs the dev group (pytest,
 # pytest-xdist). Each test builds its own certified world, and atoms certifies the volume
 # on every open by spawning children, so tests wait on I/O and subprocesses rather than
 # CPU: 8 workers with work-stealing took the suite from 626 s to 79 s on 2026-09-23,
@@ -23,8 +22,6 @@ tt := "python3 tools/tt"
 # as configured by the shared host-budget tool. Worktree runs need no
 # SCIENCE_TEST_ROOT: conftest resolves the certified test root through the main checkout.
 xdist := "-n auto --dist worksteal"
-# Requires pytest-testmon >=2.3.0; run one --testmon process per .testmondata at a time.
-fast_cmd := "cd python && uv run --frozen pytest --testmon " + xdist
 test_cmd := "cd python && uv run --frozen pytest " + xdist
 one_cmd := "cd python && uv run --frozen pytest"
 # No formatter, linter, or typechecker is configured for this repository yet, so the
@@ -44,10 +41,6 @@ ci_py_test_cmd := "cd python && uv run --frozen pytest --junitxml=\"$SCIENCE_CI_
 # One path, path::test, or -k expression, with each argument forwarded unchanged.
 test-one +args:
     {{tt}} test-one -- host-budget run -- sh -c '{{one_cmd}} "$@" 2>&1' test-one "$@"
-
-# Affected-only: the inner loop. An empty selection is a result, not a failure.
-test-fast:
-    {{tt}} test-fast -- host-budget run -- sh -c '{{fast_cmd}}'
 
 # The full suite.
 test:
@@ -170,4 +163,4 @@ hook-pre-push:
 # Available for CI-covered pushes when ci_suite_refs is configured.
 hook-pre-push-fast:
     {{tt}} hook-pre-push-fast -- sh -c '{{check_hygiene_cmd}}'
-    just test-fast
+    just test

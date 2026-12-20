@@ -18,8 +18,6 @@ science-repin-base = "science.repin_base:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
-    # xdist collection race: tarpas/pytest-testmon@af5ba5c26d43a4b07b8afecc96ed2bcfc8773e92.
-    "pytest-testmon>=2.3.0",
     "pytest-xdist>=3.6",
     # The workflow library is tested from this environment; science never imports it.
     "verifiably-science-crosswalk",
