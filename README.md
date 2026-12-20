@@ -16,8 +16,10 @@ Part of **[verifiably](https://github.com/verifiably/docs/blob/main/overview.md)
 
 ## Install
 
-From a checkout, with `atoms`, `nodes`, `refs` and `beliefs` registered in `tasks` (or checked
-out beside it as sibling repositories without a registry):
+You need Git, [just](https://just.systems), [uv](https://docs.astral.sh/uv/) and
+Python 3.11 or later. Install from a checkout, with `atoms`, `nodes`, `refs` and
+`beliefs` registered in `tasks` (or checked out beside it as sibling repositories
+without a registry):
 
 ```sh
 git clone https://github.com/verifiably/atoms
@@ -25,17 +27,25 @@ git clone https://github.com/verifiably/nodes
 git clone https://github.com/verifiably/refs && (cd refs && just registry-sync)
 git clone https://github.com/verifiably/beliefs
 git clone https://github.com/verifiably/science
-cd science && git config core.hooksPath .githooks
-just setup
+cd science && just setup
 ```
 
 `just install`, from the main checkout, links `bin/science` into `~/.local/bin` so
 `science` runs from any directory with that checkout's environment. It selects no
 world: pass `--config` or set `SCIENCE_CONFIG`. Remove the link to undo it.
 
+### Tests and checks
+
 From the repository root, `just test-one <pytest args>` runs a focused test selection,
 `just check` runs the hygiene checks, and `just test-full` forces the full test suite on
 a certified host (see `AGENTS.md` for the test execution policy and hosted CI split).
+
+These recipes need two of the maintainer's tools, which installing and using science does
+not: the local test recipes run under `host-budget`, and `just check` calls `tasks` against its
+registry. The Git hooks (`git config core.hooksPath .githooks`) run the same checks, so
+leave them off without those tools.
+[Testing without the maintainer's tools](docs/development.md#without-the-maintainers-tools)
+gives the direct commands.
 
 ## Usage
 
@@ -52,6 +62,10 @@ science build
 science adapters build --out /absolute/path/generated-adapters
 ```
 
+`build` checks that the command declarations, prompts and authored skills are complete and
+load; it reads no world and writes nothing. `adapters build` generates the harness plugin
+from them, by default into `adapters/claude-code/`. It replaces the output directory.
+
 World commands read `--config` or `SCIENCE_CONFIG`; configuration is never
 discovered from the working directory. Initialize/admit roots through the
 [kernel's write protocol](https://github.com/verifiably/beliefs/blob/main/docs/writes.md),
@@ -59,22 +73,34 @@ then name them in [configuration](docs/configuration.md). CLI writes use an
 attended `science serve --config <file>`; `science mcp serve --config <file>`
 provides the same command dispatcher over stdio. See [sessions](docs/sessions.md).
 
-The command surface is recorded in `tools/cli.toml`:
+The commands by purpose; `science help` and `tools/cli.toml` hold the complete, current set:
 
-- Analysis: `dataset`, `claim`, `spec`, `run`, `run-output`, `export-run`, `export-dataset`, `assess`, `verify`, `belief`, `next`, `recheck`.
+- Data: `dataset` holds a local file or directory, `dataset-declare` declares one by its
+  digests, and `derive` runs a dataset-production workflow. `acquire start`, `acquire resume`
+  and `acquire status` retrieve a set from a plan; `acquire seal` and `acquire import` accept
+  one as a dataset (over MCP, `acquire-seal` and `acquire-import`), and `acquire check` checks
+  an accepted one against its held evidence. `export-dataset` copies a dataset out, and
+  `recheck` re-checks one store location.
+- Analysis: `claim`, `spec`, `run`, `run-output`, `export-run`, `assess`, `verify`, `belief`, `next`.
 - Coordination: `project`, `question`, `hypothesis`, `task`, `decide`, `note`, `topic`, `revise`,
-  `project-select`, `projects`, `project-show`; shared questions, hypotheses and topics are placed
-  by their queries (`views`, `views --of`), and `include` places one with nothing in the world yet.
+  `project-select`, `projects`, `project-show`; `tasks`, `decisions` and `notes` list the selected
+  project's, and `project-claim` adds existing world records to a project. Shared questions,
+  hypotheses and topics are placed by their queries (`views`, `views --of`), and `include`
+  places one with nothing in the world yet.
 - Published works: `source`, deduplicated across live corpora by shared identifier;
   `source-correct` adds or replaces identifiers on sources held only in the write root;
-  `source-assertion` records that a source asserts, denies or hypothesizes a proposition at a quoted span.
+  `source-assertion` records that a source asserts, denies or hypothesizes a proposition at a quoted span;
+  `source-coreference` attests whether two source records are the same citable version.
 - Exposure and reservation: `exposure-event` and `reservation-assignment` record what was seen and
   which data is held back; `exposure-log` and `reservation-head` read them;
   `reservation-statement` checks the copy a program's repository holds.
 - Record reading: `record`, by world or coordination address, or source identifier.
 - Sharing: `publish`, `publish-preview`, `provider-inspect`, `provider-bind`,
   `adopt`, `fetch`, `show`.
-- World and tooling: `status`, `build`, `epoch`, `serve`, `mcp`, `adapters`.
+- World: `status`, `heads` (world head, chain tips and pending registrations), `log` (a bounded
+  interval of one chain), `epoch`.
+- Serving and tooling: `serve`, `writer` (the attended writer and its write evidence), `mcp`,
+  `build`, `adapters`.
 
 Scientific writes are kernel acts recorded in beliefs corpora. Selection and
 sharing leave session-ledger evidence; science's registry projects sharing lines.
@@ -89,6 +115,16 @@ It supports Standard, Q&A and explicitly requested double-blind reasoning; notes
 are dated statements, with world citations checked before writing. A thought
 narrowed to one question can instead be kept: the person's approval is recorded
 as a decision, then the question is asked and placed under the selected project.
+
+`/science:seed-question` makes a small map around a question the project keeps: what is
+known, what data exist, what is missing and a useful next action. It reads no measured
+values and adds nothing to `belief`.
+
+`/science:research-handoffs` carries a task into a later stage of work: exploring open data,
+one descriptive look at unseen data, or a test of a prediction. It drafts what the next
+look may use and the owner's permission for it, records them in order, and closes the
+visit with a receipt. [Research stages](docs/research-stages.md) explains the four stages,
+Sketch, Explore, Probe and Confirm, that both skills follow.
 
 `/science:research-topic` scopes a background synthesis, finds or records identified
 sources, and records a complete topic with its source query. Overlapping topics
@@ -143,6 +179,8 @@ listing the works cited in their guides' frontmatter.
 
 - [Guide](docs/guide.md) — setup, analysis, catalog queries, program workspaces, research reading, sharing and refusals.
 - [Evidence modes, exposure and reservation](docs/exposure-and-reservation.md) — input modes, recorded looks, held-back data and a program's statement.
+- [Research stages](docs/research-stages.md) — Sketch, Explore, Probe and Confirm: what each look may read and leaves behind.
+- [Reference files](docs/reference-files.md) — keeping, citing and retrieving the exact copy behind a reading.
 - [Configuration](docs/configuration.md) — keys, paths, contracts and mount profiles.
 - [Commands](docs/commands.md) — declaration schema, handlers, reports and cursors.
 - [Sessions](docs/sessions.md) — launch, invocation, replay and transports.
