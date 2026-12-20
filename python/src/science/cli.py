@@ -14,6 +14,7 @@ from pathlib import Path
 from science.config import ReadContext, load_config, resolve_config_path
 from science.dispatch import Dispatcher
 from science.loader import production_tree, resolve_handlers
+from science.path_inputs import resolve_caller_paths
 from science.pretty import COLOR_CHOICES, Presentation, color_enabled, envelope_text, render_pretty, restyle_text
 from science.refusal import (
     INVOCATION_ID_RE, SESSION_ACTOR_RE, WORLD_READ_ERRORS, Refusal, Refused, envelope, kernel_refusal, mint_token,
@@ -35,14 +36,6 @@ _LAUNCHER_PROJECT_HELP = "Open the session under this project, by name or coord:
 # See tools/cli.toml for the parser inventory.
 _VOCABULARY_ALIASES = {"limit": ("-n",)}
 _WORKFLOW_ENV_COMMANDS = frozenset({"derive", "run", "verify"})
-# Path inputs resolved in the caller's directory: a write's are read by the service, which runs in another.
-_CALLER_PATHS = {
-    "acquire-import": ("log", "members", "journals"),
-    "exposure-event": ("payload",),
-    "reservation-assignment": ("payload",),
-    "reservation-statement": ("check",),
-    "spec": ("estimand",),
-}
 # A read whose directory input the attended CLI may write instead: exactly one of the two is given. The option is
 # no declared input, so MCP, run handles and cursors never carry it.
 _WRITABLE_INPUTS = {"reservation-statement": "check"}
@@ -547,8 +540,7 @@ def _framework_verb(namespace) -> int:
 
 
 def _from_caller(declaration: Declaration, inputs: dict[str, object]) -> dict[str, object]:
-    return {**inputs, **{key: str(Path(inputs[key]).absolute())
-                         for key in _CALLER_PATHS.get(declaration.name, ()) if key in inputs}}
+    return resolve_caller_paths(declaration.name, inputs)
 
 
 def _require_detached_inputs(

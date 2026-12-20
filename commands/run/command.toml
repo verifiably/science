@@ -19,7 +19,7 @@ doc = "The dataset ref the spec's observes role names; its held bytes are the ru
 [inputs.code]
 type = "string"
 required = true
-doc = "A directory on this host: the bundle root, e.g. analysis/ holding workflow/Snakefile."
+doc = "A directory on this host: the bundle root, e.g. analysis/ holding workflow/Snakefile. Attended CLI resolves relative to its caller; under a run handle give an absolute path below the actor's scratch directory, and over MCP an absolute path."
 [inputs.entrypoint]
 type = "string"
 required = true

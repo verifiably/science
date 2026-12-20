@@ -253,7 +253,7 @@ def test_import_refuses_unsafe_tree_name_before_reading_files(certified_work, na
     cfg = build_belief_world(certified_work)
     with open_rig(cfg, ("acquire-import",)) as (dispatcher, _):
         with pytest.raises(Refused) as error:
-            dispatcher.invoke("acquire-import", dict(log="missing", members="missing", journals="missing",
+            dispatcher.invoke("acquire-import", dict(log="/missing", members="/missing", journals="/missing",
                 title="test", locator="accession:test", tree_name=name), invocation_id="unsafe")
         assert error.value.refusal.code == "invalid-input"
         assert "store relative path" in error.value.refusal.message

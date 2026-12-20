@@ -10,7 +10,7 @@ holdings-observation = "holdings"
 [inputs.path]
 type = "string"
 required = true
-doc = "A regular file or a directory of regular files on this host; its bytes are held."
+doc = "A regular file or a directory of regular files on this host; its bytes are held. Attended CLI resolves relative to its caller; under a run handle give an absolute path below the actor's scratch directory, and over MCP an absolute path."
 
 [inputs.title]
 type = "string"

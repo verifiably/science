@@ -11,11 +11,10 @@ import stat
 from atoms.fs.syscalls import linux
 from beliefs.errors import ConfinementNotEstablished
 from beliefs.session.routes import run_staging_of
+from science.path_inputs import RUN_CAPTURE_INPUTS
 from science.refusal import INVOCATION_ID_RE, Refusal, Refused
 
 _RESOLVE = linux.RESOLVE_BENEATH | linux.RESOLVE_NO_XDEV | linux.RESOLVE_NO_MAGICLINKS | linux.RESOLVE_NO_SYMLINKS
-_FILES = {"dataset": "path", "fetch": "source", "spec": "estimand", "run": "code", "derive": "code", "verify": "code",
-          "exposure-event": "payload", "reservation-assignment": "payload"}
 _FILE_ONLY = frozenset({"exposure-event", "reservation-assignment"})
 _DIRECTORY = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
@@ -153,7 +152,7 @@ class Scratch:
     @contextmanager
     def prepare(self, command, iid, inputs):
         self.check()
-        key = _FILES.get(command)
+        key = RUN_CAPTURE_INPUTS.get(command)
         if key is None:
             yield inputs
             return
