@@ -8,11 +8,11 @@ output_budget = 8192
 [inputs.subject]
 type = "string"
 required = false
-doc = "A dataset: or source: address the event names among its subjects."
+doc = "A current or former dataset: or source: address of an event subject."
 [inputs.proposition]
 type = "string"
 required = false
-doc = "A proposition: address the event concerns."
+doc = "A current or former proposition: address the event concerns."
 [inputs.claimed]
 type = "bool"
 required = false

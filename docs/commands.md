@@ -320,9 +320,14 @@ Exact current inputs, defaults and prompts are the public files under
   show that the look came first. A day look definitely preceded an instant only when
   its last second (`T23:59:59Z`) is earlier, and possibly preceded it when its first
   second (`T00:00:00Z`) is. `--subject` (a `dataset:` or `source:` address) and
-  `--proposition` match the address the event stores, and intersect. A malformed
-  filter refuses `invalid-input` with `data.field` before any record is read; a
-  well-formed one that matches nothing lists no events. `--claimed` narrows the list
+  `--proposition` intersect. Either filter accepts the current address or any
+  former address that a configured live corpus redirects to the same record.
+  For example, after `source-correct`, either address finds events from before
+  and after the correction. Each event still shows the subject address it
+  recorded. An address no live corpus holds matches only its exact spelling.
+  Conflicting copies of a filter address refuse `invalid-input`. A malformed
+  filter refuses `invalid-input` with `data.field` before any record is read.
+  A well-formed filter with no matches lists no events. `--claimed` narrows the list
   to the events the selected project's query claims (a clause holding one
   `addresses` predicate that names the event; the same rule `reservation-statement`
   attributes by), for the project selected or named with `--project`. It refuses
