@@ -85,6 +85,23 @@ def test_sketch_reads_no_measurements_and_draws_no_default_holdout():
     assert "Write no holdback statement" in _flat(_section("SKILL.md", "Leaving Sketch"))
 
 
+def test_reservation_criteria_do_not_select_pilot_units():
+    first = _flat(_section("passes.md", "Reserving from metadata").split("\n2. ")[0])
+    assert "protection roster" in first and "metadata" in first
+    assert "before reading counts" in first and "If counts came first" in first
+    assert "pilot eligibility" in first and "date completeness" in first
+    assert "close Sketch" in first and "Explore" in first
+
+
+def test_sketch_exit_requires_empirical_preparation():
+    leaving = _flat(_section("SKILL.md", "Leaving Sketch"))
+    assert "before choosing" in leaving and "cutoffs" in leaving
+    assert "Probe and Confirm" in leaving and "Explore basis" in leaving
+    assert "separate" in leaving and "return to Explore" in leaving
+    assert "`../research-handoffs/SKILL.md`" in leaving
+    assert "published results" in leaving and "next unit check" in leaving
+
+
 def test_reserving_protects_unresolved_aliases_and_needs_its_own_approval():
     body = _flat(_section("passes.md", "Reserving from metadata"))
     assert "donor identifiers with a verified common meaning" in body

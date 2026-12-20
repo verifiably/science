@@ -1,6 +1,7 @@
 """The research-handoffs skill keeps its packaged content, its record order and its limits."""
 import re
 
+import pytest
 import yaml
 
 from science.loader import COMMANDS_ROOT, REPO_ROOT, production_tree
@@ -285,6 +286,44 @@ def test_explore_separates_curation_and_comparison():
     assert "no package" in record and "without a lead" in _flat(_section("explore.md", "Leaving"))
 
 
+@pytest.mark.parametrize("name,title,stage,recheck", [
+    ("probe.md", "The pre-statement", "Probe", 6),
+    ("confirm.md", "The handoff", "Confirm", 11),
+])
+def test_both_freezes_require_an_explore_basis(name, title, stage, recheck):
+    template = _section(name, title)
+    assert "Explore basis:" in template
+    basis = _flat(template.split("Explore basis:", 1)[1].split("What was seen:", 1)[0])
+    for field in ("visit", "batch log", "data version", "units", "measurements",
+                  "transformations", "cutoffs", "limits", "unseen"):
+        assert field in basis
+    steps = [_flat(step) for step in _steps(_section(name, "Steps"))]
+    assert "Explore basis" in steps[0] and "before fixing" in steps[0]
+    assert "Explore basis" in steps[recheck - 1]
+    assert "material change" in _flat(_text(name)) and "recheck" in _flat(_text(name))
+    guide = (REPO_ROOT / "docs/research-stages.md").read_text(encoding="utf-8")
+    entry = guide.split(f"\n### {stage}\n")[1].split("\n#")[0]
+    assert "Explore basis" in entry
+    if stage == "Confirm":
+        assert "even after Probe" in _flat(entry)
+        assert "Explore basis" in _steps(_section(name, "Amendments"))[0]
+
+
+def test_independent_units_stay_unseen():
+    guide = (REPO_ROOT / "docs/research-stages.md").read_text(encoding="utf-8")
+    for section in (_section("SKILL.md", "Explore basis"), guide.split("## Explore basis")[1]):
+        basis = _flat(section.split("\n## ")[0])
+        assert "replication" in basis and "each materially different data type" in basis
+        assert "file-only" in basis and "Never backdate" in basis
+        assert "metadata" in basis and "unexecuted workflow" in basis
+        assert "aliases" in basis and "derived copies" in basis
+        assert "Never open the proposed independent units" in basis
+        assert "return to Explore" in basis and "leave the freeze pending" in basis
+    trail = (REPO_ROOT / "docs/exposure-and-reservation.md").read_text(encoding="utf-8")
+    assert "Explore basis" in trail
+    assert "post-look assessment" in _flat(trail) and "cannot serve as independent" in _flat(trail)
+
+
 def test_cases_cover_the_six_design_cases():
     titles = re.findall(r"^## (.+)$", _text("cases.md"), flags=re.MULTILINE)
     assert titles == [
@@ -295,6 +334,7 @@ def test_cases_cover_the_six_design_cases():
         "The estimator changes after approval",
         "An event lands but its claim fails",
         "Pickup and curation",
+        "Readiness for independent looks",
     ]
 
 
@@ -312,6 +352,17 @@ def test_pickup_and_curation_cases_identify_the_next_action():
     ):
         example = cases.split(f"**{situation}.**", 1)
         assert len(example) == 2 and action in _flat(example[1].split("\n\n", 1)[0]), situation
+
+
+def test_formal_cases_distinguish_transferable_preparation_from_exposure():
+    inherited = _flat(_section("cases.md", "A parent changes stage while a child is paused"))
+    assert "Explore basis" in inherited and "return to Explore" in inherited
+    direct = _flat(_section("cases.md", "A file-only Explore goes straight to Confirm"))
+    assert "Explore basis" in direct and "alias" in direct and "stop" in direct
+    cases = _flat(_section("cases.md", "Readiness for independent looks"))
+    assert "inherited Confirm" in cases and "only independent sample" in cases
+    assert "catalog" in cases and "different measurement" in cases and "pending" in cases
+    assert "separate sample" in cases and "Probe approval" in cases
 
 
 def test_unit_check_reads_every_exposure_event_not_only_by_subject():

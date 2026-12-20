@@ -201,6 +201,41 @@ purpose, then record the readout and write the successor when that use ends the
 reservation. If another task still depends on the hold, stop: resolve that
 conflict and revisit its handoff before spending its independence.
 
+## Explore basis
+
+Before freezing a Probe quantity and method or a Confirm analysis and
+decision rule, show what an earlier Explore visit established. This applies
+to inherited stages, replication of published results and Confirm with or
+without a Probe. Check the basis before requesting review or approval,
+again on every material change and immediately before access. A retrievable
+reference in the pre-statement or handoff suffices.
+
+1. **What was tried?** Cite the task, visit, batch log and preparation
+   evidence. Give the data version, actual units, measurements or fields
+   and transformations tried. A file-only visit or another task can supply
+   this evidence. For work predating stage notes, cite original dated records
+   showing equivalent permitted preparation, actual looks and limits.
+   Never backdate a declaration.
+2. **What transfers?** For each materially different data type explain
+   how the observations support the measurement, preparation, unit of
+   analysis and any cutoff that excludes observations. State differences
+   and limits. A stage name, metadata, simulation or unexecuted workflow
+   alone cannot show that preparation.
+3. **What remains unseen?** Name separate test units. Resolve overlap,
+   aliases and derived copies against exposure history and reservations.
+   Units examined during curation cannot later be the independent sample.
+   Never open the proposed independent units to prepare this handoff.
+   Fix rules for them using comparable permitted data and allowed target
+   metadata. Resolve doubts about independence or use other units.
+   A repeated look stays exploratory.
+
+If the basis is missing, irrelevant or unverifiable, stop the handoff.
+Record what is missing and the intended destination. Start or return to
+Explore on permitted material under its own authority. If none is available,
+leave the freeze pending. Take protocol conflicts to the owner before
+changing course. With one dataset, split by true unit before reading any
+value or plan on new data for an independent test.
+
 ## The handoffs
 
 Read the file for the stage being entered and follow it in order.

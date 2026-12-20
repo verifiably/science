@@ -90,16 +90,21 @@ the shared-world restriction there before starting a batch.
    The event's `evidence` cites the `run:` when a
    `derive` run made the look. Its `account` keeps the search: what was examined, under
    which choices, and how many candidates were considered, abandoned ones included.
-4. Hand over. A `note` in the selected project says what was seen and why the lead
-   stands out. Then `claim` and `spec`, after the looks are recorded and before any test
-   data is read. Minting the spec fixes the declared analysis: its method text,
+4. Hand over. Before fixing a method for Probe or Confirm, check the
+   [Explore basis](research-stages.md#explore-basis) on comparable permitted
+   units. Keep the proposed independent units unseen. A Probe records a
+   pre-statement before its descriptive look and gives no assessment.
+   For Confirm, check the basis again even after Probe. A `note` in the
+   selected project records the reviewed handoff. Establish or check the
+   reservation. Then mint `claim` and `spec` after recording earlier looks
+   and before reading test data. Minting the spec fixes the declared analysis: its method text,
    parameters, inputs with their modes, and rule procedures. Its place on the corpus
    chain, after the exposure events and before the test's own records, is the evidence
    of order, so no separate freeze receipt is written. The spec does not fix the
    workflow's code. For [Confirm](research-stages.md#confirm), the handoff
    identifies the reviewed code and calibration for comparison with the run.
-5. Test with `run`, `assess` and `verify`. Each readout that is looked at is one
-   `exposing` event that cites that run and names only what the run covers: datasets it
+5. For Confirm, test with `run`, `assess` and `verify`. Each readout seen is one
+   `exposing` event that cites the run and names only what it covers: datasets it
    used and, where a program records looks by cohort or interval, units its spec names.
    Where the program's rule says the readout ends a reservation, a successor assignment
    follows.
@@ -111,14 +116,16 @@ Keep one event on one side of a spec. A batch that covers looks made before a sp
 minted and looks made after it is written as two events, since an event that mixes
 them can be placed neither before the spec nor after it.
 
-A spec written against the data that was looked at gives a post-look assessment, and a
-spec written against the held-back dataset gives a held-back one. Both are minted the
-same way; the trail is what tells them apart.
+A program may allow a post-look assessment on exposed units. Mark it as
+such. Units examined during curation or analysis cannot serve as independent
+test units later, even under an alias or through a derived copy. A new
+independent Confirm needs separate unseen units and a fresh handoff.
+The record trail distinguishes the two uses of the same commands.
 
 ## Recording what was seen and what is held back
 
-Data someone has already looked at stays usable for discovery; whether it can also
-confirm an idea formed from it is for the program's reservation rule to decide. Record
+Exposed data can still support discovery where the program permits it.
+A new assignment cannot erase an earlier look. Record
 each look and each piece of prior knowledge when it happens, with `exposure-event`, and
 freeze which data may be explored and which is reserved, with
 `reservation-assignment`. Both kinds are world records that any program's

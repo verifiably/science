@@ -11,8 +11,11 @@ paused. The parent then declared Confirm.
 The child resumes in Explore: its own note governs, and a parent's later
 change never alters work already started. A new sibling filed after the
 change, with no declaration of its own, resolves Confirm from the parent and
-records it once at first pickup; that Confirm still needs its handoff and its
-approval. A sibling that only builds tools records
+records it once at first pickup. That Confirm still needs its handoff and
+approval. For the Explore basis, cite the child's visit only if its actual
+preparation covers this analysis on separate units. Otherwise stop the
+freeze and return to Explore where permitted, keeping Confirm as the intended
+destination. A sibling that only builds tools records
 `research stage: none — tooling only`, even under the research parent.
 
 Rule: declare the stage on the task (SKILL.md).
@@ -36,6 +39,12 @@ Rule: adding to the list (`explore.md`) and the unit check (SKILL.md).
 Exploration ran in files, with batch accounts on the task. The lead goes
 straight to a Confirm on units no assignment covers yet, skipping Probe
 because it would spend the only independent sample.
+
+For the Explore basis, cite the file log and show why the observed
+measurements and preparation transfer to the unseen units. If a proposed
+unit is an alias of one already examined, stop and find other independent
+units. If the file log cannot establish preparation, leave the freeze
+pending until suitable evidence is available.
 
 The Confirm handoff records why Probe was skipped. Its sizing and calibration
 both draw their noise estimate from the exploration batches and cohort
@@ -70,7 +79,8 @@ Rule: the unit check (SKILL.md) and the disposable-world route (SKILL.md).
 The owner approved a Confirm handoff and its spec was minted. Then a better
 estimator is proposed.
 
-Before test access: an independent check of the change and its effects,
+Before test access, recheck the Explore basis for the new estimator.
+Require an independent check of the change and its effects,
 verified fixes, a revised handoff with refreshed pins and a raised revision
 number, the owner's explicit approval of it, a `decide` recording the revised
 decision and bounds, then `spec --supersedes` minting the successor, all
@@ -137,3 +147,24 @@ has no guide. Cite its revision on the task.
 **Outlier review.** A reviewer wants a frozen threshold for exploratory
 plots. If the program requires none, accept the plot without one. Check
 the observed basis and effect of exclusions and correct counting errors.
+
+## Readiness for independent looks
+
+- **A paused child and an inherited Confirm.** In the first case the child
+  resumes Explore. A sibling can reuse the child's log for the same
+  measurement on different units if it explains what transfers. Without
+  that evidence the inherited stage cannot authorize a freeze.
+- **An incomplete basis.** A catalog shows a column name. An earlier
+  visit cleaned a different measurement. Neither shows how the proposed
+  measurement behaves. Prepare it on permitted comparable units first.
+  If none are available, record the gap and leave the freeze pending.
+- **A separate sample.** An Explore visit tried the proposed transformation
+  on the same measurement in a separate sample. Cite its batch log, explain
+  the observed limits and check the new units are unseen and eligible.
+  Seek normal Probe approval and record the pre-statement before access.
+  Confirm must still cite the visit and use other unseen units.
+- **The last sample.** In the file-only case, the log supports the method.
+  Skip Probe to protect the only independent sample, document the reason
+  and complete Confirm sizing, calibration, review and approval. An alias
+  of the explored sample fails the independence check even if still listed
+  as reserved. Files alone stop at the approved draft.

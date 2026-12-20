@@ -16,6 +16,11 @@ On a shared world check the guarded claim route before opening the grant.
     Question: <the wording, or coord:<question>@<revision>>
     Task: <task>
     World: <shared or disposable world, and its project>
+    Explore basis: <task, visit, batch log and preparation evidence or their
+      retrievable reference. Give data version, units, measurements and
+      transformations tried. For each data type justify preparation, unit
+      of analysis and cutoffs. State differences and limits of transfer.
+      Identify separate unseen units and checks for overlap and reservations.>
     What was seen: <the lead, and the batches it came from by event address or
       task log entry>
     Why it stands out: <...>
@@ -38,12 +43,17 @@ Do not list units whose program rules forbid this use.
 
 ## Steps
 
-1. Run the unit check from the skill on every unit to spend and its aliases.
+1. Check the Explore basis in [SKILL.md](SKILL.md#explore-basis) before fixing
+   the quantity or method, even for replication. Run the unit check from the
+   skill on every unit to spend and its aliases.
    Any overlap with an earlier look, on any task or world, is resolved before
    the units are called unseen.
 2. Write the pre-statement, compute its digest with `sha256sum`, and show the
    owner the whole text and the digest. Their words are the approval of that
-   exact note and that use of the data.
+   exact note and that use of the data. For any material change before
+   access, stop and recheck the Explore basis and units. Revise the draft,
+   get fresh approval and record it and the revised pre-statement before
+   access, preserving earlier records.
 3. `decide` records the grant on a shared world (`grant.md`), naming the
    pre-statement's digest, the units it spends and the release terms. Off a
    shared world, record the approval on the task instead.
@@ -52,8 +62,9 @@ Do not list units whose program rules forbid this use.
 5. `note --name "Probe pre-statement: <the lead>"` mints the approved text
    verbatim in the selected project, before any access.
 6. `reservation-head` and `exposure-log` once more, immediately before
-   access. Stop if a unit's role or history changed since step 1, other than
-   by this visit's own writes in step 4.
+   access. Recheck the Explore basis against the approved draft. Stop if
+   it no longer holds. Stop on changes to roles or history since step 1
+   other than by this visit's own writes in step 4.
 7. Read the units and compute the estimate in the analysis files, which are
    kept.
 8. `exposure-event` records the readout as an exposing look at the units read,

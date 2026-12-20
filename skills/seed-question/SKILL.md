@@ -18,6 +18,7 @@ can complete Sketch by itself.
 | "Keep this question." | Follow `../discuss/question-capture.md` and stop. |
 | "What could we start with?" | Offer one small visit, below. |
 | "That dataset seems promising." | Return for just the unresolved part, as a new visit. |
+| "Let's choose a cutoff." | Leave pilot eligibility to the next visit. Follow “Leaving Sketch” below. |
 | "Let's look at the values." | Close the visit. Follow `../research-handoffs/SKILL.md`. |
 
 The skill starts from an addressed question. If the question is not kept yet, capture
@@ -123,6 +124,14 @@ the corrections with you. Sketch needs none by default.
   draft has no world address, and a cold resume from the world cannot find it.
 
 ## Leaving Sketch
+
+Close Sketch before choosing pilot inclusion rules or cutoffs for real data,
+even before opening a table. Follow the pickup rules in
+`../research-handoffs/SKILL.md`. A new pilot starts in Explore. Preserve a
+continuing study's protocol. Probe and Confirm each need an Explore basis
+on separate comparable units. A catalog or map alone cannot supply it.
+If preparation is missing, propose a return to Explore on permitted data
+or leave the freeze pending. Start no new visit unasked.
 
 Carry forward the history of looks and prior knowledge. Permission ends with the
 visit. Choose the destination's handoff in

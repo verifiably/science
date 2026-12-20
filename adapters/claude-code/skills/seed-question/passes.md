@@ -71,8 +71,11 @@ considered and declined, say why in the receipt.
 
 ### Reserving from metadata
 
-1. State the eligibility criteria and when they were chosen, before reading counts.
-   If counts came first, say so.
+1. Use metadata to define the protection roster only. State the criteria and
+   when they were chosen, before reading counts. If counts came first, say so.
+   If also asked to choose pilot eligibility or a cutoff such as minimum date
+   completeness, defer that part. First close Sketch and use the pickup rules
+   in `../research-handoffs/SKILL.md`. A new pilot starts in Explore.
 2. Search for aliases of each unit: parent and member series, the project id, and the
    same samples under other accessions; then up to ten title candidates per unit, by
    the depositing group or consortium with the tissue.

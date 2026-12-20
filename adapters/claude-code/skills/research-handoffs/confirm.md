@@ -16,6 +16,11 @@ On a shared world check the guarded claim route before opening the grant.
     Question: <the wording, or coord:<question>@<revision>>
     Task: <task>
     World: <shared or disposable world, and its project>
+    Explore basis: <task, visit, batch log and preparation evidence or their
+      retrievable reference. Give data version, units, measurements and
+      transformations tried. For each data type justify preparation, unit
+      of analysis and cutoffs. State differences and limits of transfer.
+      Identify separate unseen units and checks for overlap and reservations.>
     What was seen: <the lead and the batches it came from>
     Why it stands out: <...>
     Alternatives: <each other thing seen, and why it was not followed>
@@ -51,7 +56,9 @@ On a shared world check the guarded claim route before opening the grant.
 
 ## Steps
 
-1. **Check the units.** Run the unit check from the skill on every test unit
+1. **Check the units.** Check the Explore basis in [SKILL.md](SKILL.md#explore-basis)
+   before fixing the analysis or decision rule, even after Probe or for a
+   replication. Run the unit check from the skill on every test unit
    and its aliases before review. Name any closed units still to be reserved.
 2. **Size the test.** Use the Probe's observed precision. The Probe must be
    skipped when it would spend the only independent sample, and may be skipped
@@ -87,6 +94,7 @@ On a shared world check the guarded claim route before opening the grant.
     handoff's corpus, before any test read, minting the spec from the
     authoring input whose digest the handoff pins.
 11. `reservation-head` and `exposure-log` once more, immediately before access.
+    Recheck the Explore basis and independence. Stop if either fails.
     Compare the minted spec and the actual execution inputs (code, entrypoint,
     targets, environment, dataset) with the pins. Stop on any mismatch.
 12. `run` executes the approved spec. `exposure-event` records each readout as
@@ -113,9 +121,11 @@ reviewed code.
 
 The grant covers executing the approved handoff only. Before test access, a
 change to the prediction, estimator, margin, rule, units, calibration or any
-pinned input needs:
+pinned input follows these steps.
 
-1. An independent check of the change and its effects, with verified fixes.
+1. For any material change, recheck the Explore basis and units before
+   review. Get an independent check of the change and its effects, with
+   verified fixes.
 2. A revised handoff with refreshed pins, its revision number raised, and the
    owner's explicit approval of that revision.
 3. `decide` recording the revised decision, pins, evidence and grant bounds,

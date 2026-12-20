@@ -108,6 +108,41 @@ for work in files. Follow the program's release conditions.
 Literature, discussion and model knowledge can suggest leads. None supplies
 evidence to `belief` on its own.
 
+## Explore basis
+
+Before freezing a Probe quantity and method or a Confirm analysis and
+decision rule, show what an earlier Explore visit established. This applies
+to inherited stages, replication of published results and Confirm with or
+without a Probe. Check the basis before requesting review or approval,
+again on every material change and immediately before access. A retrievable
+reference in the pre-statement or handoff suffices.
+
+1. **What was tried?** Cite the task, visit, batch log and preparation
+   evidence. Give the data version, actual units, measurements or fields
+   and transformations tried. A file-only visit or another task can supply
+   this evidence. For work predating stage notes, cite original dated records
+   showing equivalent permitted preparation, actual looks and limits.
+   Never backdate a declaration.
+2. **What transfers?** For each materially different data type explain
+   how the observations support the measurement, preparation, unit of
+   analysis and any cutoff that excludes observations. State differences
+   and limits. A stage name, metadata, simulation or unexecuted workflow
+   alone cannot show that preparation.
+3. **What remains unseen?** Name separate test units. Resolve overlap,
+   aliases and derived copies against exposure history and reservations.
+   Units examined during curation cannot later be the independent sample.
+   Never open the proposed independent units to prepare this handoff.
+   Fix rules for them using comparable permitted data and allowed target
+   metadata. Resolve doubts about independence or use other units.
+   A repeated look stays exploratory.
+
+If the basis is missing, irrelevant or unverifiable, stop the handoff.
+Record what is missing and the intended destination. Start or return to
+Explore on permitted material under its own authority. If none is available,
+leave the freeze pending. Take protocol conflicts to the owner before
+changing course. With one dataset, split by true unit before reading any
+value or plan on new data for an independent test.
+
 ## Handoffs
 
 Draft the handoff in files before seeking approval. Apply the
@@ -132,7 +167,11 @@ keep a neighbourhood pack of resources, open questions, practices and
 pitfalls.
 
 Reserving data from metadata is optional and is the owner's decision. If
-declining it, say why. Explore names its own read list on entry. Adopting a
+declining it, say why. Reservation criteria based on metadata determine
+only which units to protect.
+Close Sketch before choosing pilot eligibility rules or cutoffs. Start a
+new pilot in Explore with its own read list. A map alone cannot supply
+the [Explore basis](#explore-basis) for Probe or Confirm. Adopting a
 standing question that already selects records changes the project's query,
 so it takes a [guarded revision](commands.md#guarding-a-revision) at the
 revision the owner approved.
@@ -191,15 +230,19 @@ defect. Retain all required software, safety and program reviews.
 
 ### Probe
 
-Write a short pre-statement. Explain what you saw, why this lead stands
-out, what alternatives you saw and why you passed over each. Specify the
+Check the [Explore basis](#explore-basis) before fixing the quantity or
+method. Include it in the short pre-statement. Explain what you saw,
+why this lead stands out and why you passed over each alternative. Specify the
 quantity, method, permitted use and previously unseen closed or reserved
 units. Explain why these units, what stays unseen afterwards and any
 reservation and release terms. Check their [history](#keep-the-history-of-looks).
 
 Get the owner's approval of the exact note and data use on every route.
+For a material change before access, recheck the basis and units, revise
+the pre-statement and renew approval before proceeding. Keep earlier records.
 Record earlier looks first. Mint the pre-statement as a project `note`
-before access. Keep the analysis files. On readout, record the exposure,
+before access. Recheck the basis and units immediately before reading.
+Keep the analysis files. On readout, record the exposure,
 open the units under the approved release terms with a successor where
 assigned, and report the estimate, descriptive interval, standard errors
 and effective sample sizes in a result note. Probe uses no calibrated
@@ -207,7 +250,9 @@ decision rule and writes no assessment. Its result remains a lead.
 
 ### Confirm
 
-Start with the same selection reasons, alternatives and method as Probe.
+Check and cite the [Explore basis](#explore-basis) even after Probe,
+before fixing the analysis or rule. Give the selection reasons,
+alternatives and method.
 State the prediction, what would count against it, which data remain
 independent, known published results on those data and the proposed
 reservation by unit and rule. Name any closed units still to be reserved.
@@ -215,8 +260,8 @@ Check their history before review and again immediately before access.
 
 1. **Size the test.** Use observed precision from Probe. If Probe would
    consume the only independent sample for Confirm, skip Probe and record why.
-   Whenever you skip it, estimate noise from exploration and cohort
-   metadata for **both sizing
+   You may also skip it for another stated reason. Whenever you skip it,
+   estimate noise from exploration and cohort metadata for **both sizing
    and calibration**. Explain assumptions, uncertainty and limits on
    transferring that estimate. Simulation alone cannot establish noise.
    Say whether the test can support the prediction or only contradict it.
@@ -232,16 +277,18 @@ Check their history before review and again immediately before access.
    and calibration result in the project. Establish or check the reservation.
    Mint `claim` and the approved `spec` in the handoff's corpus. Keep the
    run and readouts on that chain.
-4. **Check and execute.** Compare the spec and actual execution inputs to
-   the approved identifiers before access. Stop on mismatch. Execute `run`,
+4. **Check and execute.** Recheck the basis and history immediately before
+   access. Compare the spec and actual execution inputs to the approved
+   identifiers. Stop on mismatch. Execute `run`,
    record each readout as seen, then `assess` and `verify`. Compare captured
    inputs to approved ones and include the comparison and record addresses
    in the receipt. Report discrepancies and exposure before proceeding.
    Replay alone cannot establish which code ran.
 
 **Amendments before access.** A change to the prediction, estimator, margin,
-rule, units, calibration or reviewed execution inputs needs an independent
-check of the change and its effects. Verify fixes and get explicit owner
+rule, units, calibration or reviewed execution inputs needs a fresh check
+of the Explore basis and an independent check of the change and its effects.
+Verify fixes and get explicit owner
 approval of the revised handoff. Record the new decision, identifiers,
 evidence and grant bounds first. If the spec exists, that approval covers
 minting its successor with `spec --supersedes` before access.
