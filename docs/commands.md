@@ -40,6 +40,22 @@ is omitted from the canonical mapping. Booleans do not satisfy integer inputs.
 Canonical inputs are sorted by name, with defaults applied; the input digest is
 SHA-256 of compact sorted JSON. CLI and MCP use this same dispatcher canonicalizer.
 
+Host filesystem path inputs follow one shared contract (`science.path_inputs`):
+the attended CLI resolves caller-relative host paths (`acquire-import` `log`,
+`members`, `journals`; `dataset` `path`; `derive`/`run`/`verify` `code`;
+`exposure-event` and `reservation-assignment` `payload`; `reservation-statement`
+`check`; `spec` `estimand`) against the caller's working directory without
+following symlinks or expanding an empty string, before dispatching or crossing
+the service socket. Over MCP and direct dispatch (which have no caller
+directory), relative, empty or NUL-bearing values for those inputs refuse
+`invalid-input` with `data.field` naming the input. Under a run handle, confined
+path inputs must be absolute paths inside the actor's scratch directory and
+refuse `path-outside-run` otherwise. Commands whose input accepts either a local
+path or an `https://` URL (`fetch` `source`, `publish` and `publish-preview`
+`to`) require an absolute path when local on both CLI and MCP. Inputs relative
+by contract (`entrypoint`, `targets`, `resources`, `tree_name`, `output`) are
+never rewritten against the caller's directory.
+
 ## Write classes and handlers
 
 | Class | Effect boundary |

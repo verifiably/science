@@ -20,7 +20,7 @@ doc = "Ref of the dataset-production run to replay (mutually exclusive with --as
 [inputs.code]
 type = "string"
 required = true
-doc = "The bundle root, as given to run; its identity must match the original's."
+doc = "The bundle root, as given to run; its identity must match the original's. Attended CLI resolves relative to its caller; under a run handle give an absolute path below the actor's scratch directory, and over MCP an absolute path."
 [inputs.entrypoint]
 type = "string"
 required = true

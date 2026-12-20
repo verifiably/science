@@ -20,7 +20,7 @@ doc = "Refs of auxiliary input datasets (reads role)."
 [inputs.code]
 type = "string"
 required = true
-doc = "Code root directory containing the workflow."
+doc = "Code root directory containing the workflow. Attended CLI resolves relative to its caller; under a run handle give an absolute path below the actor's scratch directory, and over MCP an absolute path."
 [inputs.entrypoint]
 type = "string"
 required = true
