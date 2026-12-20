@@ -10,6 +10,7 @@ from beliefs.source_assertion import Bearing, Reading, Representation, SourceAss
 from helpers.research import (MINT_COORDINATION, add_shared_source, add_source,
                               add_source_assertion, correct_source,
                               mint_coordination_handler, raw_write_node, research_rig)
+from helpers.snapshot import copy_value, snapshot
 from helpers.world import (QUERY, build_two_corpus_world, build_world_without_coordination,
                            mint_project)
 from nodes.core.relations import Relation
@@ -28,8 +29,15 @@ def refused(d, arguments):
     return caught.value.refusal
 
 
-def test_exactly_one_way_of_naming(certified_work):
-    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+@pytest.fixture
+def blank_two_corpus_world(certified_worker_work):
+    saved = snapshot(certified_worker_work, "record-blank-two-corpus", build_two_corpus_world)
+    saved.restore()
+    return copy_value(saved.value)
+
+
+def test_exactly_one_way_of_naming(blank_two_corpus_world):
+    with research_rig(blank_two_corpus_world, NAMES) as (d, _):
         assert refused(d, {}).data == {"kind": "BasisMissing"}
         refused(d, {"address": "source:missing", "pmid": "123"})
 
@@ -47,8 +55,8 @@ def test_a_source_by_each_identifier_and_by_address(certified_work):
             assert "correctable here: yes" in text
 
 
-def test_no_match_is_a_finding_not_a_refusal(certified_work):
-    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+def test_no_match_is_a_finding_not_a_refusal(blank_two_corpus_world):
+    with research_rig(blank_two_corpus_world, NAMES) as (d, _):
         text = d.invoke("record", {"pmid": "123"}).text
     assert text.startswith("! ") and "source:\n" not in text
 
@@ -92,16 +100,44 @@ def test_equal_copies_print_once(certified_work):
     assert all(corpus_id_at(root) in text for root in cfg.world.corpus_roots)
 
 
-def test_a_missing_address_refuses(certified_work):
-    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+def test_a_missing_address_refuses(blank_two_corpus_world):
+    with research_rig(blank_two_corpus_world, NAMES) as (d, _):
         refused(d, {"address": "source:missing"})
         refused(d, {"address": "coord:" + "f" * 32})
 
 
-def test_a_proposition_prints_its_claim(certified_work):
-    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+def test_a_proposition_prints_its_claim(blank_two_corpus_world):
+    with research_rig(blank_two_corpus_world, NAMES) as (d, _):
         text = d.invoke("record", {"address": "proposition:archived"}).text
     assert "operator:" in text
+
+
+def test_blank_two_corpus_world_preserves_archive_and_discards_writes_on_restore(
+    blank_two_corpus_world, certified_worker_work
+):
+    from helpers.world import concept_list_address, level_list_address
+
+    cfg = blank_two_corpus_world
+    archive_root = cfg.write_root.parent / "archive"
+    assert cfg.write_root.parent == certified_worker_work / "record-blank-two-corpus"
+    assert corpus_id_at(cfg.write_root) != corpus_id_at(archive_root)
+    with research_rig(cfg, NAMES) as (d, ctx):
+        mounts = {mount.root: mount for mount in ctx.mounts()}
+        archive_mount = mounts[archive_root]
+        assert archive_mount.corpus_id == corpus_id_at(archive_root)
+        archive_datasets = {n.id for n in archive_mount.view.iter_stored() if n.kind == "dataset"}
+        assert {concept_list_address(), level_list_address()} <= archive_datasets
+        assert "operator:" in d.invoke("record", {"address": "proposition:archived"}).text
+
+    add_source(cfg, "corpus", "Stray paper", pmid="999")
+    with research_rig(cfg, NAMES) as (d, _):
+        assert "Stray paper" in d.invoke("record", {"pmid": "999"}).text
+
+    saved = snapshot(certified_worker_work, "record-blank-two-corpus", build_two_corpus_world)
+    saved.restore()
+    with research_rig(copy_value(saved.value), NAMES) as (d, _):
+        text = d.invoke("record", {"pmid": "999"}).text
+        assert text.startswith("! ") and "source:\n" not in text
 
 
 def test_a_coordination_record_by_coord_address_and_by_stored_id(certified_work):
