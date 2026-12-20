@@ -78,8 +78,8 @@ for work in files. Follow the program's release conditions.
   purpose during the read. Record the readout and write the successor
   when that use ends the reservation.
 
-**Declare inputs truthfully.** Follow the guide's
-[six authoring rules](guide.md#labels-model-outputs-and-prior-looks).
+**Declare inputs truthfully.** Follow the
+[six authoring rules](exposure-and-reservation.md#labels-model-outputs-and-prior-looks).
 Literature, discussion and model knowledge can suggest leads. None supplies
 evidence to `belief` on its own.
 
@@ -122,7 +122,7 @@ the addition in the next batch.
 
 With only one dataset, split by the true unit before reading values or
 record that an independent test will need new data. For a split, follow
-the [record trail](guide.md#the-record-trail-of-a-look-and-a-test) for
+the [record trail](exposure-and-reservation.md#the-record-trail-of-a-look-and-a-test) for
 two `derive` runs, an assignment and one `non-exposing` event.
 
 Iterate on quality checks, plots, workflows, comparisons and candidate
@@ -196,7 +196,7 @@ needs unseen units and a fresh handoff.
 For each batch record who looked, when, the question, measured datasets
 and actual units, search choices, candidate count and abandoned candidates.
 On a world, write one `exposure-event` per batch. Follow the
-[record trail](guide.md#the-record-trail-of-a-look-and-a-test) for subjects,
+[record trail](exposure-and-reservation.md#the-record-trail-of-a-look-and-a-test) for subjects,
 units and evidence. Record each readout when seen and cite its run if one
 exists. Split batches at a Probe pre-statement or Confirm spec boundary.
 

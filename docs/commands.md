@@ -563,8 +563,9 @@ source reads `{"units": [{"record": "source:<64 hex>"}], "role": "reserved", "la
 compared by the record it resolves to, so after a source correction the old and the new
 address are one unit. It adds no edge: the record, not a relation, carries it.
 
-The [guide](guide.md#recording-what-was-seen-and-what-is-held-back) walks an event, an
-assignment and its successor. An attended CLI call resolves the path in the caller's
+The
+[exposure and reservation guide](exposure-and-reservation.md#recording-what-was-seen-and-what-is-held-back)
+walks an event, an assignment and its successor. An attended CLI call resolves the path in the caller's
 directory; MCP supplies an absolute path the service can read. Under a run handle the
 path must be an absolute path to a regular file below the actor's scratch directory, and
 the handler reads a private copy of it.

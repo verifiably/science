@@ -5,7 +5,17 @@ analysis act: the world a harness probe hands to its agent. `walk ROOT` creates 
 production dataset -> claim -> spec -> run -> assess -> verify -> belief -> next path.
 `readback CONFIG` prints what a world's write root records, at any point of that path.
 It opens the world detached: it never settles an interrupted world transaction, and
-refuses (exit 3) while one is pending.
+refuses (exit 3) while one is pending. With --proposition, --assessment and
+--verification together it checks those three linked records instead and prints one JSON
+result with the assessment outcome, replay verdict and keyed belief.
+`create-phf19 ROOT` and `walk-phf19 ROOT` do the same on the pinned PHF19 inputs.
+`prepare-phf19 ROOT` stops after the spec: it closes the preparation writer, checks the
+ready row and prints the operator's action target, leaving the original run, assessment
+and verification for the actor. Offline tests use disposable synthetic inputs.
+
+`estimand.json` is the complete authoring input for this fixture contract. Its procedure
+and classification-rule addresses name the exact records bootstrap holds; they are
+examples, not substitutes for a program's own scientific facts.
 
 Run from python/ with PYTHONPATH=tests. The helpers hold explicit fixture authority
 only for bootstrap; every analysis act uses the production attended session.
