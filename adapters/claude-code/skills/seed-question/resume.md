@@ -17,7 +17,10 @@ From the project and the question alone:
    `record --address <event>`: this thread's events name the question in their evidence,
    those with no subjects included. A project's claim alone does not say which question an event belongs to.
 5. `reservation-head` on each chain the project's rules or the receipt name. Open the head
-   itself with `record`: its `account` names the approval and the release policy.
+   itself with `record`: its `account` names the approval and the release policy. The
+   head lists assigned units only. A suspected alias stays protected through the policy
+   note and the receipts until the owner decides, so read those before calling a unit
+   open.
 
 Compare each receipt with what is there. Report a record it lists that is missing, an
 event it does not list, and any two records that both claim to be current.

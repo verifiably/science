@@ -42,7 +42,7 @@ def test_skill_links_each_of_its_guides():
 def test_every_command_the_skill_names_ships():
     """Backticked words that are not commands are listed, so a misspelt command fails."""
     other = {"quarry", "knowledge", "read", "subjects", "evidence", "units", "observer", "about",
-             "inputs", "account"}
+             "inputs", "account", "exposing"}
     named = set()
     for name in FILES:
         named |= set(re.findall(r"`([a-z][a-z-]+)(?: [^`]*)?`", _text(name)))
@@ -264,3 +264,84 @@ def test_neighbouring_skills_and_the_stage_reference_name_the_skill():
     sketch = _flat(stages.split("\n### Sketch\n", 1)[1].split("\n### ", 1)[0])
     assert "`seed-question`" in sketch
     assert "awaits its amendment" not in sketch and "disposable-world limit" not in sketch
+
+
+def test_preparation_reads_records_and_never_the_pages_themselves():
+    """The unit check needs no grant, so it may not reach what a grant would cover."""
+    check = _flat(_section("passes.md", "The check before a look"))
+    assert "The check reads records of roles and of looks" in check
+    assert "is itself a look" in check and "waits for the permission" in check
+    assert "A page read by mistake is recorded as a look and named in the receipt" in check
+    assert "Preparation reads records about data, never its pages or files" in _flat(
+        _section("SKILL.md", "Seven laws"))
+
+
+def test_aliases_before_permission_come_from_records_and_the_person():
+    check = _flat(_section("passes.md", "The check before a look"))
+    assert "Before permission, aliases are those the world's records and the person give" in check
+    assert "Searching a catalog for more is a look to put in the outline" in check
+    assert "protected from that moment and checked before the next look" in check
+
+
+def test_no_command_reads_a_closed_file():
+    laws = _flat(_section("SKILL.md", "Seven laws"))
+    assert "Closed means no command reads the contents" in laws
+    assert "not a count, a search or a conversion, even when its output is discarded" in laws
+
+
+def test_a_suspected_alias_is_looked_for_beyond_the_reservation_head():
+    check = _flat(_section("passes.md", "The check before a look"))
+    assert "and for suspected aliases" in check and "`reservation-head` alone misses it" in check
+    where = _flat(_section("resume.md", "Where to look"))
+    assert "The head lists assigned units only" in where
+    assert "A suspected alias stays protected through the policy note and the receipts" in where
+
+
+def test_screening_binds_people_and_keeps_its_check_outside_the_analysis():
+    who = _flat(_section("screening.md", "Who may read what"))
+    assert "Take titles from a listing that says nothing of what the articles report" in who
+    assert "A file name, authors or a year beside a title are no bar" in who
+    assert "a person who will analyse reads no uncleared article and no unchecked block" in who
+    assert "An article with no identifier cannot be a `source`" in who
+    brief = _flat(_section("screening.md", "The brief"))
+    assert 'reply only "done"' in brief
+    assert "the check goes to a second fresh session" in brief
+
+
+def test_an_interrupted_visit_is_repaired_under_the_ordinary_outline():
+    interrupted = _flat(_section("visit.md", "An interrupted visit"))
+    assert "A repair is a later visit. Ask for it with the ordinary outline" in interrupted
+    assert "`Passes: none; repair and close`" in interrupted
+    assert "`Earlier work`" in interrupted
+    assert "closes both visits, giving `Grant` and `Ended by` once for each" in interrupted
+    assert "Other unfinished visits met on the way are not yours to repair" in interrupted
+    assert "`Outstanding`" in interrupted
+
+
+def test_a_receipt_names_how_each_visit_ended_and_what_it_overtakes():
+    receipt = _flat(_section("visit.md", "The receipt"))
+    assert "the repair is done" in receipt
+    assert "interrupted after <UTC time of its last record>; closed by this receipt" in receipt
+    assert "each statement of theirs this visit settles, corrects or overtakes, quoted" in receipt
+    assert "`, visit 2`" in _flat(_section("visit.md", "The grant"))
+
+
+def test_a_batch_has_one_observer_and_its_effect_follows_the_program():
+    batches = _flat(_section("visit.md", "Batches"))
+    assert "Two observers make two events, prior knowledge included" in batches
+    assert "where the rule is silent, write `exposing`" in batches
+    assert "a screening reader's reading" in batches
+    assert "A look whose hits or files have no record" in batches
+    definition = _flat(_section("passes.md", "Definition"))
+    assert "One event per observer" in definition
+    assert "A return records only what is new since the thread's last such event" in definition
+
+
+def test_data_and_literature_keep_to_the_agreed_search_and_mark_derived_numbers():
+    data = _flat(_section("passes.md", "Data"))
+    assert "An accession recalled from memory is prior knowledge" in data
+    assert "only where the outline's sources and caps cover it" in data
+    text = _flat(_section("passes.md", "Literature"))
+    assert "Give the sort order with each query" in text
+    assert "a permission says what may be read, never how it is fetched" in text
+    assert "read off a figure or computed from published numbers is yours" in text

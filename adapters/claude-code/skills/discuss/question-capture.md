@@ -72,6 +72,12 @@ For a standing question the `Question:` line is its name and pinned address,
 under the project". A standing question that already selects records has its
 own proposal, in its section.
 
+`Body:` is context in the person's words. A follow-on question they want
+remembered may sit there as context; it is kept as a question only by its own
+capture. When one answer approves several proposals, finish them one at a
+time, in the order shown: each decision, then its writes, before the next
+decision.
+
 ## The decision
 
 Record the approval with `decide --name "Keep as a question: <wording>"` and
@@ -98,7 +104,9 @@ A standing question's decision adds one line after `What it covers`: `The
 question was already standing; this decision does not cover asking it.` Name
 the poser only if they ask to be named. Quote only their approving words:
 where those carry a private thought id or a quotation they have not asked to
-include, leave that part out and mark the gap `[...]`. A stand-in's decision
+include, leave that part out and mark the gap `[...]`. When one answer approved
+several proposals, quote the words that approve this one, mark the rest
+`[...]`, and add the line `The same answer approved <n> proposals.` A stand-in's decision
 reads `A stand-in for the poser (<who or what the stand-in is>), in a
 rehearsal on a disposable world,` in place of `The poser,`. Keep the `pinned:`
 address the command prints.
@@ -112,7 +120,8 @@ With a project selected and the proposal approved:
    asks it, with a body that is the approved context, if any, followed by a
    last line `Approval: <pinned decision address>`.
 3. `include --address <the question's address>` places it under the project;
-   without it a new empty question does not appear there.
+   without it a new empty question does not appear there. It writes a record
+   of its own and leaves the project's revision where it was.
 4. `views --kind question` lists it as `included`, and `record` shows the
    body's last line.
 

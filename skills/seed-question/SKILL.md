@@ -96,12 +96,15 @@ the corrections with you. Sketch needs none by default.
 1. **Approve before effects.** Nothing is looked at or written before the permission
    that covers it, except that a new project precedes its own first decision. The stage
    note, the thread readback and the unit check are preparation and need no grant.
+   Preparation reads records about data, never its pages or files.
    Reading world records is not a look at data and mints no event. A record that
    reports results on protected data is closed like its article. List what mattered in
    the receipt. If a record reveals a result on possible test units, list the result
    and the units in the receipt for the next unit check.
 2. **Account for every look** in its batch before using it outside that batch.
 3. **Respect existing roles**, aliases included. A correction never opens a unit.
+   Closed means no command reads the contents: not a count, a search or a conversion,
+   even when its output is discarded.
 4. **Keep the program's readers separate** wherever its rules require it.
 5. **Leave the question recoverable** after each pass, from the world alone.
 6. **Supersede by name.** A replacement names the old record at its pinned address,

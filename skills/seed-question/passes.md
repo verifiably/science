@@ -16,8 +16,17 @@ unit the pass may touch, run "The unit check" in `../research-handoffs/SKILL.md`
 permission is given and again just before the look, on every route: governing chains,
 the program's rules, aliases, overlapping samples, derived copies, sibling tasks and
 the whole unfiltered `exposure-log`. Check earlier receipts for results on these units, even
-when no event was minted. An unresolved hold stops that look. Metadata the
-program closes stays closed, even in Sketch.
+when no event was minted, and for suspected aliases: no assignment lists one until the
+owner decides, so `reservation-head` alone misses it. An unresolved hold stops that
+look. Metadata the program closes stays closed, even in Sketch.
+
+The check reads records of roles and of looks: world records, receipts, and a sibling
+task's notes and batch log. A catalog page, a sample table, an article, or a file where
+a task saved one, is itself a look: it waits for the permission. A page read by mistake
+is recorded as a look and named in the receipt. Before permission, aliases are those the
+world's records and the person give. Searching a catalog for more is a look to put in
+the outline; an alias it finds is protected from that moment and checked before the next
+look.
 
 ## Definition
 
@@ -26,7 +35,9 @@ what stays open. Keep every definition provisional: it can change after reading,
 quantity, parameter or note is required. Write a `note` only if the person wants one.
 
 Record prior knowledge that bears on the question as an `exposure-event` on the
-`knowledge` channel, even if this pass is skipped. If the question narrows to a
+`knowledge` channel, even if this pass is skipped. One event per observer: the person's
+and the model's are separate. A return records only what is new since the thread's last
+such event. If the question narrows to a
 different one, that one has its own address and names its parent: capture it under
 `../discuss/question-capture.md`, and check that the permission covers the new focus.
 
@@ -44,7 +55,9 @@ would lapse, leave the change proposed.
 ## Data
 
 Read catalog entries and sample metadata only. Measured values stay closed to Sketch,
-even for an open unit. For each promising source record what it covers, the number of
+even for an open unit. An accession recalled from memory is prior knowledge: log it, and
+open its entry only where the outline's sources and caps cover it. For each promising
+source record what it covers, the number of
 true units (donors, sites, epochs) and how that is known, what could not be
 established, and possible overlap with data the project already uses. Use `source` with
 the accession, or `dataset-declare` when the digests are known; declaring holds no bytes.
@@ -81,7 +94,9 @@ considered and declined, say why in the receipt.
 ## Literature
 
 Agree the queries and caps first. Titles are looks: count those returned and those
-shown, and record the search even when it finds nothing useful.
+shown, and record the search even when it finds nothing useful. Give the sort order with
+each query: a cap keeps the first titles in that order, so ask for relevance where the
+index offers it.
 
 Before searching or opening text, check what may reach each reader, titles included.
 Ordinary mapping needs no clearance per article and no separate reader. Where the
@@ -92,9 +107,12 @@ owner once, in the outline's `Readers` line, and keep to the answer.
 Read by the rules of `../research-topic/SKILL.md` and `../research-paper/SKILL.md`:
 identity confirmed before citing, exact bytes, stated depth. Those skills also mint
 sources, notes and topics as they go. Use their writing steps only for the kinds and
-counts the permission names. For each work used, record its `source`, what was
-actually read, what its authors report (as a report), its limits, and the cohorts it
-uses where known.
+counts the permission names. Their routes to text hold whatever the outline allows: a
+permission says what may be read, never how it is fetched. A free copy elsewhere is read
+from a file the person supplies, or listed as not reached. For each work used, record
+its `source`, what was actually read, what its authors report (as a report), its limits,
+and the cohorts it uses where known. A number you read off a figure or computed from
+published numbers is yours: mark it so, with the figure or the arithmetic.
 
 Keep a list of articles that could not be reached, most useful first: title and
 identifiers, why it matters, what blocked access, what was read instead. List

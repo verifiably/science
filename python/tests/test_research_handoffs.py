@@ -328,3 +328,22 @@ def test_cases_follow_the_corrected_routes():
     repair = _flat(_section("cases.md", "An event lands but its claim fails"))
     assert "`exposure-log --claimed --project <grant project>`" in repair
     assert "`project-show`" in repair
+
+
+def test_the_claimed_by_row_stands_for_the_whole_listing():
+    """`exposure-log --claimed` prints one `claimed by` row in its summary, none per event."""
+    check = _flat(_steps(_section("grant.md", "Claim each event"))[3])
+    assert "under a summary whose one `claimed by` row names the grant's project" in check
+    assert "an event has none of its own" in check
+    listed = _flat(_steps(_section("grant.md", "Resume an interrupted claim"))[2])
+    assert "one `claimed by` row, for every event listed" in listed
+
+
+def test_a_receipt_can_close_an_interrupted_visit_with_its_repair():
+    close = _flat(_section("grant.md", "Close the visit"))
+    assert "interrupted after <UTC time of its last record>; closed by this receipt" in close
+    assert "gives `Grant` and `Ended by` once for each" in close
+
+
+def test_a_second_visit_on_one_task_is_told_apart_by_name():
+    assert "adds `, visit 2` to the grant's name and to the receipt's" in _flat(_section("grant.md", "The grant"))

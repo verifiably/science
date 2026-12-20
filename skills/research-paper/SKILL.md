@@ -257,7 +257,8 @@ choice before promoting.
 
    A work outside the indexes has no full-text route here. Its full text is read
    only from a file the person supplies (for an arXiv paper, the PDF they
-   download). Add no new retrieval route.
+   download). Add no new retrieval route. A permission that allows other free
+   copies, such as a Sketch outline, changes what may be read, not these routes.
 
    Never: a publisher landing page fetched to judge access, a pirated copy, or
    model memory standing in for text.
