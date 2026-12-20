@@ -123,8 +123,10 @@ For each dataset or unit a visit will read:
 2. `reservation-head --chain <chain>` on every world that governs these units,
    for every chain the program's rules govern, adding `--scope <proposition>`
    for each chain scoped to a proposition. Note the current assignment and the
-   role of each unit and alias. A governing world that cannot be read leaves
-   the holds unresolved: stop.
+   role of each unit and alias. The head lists assigned units only. A suspected
+   alias the owner has not decided is in no assignment: read the policy note
+   the assignment's `account` names, and earlier receipts, for one. A governing
+   world that cannot be read leaves the holds unresolved: stop.
 3. `exposure-log` on the same worlds: read every page of the unfiltered
    `exposure-log`, events with no subjects included (prior knowledge names
    units, not records), and keep each event whose units overlap the units to

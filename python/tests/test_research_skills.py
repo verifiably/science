@@ -125,3 +125,16 @@ def test_the_fixture_paper_states_one_identifier():
     assert identifiers(doi=doi) == {"doi": "10.99999/synthetic.research-paper.1"}
     assert re.findall(r"10\.\d{4,9}/[^\s]+", text) == [doi]
     assert not re.search(r"\b(?:PMID|PMCID|ISBN|accession|GSE\d+|GSM\d+|SRR\d+|PRJNA\d+)\b", text, re.IGNORECASE)
+
+
+def test_capture_settles_inclusion_order_and_a_combined_approval():
+    text = " ".join((REPO_ROOT / "skills" / "discuss" / "question-capture.md").read_text().split())
+    assert "leaves the project's revision where it was" in text
+    assert "finish them one at a time, in the order shown" in text
+    assert "it is kept as a question only by its own capture" in text
+    assert "`The same answer approved <n> proposals.`" in text
+
+
+def test_a_permission_adds_no_retrieval_route_to_the_paper_skill():
+    text = " ".join((REPO_ROOT / "skills" / "research-paper" / "SKILL.md").read_text().split())
+    assert "changes what may be read, not these routes" in text

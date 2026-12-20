@@ -35,8 +35,11 @@ Record it with `decide --name "Grant: <Stage> visit, <task>"` and this body.
 
 When the visit records looks made earlier, add after `Ends`: `Earlier work:
 <what, and when>, done under its own authority; this grant covers recording
-it only.` A grant never gives permission retroactively. Keep the `pinned:`
-address the command prints: events cite it.
+it only.` A repair's line ends `this grant covers its claim and the receipt
+only`. A grant never gives permission retroactively. Keep the `pinned:`
+address the command prints: events cite it. A later visit to the same stage
+on one task adds `, visit <n>`, counting from 2, to the grant's name and to
+the receipt's, so the listings tell them apart.
 
 ## What a grant covers
 
@@ -89,8 +92,9 @@ stop and ask the person to select the grant's project with `project-select`.
    below. Never reuse the stale query, drop the guard or try `--repair`.
 4. `record --address <project>` must show the claim and every clause from
    step 2, including duplicate clauses. Check that `exposure-log --claimed --project <grant project>`
-   lists the event with a `claimed by` row naming the grant's project at
-   that same revision. Follow all pages. If either check fails, report both
+   lists the event, under a summary whose one `claimed by` row names the
+   grant's project at that same revision. The row covers the whole listing;
+   an event has none of its own. Follow all pages. If either check fails, report both
    results, mark the claim outstanding with an owner and stop. Keep a
    committed revision even if verification fails. On success, put the event
    address, verified project revision and outcome in the receipt.
@@ -122,8 +126,9 @@ other than the person who recorded the event.
    without writing. `record --address <project>`,
    with every continuation followed, must give a complete query. Look for
    a clause whose only predicate is `addresses` and whose list contains the
-   event. The listing's `claimed by` row must name the grant's project
-   at that same revision. A cold resume has no earlier query to compare
+   event. The listing's summary has one `claimed by` row, for every event
+   listed: it must name the grant's project at that same revision. A cold
+   resume has no earlier query to compare
    the other clauses with. If the revisions differ, the query moved between
    the reads. Read both again once. When
    both show the claim at one revision it is `already claimed`. When both
@@ -144,7 +149,9 @@ grant's project: check `project-show` first, as for a claim.
 
     Grant: <pinned grant address>
     Amendments: <pinned addresses of revised decisions, or none>
-    Ended by: <the stated limit | a change of stage | the task's closing>
+    Ended by: <the stated limit | a change of stage | the task's closing | the
+      repair is done | interrupted after <UTC time of its last record>; closed
+      by this receipt>
     Records:
       - <address> <kind>: <what it is>; claimed: yes | already claimed | repaired | outstanding | n/a
         Verified project: <coord:<root>@<revision> from the matching reads for a verified event, otherwise n/a>
@@ -155,8 +162,10 @@ grant's project: check `project-show` first, as for a claim.
 
 A grant ends at its stated limit, a change of stage or the task's closing,
 whichever comes first, and a return to the stage never revives it. Leave an
-unfinished obligation for a separately authorized repair. Write permission
-alone cannot approve a release or a scientific change.
+unfinished obligation for a separately authorized repair. A receipt that
+closes an interrupted visit together with its repair gives `Grant` and `Ended
+by` once for each. Write permission alone cannot approve a release or a
+scientific change.
 
 ## Off a shared world
 
