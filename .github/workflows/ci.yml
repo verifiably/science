@@ -38,26 +38,26 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: verifiably/beliefs
-          ref: d1b840e439d224febf84bd6350e2963bc2b55b69
+          ref: 942f48a87e20486000811d3b2fe83584ab0b8d00
           path: beliefs
       - name: Check out atoms
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: verifiably/atoms
-          ref: 855dbaa882a2de755d15b625822e448cba7489d5
+          ref: 26eb8e5e7e1424e52e4f0bb3bdbfdd7bb331bb25
           path: atoms
       - name: Check out nodes
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: verifiably/nodes
-          ref: 527a271721995f55b2311ac4957c09f4f1f3204e
+          ref: 8d4c604d51b44b6d9c27a5dc9384066311ad7840
           path: nodes
       # The workflow library under python/crosswalk parses identifiers with this refs revision.
       - name: Check out refs
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: verifiably/refs
-          ref: 274c5c5a914ebafa63bcc3d8a664930b888feda6
+          ref: 4af3d21de4245a683d1731be45c6128b810256ee
           path: refs
       - name: Check out the closing-check consumer for conformance tests
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
