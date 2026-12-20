@@ -1,0 +1,37 @@
+# Upstream works cited by the transcriptomics guides.
+
+deseq2:
+  title: "DESeq2: Moderated Estimation of Fold Change and Dispersion for RNA-seq Data"
+  authors: ["Michael I. Love", "Wolfgang Huber", "Simon Anders"]
+  url: "https://bioconductor.org/packages/release/bioc/html/DESeq2.html"
+  kind: software
+  last_checked: "2026-07-19"
+
+edger:
+  title: "edgeR: differential expression analysis of digital gene expression data"
+  authors: ["Mark D. Robinson", "Davis J. McCarthy", "Gordon K. Smyth"]
+  url: "https://bioconductor.org/packages/release/bioc/html/edgeR.html"
+  kind: software
+  last_checked: "2026-07-19"
+
+scanpy:
+  title: "Scanpy: Single-Cell Analysis in Python"
+  authors: ["scverse"]
+  url: "https://scanpy.readthedocs.io/"
+  kind: software
+  last_checked: "2026-07-19"
+
+tirosh-2016:
+  title: "Dissecting the multicellular ecosystem of metastatic melanoma by single-cell RNA-seq"
+  authors:
+    - "Itay Tirosh"
+    - "Benjamin Izar"
+    - "Sanjay M. Prakadan"
+    - "Marc H. Wadsworth II"
+    - "Daniel Treacy"
+    - "John J. Trombetta"
+    - "et al."
+  url: "https://doi.org/10.1126/science.aad0501"
+  kind: paper
+  doi: "10.1126/science.aad0501"
+  last_checked: "2026-07-19"

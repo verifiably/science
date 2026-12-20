@@ -30,15 +30,20 @@ Answer all of these in writing before running any downstream analysis:
       the matrix directly (a tabular genes×samples deposit has no `.X` — inspect
       the loaded array instead):
       ```python
-      # AnnData only.
+      from scipy import sparse
+
       sub = a[:200].X.toarray() if sparse.issparse(a.X) else a.X[:200]
-      print(f"min={sub.min():.3f}, max={sub.max():.3f}, integer-like={(sub == sub.astype(int)).all()}")
+      values = sub[sub != 0]
+      if not values.size:
+          raise ValueError("No nonzero observations in this slice")
+      integer_fraction = (values == values.round()).mean()
+      print(f"min={sub.min():.3f}, max={sub.max():.3f}, integer fraction={integer_fraction:.3f}")
       ```
-      Integer + max in thousands → raw counts; float + max ≤ ~15 →
-      log-normalised; float symmetric around 0 → z-scored/residualised; float +
-      max in thousands → linear normalised (TPM-like). Many AnnData deposits
-      keep transformed values in `.X` and raw counts in `.layers["counts"]` or
-      `.raw` — check both.
+      Large integers suggest counts, small positive floats may be log-normalised,
+      and values centred on zero suggest scaling or residualisation. Rounded
+      normalised values can look like counts. Check the processing history,
+      sample totals and, for AnnData, the contents of `.layers["counts"]` and
+      `.raw` where available. Layer names alone cannot establish scale.
 - [ ] **Gene-identifier axis.** Symbols (HGNC for human), Ensembl IDs, RefSeq,
       probe IDs, or "gene names" Excel has corrupted (`SEPT1` → `1-Sep`)?
       Resolve to a canonical ID layer at ingest. Symbol churn is real —
@@ -51,13 +56,12 @@ Answer all of these in writing before running any downstream analysis:
       vs metastasis? Confirm the stage / treatment / disease columns are
       populated for every sample you intend to use.
 - [ ] **Normalization state recorded.** Record and verify what normalisation the
-      depositor applied. Whether that normalisation is *compatible* with a
-      particular meta-analysis is a cross-cohort decision outside this leaf.
+      depositor applied. Check compatibility with the proposed cross-cohort
+      strategy in [`data-integration.md`](./data-integration.md) before preprocessing.
 - [ ] **Single-cohort batch PCA.** Quick PCA coloured by batch, run, and
-      biological group. If batch separates more strongly than biology, you have
-      a confound; the cross-experiment remedy is a multi-cohort integration
-      decision, not a single-cohort one. Before reading structure from the PCA,
-      apply `../ml/embeddings-manifold-qa.md`.
+      biological group. Apply `../ml/embeddings-manifold-qa.md` before interpreting
+      the PCA. Batch separation warrants investigation. Check overlap with the
+      contrast in [`data-integration.md`](./data-integration.md) before choosing a remedy.
 - [ ] **Positive control for every sample or feature filter.** Before a filter
       removes or downweights anything, show that it keeps a known small
       biological subgroup (see *Positive controls for filters* below).
@@ -70,7 +74,7 @@ Detect matrix orientation before computing any per-axis metric — never assume
 | Metric | Passing range | Meaning of failure |
 |---|---|---|
 | `n_unique(sample_id)` vs length of the detected sample/cell axis | equal | non-unique sample IDs → hidden replicates/duplicates that bias per-sample statistics |
-| Integer-like fraction of the primary expression matrix (200-row sample) | ≈1.0 for claimed raw counts; ≈0 for claimed transformed | matrix scale contradicts the README → wrong transformation assumed downstream |
+| Integer-like fraction among nonzero entries (200-row sample) | Near 1 for unmodified read or UMI counts | Check fractional estimates, rounding and transforms against the processing history before selecting a count model |
 | Per-group fraction of samples dropped by a QC filter | comparable across stratification groups | a group over-represented in the dropped fraction → filter is confounded with the question |
 | Per-feature `frac_modal` (fraction of samples sharing the feature's most frequent exact value) on a continuous matrix | a few ties per feature, e.g. ≤ 0.10 for n ≥ 30 | floor clamping, detection-limit censoring or zero inflation; the feature is not continuous where it matters |
 | Synthetic positive-control subgroup retained by each filter | no member dropped or halted; any flagged members recognised as one cohesive group | the filter removes biology along with artifacts |

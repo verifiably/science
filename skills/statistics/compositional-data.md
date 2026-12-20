@@ -68,7 +68,8 @@ rule.
 
 For scRNA-seq:
 
-- Aggregate expression to donor x cell type before bulk-style testing.
+- Sum raw counts by donor and cell type for bulk-style expression tests.
+  Keep each specimen, condition and time point distinct in paired designs.
 - Analyze cell-type fractions at donor/sample level.
 - Include donor-level covariates and batch/channel where available.
 - Report per-donor cell counts; low-cell donors should not carry the same
@@ -113,5 +114,6 @@ ambiguous.
 
 ## Companion Skills
 
+- `../transcriptomics/scrna-qa.md` - donor-level single-cell composition and pseudobulk QA.
 - [`survival-and-hierarchical-models.md`](survival-and-hierarchical-models.md) - hierarchical models for repeated fractions or grouped denominators.
 - `../study-design/bias-vs-variance-decomposition.md` - distinguishing compositional bias from sampling variance.
