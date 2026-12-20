@@ -57,7 +57,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           repository: verifiably/refs
-          ref: 274c5c5a914ebafa63bcc3d8a664930b888feda6
+          ref: 4af3d21de4245a683d1731be45c6128b810256ee
           path: refs
       - name: Check out the closing-check consumer for conformance tests
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0

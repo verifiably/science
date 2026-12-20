@@ -51,7 +51,7 @@ reproduce this build.
 | beliefs | `942f48a87e20486000811d3b2fe83584ab0b8d00` |
 | atoms | `26eb8e5e7e1424e52e4f0bb3bdbfdd7bb331bb25` |
 | nodes | `8d4c604d51b44b6d9c27a5dc9384066311ad7840` |
-| refs | `274c5c5a914ebafa63bcc3d8a664930b888feda6` |
+| refs | `4af3d21de4245a683d1731be45c6128b810256ee` |
 
 To upgrade, choose and record a replacement tuple. Verify that each exact commit
 is published and resolvable in its GitHub repository before accepting the tuple;
