@@ -139,8 +139,9 @@ registry/records. That requirement is separate from application install/build/us
 which needs no private records. `just docs` regenerates root identity/family regions.
 No formatter, linter or typechecker is configured here.
 
-The root `.tt.toml`, validated by `tools/tt`, controls broad execution. Absent means
-enabled; invalid means error. With `automatic_broad = false`, ordinary `test`,
+The root `.tt.toml`, validated by `tools/tt`, controls broad execution. When it is
+absent the registered stage decides (experimental and pre-release skip `test` and
+`test-fast`); invalid means error. With `automatic_broad = false`, ordinary `test`,
 `test-fast` and `ci-python` record a policy-disabled skip; it is not a passing suite.
 Always run fresh focused checks for changed behavior and hygiene. A deliberate
 broad run is `TT_FORCE=1 just test` or `just test-full`.

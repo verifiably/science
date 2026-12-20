@@ -143,7 +143,7 @@ The [complete example JSON](../python/tests/fixtures/analysis/estimand.json)
 authors form, functional, named bindings, output specifications, reference,
 control, uncertainty and typed assumptions. `schema_version` is integer `1`.
 The kernel derives claim/operator identities and frozen dependencies; they are
-not authoring fields. The old contrast/slot/measure scalar flags are removed.
+not authoring fields.
 
 Reference values, null-region bounds and increment values use JSON numbers:
 `0`, `1` and `0.5` become exact Decimal values. Booleans, non-finite numbers,

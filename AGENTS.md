@@ -15,11 +15,12 @@ Code follows `tools/code-organization.md`. Every member uses language roots (pyt
 
 ```sh
 git config core.hooksPath .githooks
+just setup
 ```
 
-The hooks in `.githooks/` run the `just` recipes below. `uv run --frozen` under `python/`
-creates the environment from `uv.lock` on first use, with `beliefs` as an editable path
-dependency.
+The hooks in `.githooks/` run the `just` recipes below. `just setup` links the sibling
+checkouts into `.siblings/` and creates the `python/` environment from `uv.lock`, with
+them as editable path dependencies.
 
 ## Gates
 
@@ -39,8 +40,9 @@ dependency.
   and `just gate` is an untimed alias running `just check` then `just test`
   (`TT_FORCE=1 just gate` forces the full gate).
 - Test execution policy comes from the root tt policy configuration validated by
-  `tools/tt`; see `docs/development.md`. If the policy file is absent,
-  policy is enabled and every target runs. With `automatic_broad = false`, automatic
+  `tools/tt`; see `docs/development.md`. If the policy file is absent, the registered
+  stage decides: experimental and pre-release skip `test` and `test-fast`, while
+  supported and unregistered checkouts run every target. With `automatic_broad = false`, automatic
   invocations of the broad targets (`test`, `test-fast`, `ci-python`) record a
   `policy-disabled` skip row (`exit: null`, `tests: null`) instead of running unless
   `TT_FORCE=1` is set; `test-one`, `test-full`, `check-hygiene`, `docs`, and the
@@ -64,9 +66,7 @@ dependency.
   `VERIFIABLY_UNCERTIFIED_HOST=1` converts only
   `atoms.core.errors.CapabilityUnavailable` (direct or direct `__cause__` on
   `nodes.core.errors.ExecutionError` or `science.refusal.Refused`) into a `pytest.skip`
-  prefixed `certified tuple unavailable on this host:`; on the uncertified pilot, 532 of
-  1,195 items pass across 41 modules while 663 items across 58 test modules skip (661 at
-  `CapabilityUnavailable`, 2 at `bwrap` confinement). Hosted CI therefore verifies the
+  prefixed `certified tuple unavailable on this host:`. Hosted CI therefore verifies the
   non-certified surface only.
 - Mandatory certified-host verification rule:
   1. Every change runs `just test-one` on its affected test module(s) during development.
