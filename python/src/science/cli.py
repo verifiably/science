@@ -20,7 +20,7 @@ from science.refusal import (
 )
 from science.report import serialize_block
 from science.run_endpoint.handle import Handle
-from science.schema import Declaration
+from science.schema import Declaration, DeclarationError
 from science.serve import FENCED_WRITES
 from science.stop import stop_signals_exit, stop_signals_held
 
@@ -356,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         if namespace.command in {"mcp", "adapters", "build", "serve", "epoch", "writer"}:
             if handle is not None:
                 raise Refused(Refusal("handle-mode", f"{namespace.command} is unavailable in handle mode"))
-            return _framework_verb(namespace)
+            return _framework_verb(namespace, declarations)
         invocation_id = _bind_invocation_id(namespace.invocation_id)
         namespace.invocation_id = invocation_id
         declaration = next(decl for decl in declarations if decl.name == namespace.command)
@@ -469,6 +469,17 @@ def main(argv: list[str] | None = None) -> int:
             payload["workflow_environment"] = prepared_environment
         _envelope(payload, shown)
         return EXIT_REFUSED
+    except DeclarationError as error:
+        refusal = Refusal(
+            "invalid-input",
+            str(error),
+            {"path": str(error.path), "field": error.field, "reason": error.reason},
+        )
+        payload = {"refusal": envelope(refusal)}
+        if invocation_id is not None:
+            payload["invocation_id"] = invocation_id
+        _envelope(payload, shown)
+        return EXIT_REFUSED
     except Exception:  # noqa: BLE001 -- CLI last resort
         payload = {"error": {"code": "internal-error", "message": "Internal error"}}
         if invocation_id is not None:
@@ -479,8 +490,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_INTERNAL
 
 
-def _framework_verb(namespace) -> int:
-    declarations = production_tree()
+def _framework_verb(namespace, declarations: tuple[Declaration, ...]) -> int:
     if namespace.command == "writer":
         config = load_config(namespace.config)
         if namespace.writer_command == "status":

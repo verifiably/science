@@ -277,6 +277,102 @@ def test_build_validates_the_command_tree(capsys):
     assert capsys.readouterr().out == f"ok: {len(production_tree())} command(s)\n"
 
 
+@pytest.mark.parametrize("verb", [["build"], ["adapters", "build"]])
+@pytest.mark.parametrize("kind", ["declaration", "declaration-utf8", "prompt", "skill"])
+def test_build_refuses_broken_source_with_path_field_and_reason(
+    tmp_path, capsys, monkeypatch, verb, kind
+):
+    import shutil
+
+    import science.cli as cli
+    import science.loader as loader
+
+    commands = tmp_path / "commands"
+    skills = tmp_path / "skills"
+    shutil.copytree(loader.COMMANDS_ROOT, commands)
+    shutil.copytree(loader.REPO_ROOT / "skills", skills)
+    monkeypatch.setattr(loader, "COMMANDS_ROOT", commands)
+    monkeypatch.setattr(loader, "REPO_ROOT", tmp_path)
+
+    if kind == "declaration":
+        bad_path = commands / "status" / "command.toml"
+        bad_path.write_text("schema_version = [unclosed\n", encoding="utf-8")
+        expected_field = "command.toml"
+        expected_reason = "not valid TOML"
+    elif kind == "declaration-utf8":
+        bad_path = commands / "status" / "command.toml"
+        bad_path.write_bytes(b"\xff\xfe")
+        expected_field = "command.toml"
+        expected_reason = "cannot read source"
+    elif kind == "prompt":
+        bad_path = commands / "status" / "prompt.md"
+        bad_path.write_bytes(b"\xff\xfe")
+        expected_field = "prompt.md"
+        expected_reason = "cannot read source"
+    else:
+        bad_path = skills / "status"
+        bad_path.mkdir()
+        expected_field = "skill"
+        expected_reason = "collides with a generated command skill"
+
+    argv = list(verb)
+    sentinel = None
+    if verb[0] == "adapters":
+        out = tmp_path / "out"
+        out.mkdir()
+        sentinel = out / "sentinel"
+        sentinel.write_text("keep", encoding="utf-8")
+        argv.extend(["--out", str(out)])
+
+    rc = cli.main(argv)
+    captured = capsys.readouterr()
+    assert rc == cli.EXIT_REFUSED
+    assert captured.out == ""
+    assert "Internal error" not in captured.err
+    assert len(captured.err.splitlines()) == 1
+    meta = json.loads(captured.err)
+    assert captured.err == json.dumps(meta, sort_keys=True, separators=(",", ":")) + "\n"
+    assert set(meta) == {"refusal"}
+    refusal = meta["refusal"]
+    assert refusal["code"] == "invalid-input"
+    assert refusal["data"]["path"] == str(bad_path)
+    assert refusal["data"]["field"] == expected_field
+    assert expected_reason in refusal["data"]["reason"]
+    assert str(bad_path) in refusal["message"]
+    assert expected_field in refusal["message"]
+    assert expected_reason in refusal["message"]
+    if sentinel is not None:
+        assert sentinel.read_text(encoding="utf-8") == "keep"
+
+
+def test_declaration_error_after_invocation_id_preserves_invocation_id(
+    certified_work, capsys, monkeypatch
+):
+    import science.cli as cli
+    from science.schema import DeclarationError
+
+    cfg_path = write_cli_config(certified_work)
+    broken = certified_work / "commands" / "status"
+    monkeypatch.setattr(
+        cli,
+        "resolve_handlers",
+        lambda _decls: (_ for _ in ()).throw(DeclarationError(broken, "handler", "cannot import")),
+    )
+    rc = cli.main(["status", "--config", str(cfg_path), "--invocation-id", "caller_id"])
+    captured = capsys.readouterr()
+    assert rc == cli.EXIT_REFUSED
+    assert captured.out == ""
+    meta = json.loads(captured.err)
+    assert meta == {
+        "invocation_id": "caller_id",
+        "refusal": {
+            "code": "invalid-input",
+            "data": {"field": "handler", "path": str(broken), "reason": "cannot import"},
+            "message": f"{broken}: [handler] cannot import",
+        },
+    }
+
+
 def test_workflow_project_cli_prechecks_refuse_before_preparation_and_service(
     certified_work, capsys, monkeypatch
 ):
