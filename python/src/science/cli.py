@@ -153,7 +153,9 @@ def build_parser(decls) -> argparse.ArgumentParser:
     export_dataset.add_argument("--dataset", required=True, help="Dataset declaring one held tree resource.")
     export_dataset.add_argument("--to", type=Path, required=True, help="New external directory with an existing parent.")
     export_dataset.add_argument("--config", type=Path)
-    subparsers.add_parser("build", help="Build the world from its corpora")
+    subparsers.add_parser(
+        "build", help="Check the command declarations, prompts and authored skills, writing nothing"
+    )
     epoch = subparsers.add_parser("epoch", help="Publish an epoch over the session's corpora, or report the current one")
     epoch.add_argument("--config", type=Path)
     serve_parser = subparsers.add_parser("serve", help="Serve an attended session or launch a supervised run")
@@ -177,7 +179,9 @@ def build_parser(decls) -> argparse.ArgumentParser:
     mcp.add_argument("mode", choices=["serve", "bridge"])
     mcp.add_argument("--config", type=Path)
     mcp.add_argument("--project", help=_LAUNCHER_PROJECT_HELP)
-    adapters = subparsers.add_parser("adapters", help="Build the corpus adapters")
+    adapters = subparsers.add_parser(
+        "adapters", help="Generate the harness plugin from the command prompts and authored skills"
+    )
     adapters.add_argument("mode", choices=["build"])
     adapters.add_argument(
         "--out",

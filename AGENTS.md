@@ -32,7 +32,7 @@ them as editable path dependencies.
   untimed alias for `TT_FORCE=1 just test` so only the inner `test` target records a
   forced timing row; `just ci-python` is the broad hosted CI recipe (requires absolute
   `SCIENCE_CI_EVIDENCE_DIR`, runs `python3 tools/ops-check`, and writes JUnit XML).
-  All local test recipes run under ops' `host-budget run`, which sizes `-n auto` to the
+  All local test recipes run under `host-budget run`, which sizes `-n auto` to the
   host's budget, and record through `tools/tt`; do not call `pytest` directly.
 - Hygiene and composition targets: `just check-hygiene` runs the mandatory seconds-long
   checks (`python3 tools/ops-check && python3 tools/ops-docs check && tasks check`) and
@@ -84,6 +84,11 @@ them as editable path dependencies.
 
 - `commands/<name>/` — `command.toml` and `prompt.md` per command; `tools/cli.toml` is
   the authority for the surface.
+- `skills/<name>/` — authored skills, written under the rules in
+  `docs/development.md` (Authored skills).
+- `adapters/claude-code/` — the generated harness plugin; never edit it. After changing a
+  command declaration, a prompt or a skill, run `uv run science adapters build` from
+  `python/` and commit the result; `python/tests/test_adapters.py` compares the two.
 - `python/` — the package; tests under `python/tests/`.
 - `python/crosswalk/` — the workflow library `science_crosswalk`, a second distribution in the
   Python root because workflow environments install it without Science; tests under

@@ -12,7 +12,8 @@ used below.
 ## Prepare a world
 
 Install from the sibling source checkouts as described in the [README](../README.md#install).
-You need Python 3.11 or later, uv, Git, and the locked workflow dependencies.
+You need Git, just, uv, Python 3.11 to 3.13 (3.14 also needs a C compiler) and the
+locked workflow dependencies.
 Writes require a kernel and volume certified by atoms. Runs additionally need
 bubblewrap (`bwrap`) and working unprivileged user namespaces; the normal run
 command refuses when confinement is unavailable. A temporary filesystem is not
@@ -75,9 +76,9 @@ a world without walking it, read its records back and use pinned PHF19 inputs.
 
 This source-checkout example writes a canned supported outcome after reading
 synthetic bytes. It tests plumbing and reproducibility; it is not a biological
-finding about PHF19. The outcome-file rule produces no numerical estimate, and
-none is invented from the estimand reference. The bootstrap helpers are not an
-initialization API for a scientific deployment.
+finding about PHF19. The outcome-file rule produces no numerical estimate,
+uncertainty or curve, and none is invented from the estimand reference. The
+bootstrap helpers are not an initialization API for a scientific deployment.
 
 ## Author a native estimand
 

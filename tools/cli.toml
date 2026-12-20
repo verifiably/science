@@ -618,10 +618,11 @@ options = [
 
 [[cli.tasks.commands]]
 path = ["search"]
-summary = "List tasks whose title or body contains a phrase; takes every list option"
+summary = "Search tasks by literal phrase or ranked terms"
 args = [{ name = "query", value = "string", required = true }]
 options = [
   { names = ["--word"], value = "none" },
+  { names = ["--ranked"], value = "none" },
   { shared = "status", role = "filter", value = "enum", values = ["idea", "todo", "doing", "blocked", "shelved", "done", "dropped", "moved"], repeatable = true },
   { names = ["--priority", "-p"], value = "enum", values = ["0", "1", "2", "3", "4"], repeatable = true },
   { names = ["--min-priority"], value = "enum", values = ["0", "1", "2", "3", "4"] },
@@ -1022,6 +1023,7 @@ summary = "Dependency graph as mermaid or dot"
 options = [
   { names = ["--format"], value = "enum", values = ["mermaid", "dot"], default = "mermaid" },
   { shared = "all", value = "none" },
+  { names = ["--activity"], value = "none" },
 ]
 
 [[cli.tasks.commands]]
@@ -1244,11 +1246,12 @@ verb = "list"
 exception = "noun command on a wallpaper remote whose verbs are the navigation; see the design"
 
 [[cli.walictl.commands]]
-path = ["import-favorites"]
-summary = "build favorites.json from the legacy favorites.txt"
-args = [{ name = "source", value = "string", required = true }]
+path = ["private"]
+summary = "toggle (or --add/--remove) a photo's private mark"
+args = [{ name = "photo-id", value = "string", required = false }]
 options = [
-  { shared = "force", value = "none" },
+  { names = ["--add"], value = "none" },
+  { names = ["--remove"], value = "none" },
 ]
 
 [[cli.walictl.commands]]
@@ -1391,7 +1394,7 @@ options = [
   { names = ["--days"], value = "int", exception = "usage-trend only; exactly one of --days or --since" },
   { names = ["--bucket"], value = "enum", values = ["day", "week"], exception = "usage-trend only; effective default day" },
   { names = ["--compact"], value = "none", exception = "usage-trend only; resolved pretty mode only, rejecting --json and OBS_FORMAT=json before index access; explicit --pretty overrides OBS_FORMAT" },
-  { shared = "color", value = "enum", values = ["auto", "always", "never"], exception = "usage-trend only, rejected on other views before index access; styles full and compact pretty output and never adds ANSI to JSON or errors. Reads OBS_COLOR like dashboard summary: explicit always or never wins, otherwise nonempty NO_COLOR suppresses color; auto requires terminal stdout; without a flag or suppression use OBS_COLOR or never; parser default stays unset to detect the explicit flag" },
+  { shared = "color", value = "enum", values = ["auto", "always", "never"], exception = "usage-trend and curation only. Reject other views before index access. Style pretty output only. Explicit always or never wins, otherwise nonempty NO_COLOR suppresses color. Auto requires terminal stdout. Without a flag or suppression use OBS_COLOR, defaulting to auto for curation and never for usage-trend. Leave the parser default unset." },
   { names = ["--capture-input"], value = "path", exception = "lore-context only; a capture needs --since, --until, --capture-input and --write-receipt" },
   { names = ["--write-receipt"], value = "path", exception = "lore-context only; publishes canonical bytes atomically to a new path and refuses a different existing document" },
   { names = ["--receipt"], value = "path", exception = "lore-context only; replay reads no index" },
@@ -1460,7 +1463,7 @@ options = [
 [[cli.obs.commands]]
 path = ["dashboard", "summary"]
 summary = "print the health view: a typical session per harness and model against its 30-day normal"
-exception = "Automation-tier summary and report usage-trend read OBS_COLOR: explicit always or never wins, otherwise nonempty NO_COLOR suppresses color; auto requires terminal stdout; without a flag or suppression use OBS_COLOR or never. Absent color/graph-height parser defaults stay unset to detect explicit flags; help documents effective graph height 2 and color never. Invalid OBS_COLOR uses argparse plain stderr/exit 2 like OBS_FORMAT; other commands ignore OBS_COLOR. Explicit graph-height with effective JSON instead emits invalid_usage JSON on stderr/exit 2."
+exception = "Automation-tier summary and report usage-trend and curation read OBS_COLOR. Explicit always or never wins, otherwise nonempty NO_COLOR suppresses color. Auto requires terminal stdout. Without a flag or suppression use OBS_COLOR, defaulting to never except for curation (auto). Absent color/graph-height parser defaults stay unset to detect explicit flags; help documents effective graph height 2 and color never. Invalid OBS_COLOR uses argparse plain stderr/exit 2 like OBS_FORMAT; other commands ignore OBS_COLOR. Explicit graph-height with effective JSON instead emits invalid_usage JSON on stderr/exit 2."
 options = [
   { names = ["--window"], value = "enum", values = ["24h", "7d", "30d"], default = "24h" },
   { names = ["--graph-height"], value = "enum", values = ["1", "2", "3"] },
@@ -1663,6 +1666,7 @@ options = [
   { names = ["--release"], value = "string", required = true },
   { names = ["--partition"], value = "string", repeatable = true },
   { names = ["--workers"], value = "int", default = "4" },
+  { names = ["--repair"], value = "none" },
 ]
 
 [[cli.lit.commands]]
@@ -2921,7 +2925,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["build"]
-summary = "Build the world from its corpora"
+summary = "Check the command declarations, prompts and authored skills, writing nothing"
 
 [[cli.science.commands]]
 path = ["epoch"]
@@ -2952,7 +2956,7 @@ options = [
 
 [[cli.science.commands]]
 path = ["adapters"]
-summary = "Build the corpus adapters"
+summary = "Generate the harness plugin from the command prompts and authored skills"
 args = [{ name = "mode", value = "enum", values = ["build"], required = true }]
 options = [
   { names = ["--out"], value = "path" },
@@ -3864,8 +3868,7 @@ summary = "Check the installation and the sinks"
 
 [[cli.prism.commands]]
 path = ["migrate"]
-summary = "Migrate the store to the current definitions, or its pairs to the current layout"
-args = [{ name = "target", value = "enum", values = ["pairs"], required = false }]
+summary = "Migrate the store to the current definitions"
 
 [[cli.prism.commands]]
 path = ["commit"]
@@ -4043,14 +4046,6 @@ options = [
 ]
 
 [[cli.familiar.commands]]
-path = ["install", "opencode"]
-summary = "Install the OpenCode integration"
-options = [
-  { names = ["--project-dir"], value = "path" },
-  { names = ["--config-dir"], value = "path" },
-]
-
-[[cli.familiar.commands]]
 path = ["setup"]
 summary = "Print a harness's integration settings"
 
@@ -4127,6 +4122,7 @@ path = ["reap"]
 summary = "Reconcile the registry against live processes"
 options = [
   { names = ["--outer-ms"], value = "int" },
+  { names = ["--subscribers"], value = "path", required = true },
 ]
 
 [[cli.relay.commands]]
@@ -4135,9 +4131,9 @@ protocol = "harness hook: stdout is the reply, exit code is the guard's"
 summary = "Dispatch one harness hook event to the subscribers and guards"
 args = [{ name = "event", value = "string", required = true }]
 options = [
-  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex", "opencode", "agy", "pi"], required = true, repeatable = false },
+  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex", "agy", "pi"], required = true, repeatable = false },
   { names = ["--outer-ms"], value = "int" },
-  { names = ["--subscribers"], value = "path" },
+  { names = ["--subscribers"], value = "path", required = true },
 ]
 
 [[cli.relay.commands]]
@@ -4145,10 +4141,9 @@ path = ["install"]
 output = "json"
 summary = "Plan, and with --apply write, a harness's hook installation"
 options = [
-  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex", "opencode"], required = true, repeatable = false },
+  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex"], required = true, repeatable = false },
   { names = ["--subscribers"], value = "path", required = true },
-  { names = ["--target"], value = "path" },
-  { names = ["--config-dir"], value = "path" },
+  { names = ["--target"], value = "path", required = true },
   { names = ["--evidence"], value = "path" },
   { names = ["--retire"], value = "enum", values = ["familiar"] },
   { names = ["--with"], value = "enum", values = ["ask"] },
@@ -4189,7 +4184,7 @@ protocol = "harness hook: stdout is the reply; always exits 0"
 summary = "Route one harness question through the inbox"
 args = [{ name = "event", value = "enum", values = ["PreToolUse", "PostToolUse"], required = true }]
 options = [
-  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex", "opencode"], required = true, repeatable = false },
+  { shared = "harness", role = "select", value = "enum", values = ["claude-code", "codex"], required = true, repeatable = false },
   { names = ["--handback"], value = "none" },
 ]
 
@@ -4619,3 +4614,33 @@ exception = "Single-command wrapper (`tint [--] <command> [args...]`) with no su
 
 [[cli.tint.commands]]
 path = []
+
+[cli.about]
+project = "ops"
+tier = "typed"
+default_output = "json"
+env = "ABOUT"
+
+[[cli.about.commands]]
+path = []
+args = [{ name = "subject", value = "string", required = false }]
+options = [
+  { names = ["--section"], value = "enum", values = ["identity", "model", "connections", "interfaces", "references"] },
+]
+
+[cli.about-docs]
+project = "ops"
+tier = "typed"
+default_output = "json"
+env = "ABOUT-DOCS"
+
+[[cli.about-docs.commands]]
+path = ["write"]
+summary = "Write the marked model and connections region from pinned inputs"
+args = [{ name = "manifest", value = "path", required = true }]
+
+[[cli.about-docs.commands]]
+path = ["check"]
+verb = "check"
+summary = "Check the marked model and connections region against pinned inputs"
+args = [{ name = "manifest", value = "path", required = true }]
