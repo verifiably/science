@@ -270,8 +270,11 @@ def test_preparation_reads_records_and_never_the_pages_themselves():
     """The unit check needs no grant, so it may not reach what a grant would cover."""
     check = _flat(_section("passes.md", "The check before a look"))
     assert "The check reads records of roles and of looks" in check
+    assert "the task's own batch log and earlier attempts" in check
+    assert "and a sibling task's notes and batch log" in check
     assert "is itself a look" in check and "waits for the permission" in check
-    assert "A page read by mistake is recorded as a look and named in the receipt" in check
+    assert ("A page read by mistake is a look: tell the person, name it in the outline, record it "
+            "as earlier work once permission covers it, and name it in the receipt") in check
     assert "Preparation reads records about data, never its pages or files" in _flat(
         _section("SKILL.md", "Seven laws"))
 
@@ -291,7 +294,8 @@ def test_no_command_reads_a_closed_file():
 
 def test_a_suspected_alias_is_looked_for_beyond_the_reservation_head():
     check = _flat(_section("passes.md", "The check before a look"))
-    assert "and for suspected aliases" in check and "`reservation-head` alone misses it" in check
+    assert "and the policy note and receipts for suspected aliases" in check
+    assert "`reservation-head` alone misses it" in check
     where = _flat(_section("resume.md", "Where to look"))
     assert "The head lists assigned units only" in where
     assert "A suspected alias stays protected through the policy note and the receipts" in where
@@ -304,15 +308,18 @@ def test_screening_binds_people_and_keeps_its_check_outside_the_analysis():
     assert "a person who will analyse reads no uncleared article and no unchecked block" in who
     assert "An article with no identifier cannot be a `source`" in who
     brief = _flat(_section("screening.md", "The brief"))
-    assert 'reply only "done"' in brief
+    assert 'Write the blocks and the closing line to <file>, and reply only "done"' in brief
+    assert "Give one block per article" in brief and "Return one block per article" not in brief
     assert "the check goes to a second fresh session" in brief
 
 
 def test_an_interrupted_visit_is_repaired_under_the_ordinary_outline():
     interrupted = _flat(_section("visit.md", "An interrupted visit"))
-    assert "A repair is a later visit. Ask for it with the ordinary outline" in interrupted
+    assert ("After the grant has ended, a repair is a later visit. Ask for it with the ordinary "
+            "outline") in interrupted
     assert "`Passes: none; repair and close`" in interrupted
     assert "`Earlier work`" in interrupted
+    assert 'ends "this grant covers its claim and the receipt only"' in interrupted
     assert "closes both visits, giving `Grant` and `Ended by` once for each" in interrupted
     assert "Other unfinished visits met on the way are not yours to repair" in interrupted
     assert "`Outstanding`" in interrupted
@@ -323,7 +330,7 @@ def test_a_receipt_names_how_each_visit_ended_and_what_it_overtakes():
     assert "the repair is done" in receipt
     assert "interrupted after <UTC time of its last record>; closed by this receipt" in receipt
     assert "each statement of theirs this visit settles, corrects or overtakes, quoted" in receipt
-    assert "`, visit 2`" in _flat(_section("visit.md", "The grant"))
+    assert "adds `, visit <n>`, counting from 2" in _flat(_section("visit.md", "The grant"))
 
 
 def test_a_batch_has_one_observer_and_its_effect_follows_the_program():

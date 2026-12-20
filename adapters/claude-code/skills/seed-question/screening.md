@@ -33,10 +33,10 @@ Fill in and give to the reader, and nothing else.
     You are a screening reader. A research project keeps some data in reserve: the
     people doing the analysis must not see any result reported on them. Open each
     article listed and report only which data it used. What else you read must not
-    leave this session. <If whoever starts the reader will analyse: Write your blocks
-    to <file> and reply only "done".>
+    leave this session. <If whoever starts the reader will analyse: Write the blocks
+    and the closing line to <file>, and reply only "done".>
 
-    Return one block per article, in this shape, and nothing else:
+    Give one block per article, in this shape, and nothing else:
 
       id: <identifier>
       access: full text | abstract only | none   (and the route that worked)

@@ -42,7 +42,8 @@ On a shared world, record the permission with `decide --name "Grant: Sketch visi
 Keep the `pinned:` address it prints: every event cites it. The grant covers only what
 it names. A reservation, a release, any other change to a project's or the question's
 query, and a private origin each need their own explicit words. A later visit needs a
-new grant. On the same task it adds `, visit 2` to the grant's name and to the receipt's.
+new grant. On the same task it adds `, visit <n>`, counting from 2, to the grant's name
+and to the receipt's.
 
 **Shared-world amendments.**
 Any approval given during the visit is a new `decide`, recorded before the act it
@@ -101,12 +102,14 @@ events could be the one, or if a check fails, stop and report; repair needs new
 permission. A look that was never recorded is reported as missing: a record written
 later cannot show when it happened.
 
-A repair is a later visit. Ask for it with the ordinary outline: `Passes: none; repair
-and close`, no sources, and under `Writes` the missing claim, by its event's address,
-and the receipt. Its grant carries the `Earlier work` line. Its receipt closes both
-visits, giving `Grant` and `Ended by` once for each, as "Close the visit" in
-`../research-handoffs/grant.md` says. Other unfinished visits met on the way are not
-yours to repair: list each under `Outstanding` with its owner, and tell the person.
+After the grant has ended, a repair is a later visit. Ask for it with the ordinary
+outline: `Passes: none; repair and close`, no sources, and under `Writes` the missing
+claim, by its event's address, and the receipt. Its grant's `Earlier work` line names
+the event and the visit that recorded it, and ends "this grant covers its claim and
+the receipt only". Its receipt closes both visits, giving `Grant` and `Ended by` once
+for each, as "Close the visit" in `../research-handoffs/grant.md` says. Other unfinished
+visits met on the way are not yours to repair: list each under `Outstanding` with its
+owner, and tell the person.
 
 ## The receipt
 

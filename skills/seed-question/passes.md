@@ -16,14 +16,17 @@ unit the pass may touch, run "The unit check" in `../research-handoffs/SKILL.md`
 permission is given and again just before the look, on every route: governing chains,
 the program's rules, aliases, overlapping samples, derived copies, sibling tasks and
 the whole unfiltered `exposure-log`. Check earlier receipts for results on these units, even
-when no event was minted, and for suspected aliases: no assignment lists one until the
-owner decides, so `reservation-head` alone misses it. An unresolved hold stops that
-look. Metadata the program closes stays closed, even in Sketch.
+when no event was minted, and the policy note and receipts for suspected aliases: no
+assignment lists one until the owner decides, so `reservation-head` alone misses it.
+An unresolved hold stops that look. Metadata the program closes stays closed, even in
+Sketch.
 
-The check reads records of roles and of looks: world records, receipts, and a sibling
-task's notes and batch log. A catalog page, a sample table, an article, or a file where
-a task saved one, is itself a look: it waits for the permission. A page read by mistake
-is recorded as a look and named in the receipt. Before permission, aliases are those the
+The check reads records of roles and of looks: world records, receipts, the task's own
+batch log and earlier attempts, and a sibling task's notes and batch log. A catalog
+page, a sample table, an article, or a file where a task saved one, is itself a look:
+it waits for the permission. A page read by mistake is a look: tell the person, name it
+in the outline, record it as earlier work once permission covers it, and name it in the
+receipt. Before permission, aliases are those the
 world's records and the person give. Searching a catalog for more is a look to put in
 the outline; an alias it finds is protected from that moment and checked before the next
 look.

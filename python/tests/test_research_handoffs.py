@@ -343,7 +343,18 @@ def test_a_receipt_can_close_an_interrupted_visit_with_its_repair():
     close = _flat(_section("grant.md", "Close the visit"))
     assert "interrupted after <UTC time of its last record>; closed by this receipt" in close
     assert "gives `Grant` and `Ended by` once for each" in close
+    assert "the repair is done" in close
+    assert "A repair's line ends `this grant covers its claim and the receipt only`" in _flat(
+        _section("grant.md", "The grant"))
 
 
-def test_a_second_visit_on_one_task_is_told_apart_by_name():
-    assert "adds `, visit 2` to the grant's name and to the receipt's" in _flat(_section("grant.md", "The grant"))
+def test_a_later_visit_on_one_task_is_told_apart_by_name():
+    assert "adds `, visit <n>`, counting from 2, to the grant's name and to the receipt's" in _flat(
+        _section("grant.md", "The grant"))
+
+
+def test_the_unit_check_looks_for_a_suspected_alias_beyond_the_head():
+    """No assignment lists a suspected alias until the owner decides, at any stage."""
+    head = _flat(_steps(_section("SKILL.md", "The unit check"))[1])
+    assert "The head lists assigned units only" in head
+    assert "read the policy note the assignment's `account` names, and earlier receipts" in head

@@ -35,10 +35,11 @@ Record it with `decide --name "Grant: <Stage> visit, <task>"` and this body.
 
 When the visit records looks made earlier, add after `Ends`: `Earlier work:
 <what, and when>, done under its own authority; this grant covers recording
-it only.` A grant never gives permission retroactively. Keep the `pinned:`
-address the command prints: events cite it. A second visit to the same stage
-on one task adds `, visit 2` to the grant's name and to the receipt's, so the
-listings tell them apart.
+it only.` A repair's line ends `this grant covers its claim and the receipt
+only`. A grant never gives permission retroactively. Keep the `pinned:`
+address the command prints: events cite it. A later visit to the same stage
+on one task adds `, visit <n>`, counting from 2, to the grant's name and to
+the receipt's, so the listings tell them apart.
 
 ## What a grant covers
 
@@ -148,8 +149,9 @@ grant's project: check `project-show` first, as for a claim.
 
     Grant: <pinned grant address>
     Amendments: <pinned addresses of revised decisions, or none>
-    Ended by: <the stated limit | a change of stage | the task's closing |
-      interrupted after <UTC time of its last record>; closed by this receipt>
+    Ended by: <the stated limit | a change of stage | the task's closing | the
+      repair is done | interrupted after <UTC time of its last record>; closed
+      by this receipt>
     Records:
       - <address> <kind>: <what it is>; claimed: yes | already claimed | repaired | outstanding | n/a
         Verified project: <coord:<root>@<revision> from the matching reads for a verified event, otherwise n/a>
