@@ -7,11 +7,23 @@ import pytest
 from beliefs import stored
 from beliefs.errors import (MeasurementNotAdmitted, DependencyCycle, DependencyNotHeld, MalformedRecord,
                            MeasurementError, MalformedRestriction, RuleUnbound)
-from helpers.snapshot import snapshot
+from helpers.snapshot import Derived, Root, copy_value, materialize
 from helpers.analysis import analysis_nodes, bootstrap_analysis, write_estimand_document
 from helpers.world import (build_belief_world, build_spec_rig_world, hold_fixture_dataset,
                            level_list_address, concept_list_address, open_rig, FIXTURE_AUTHORITY)
 from science.refusal import Refused
+
+SPEC_RIG = Root("spec-rig", build_spec_rig_world)
+
+
+def _step_spec_reads_rig(work, value):
+    """Add a second held dataset — an annotation a spec reads — on top of `SPEC_RIG`."""
+    cfg, ref = value
+    assert cfg.write_root.parent == work
+    return cfg, ref, hold_fixture_dataset(cfg, "genes.gtf", b"gene\tPHF19\n", "gencode annotation")
+
+
+SPEC_READS_RIG = Derived("spec-reads-rig", SPEC_RIG, _step_spec_reads_rig)
 
 
 def inputs(cfg, *, target="proposition:p1", dataset, **overrides):
@@ -21,9 +33,9 @@ def inputs(cfg, *, target="proposition:p1", dataset, **overrides):
 
 @pytest.fixture
 def rig(certified_worker_work):
-    snap = snapshot(certified_worker_work, "spec-rig", build_spec_rig_world)
+    snap = materialize(certified_worker_work, SPEC_RIG)
     snap.restore()
-    cfg, ref = snap.value
+    cfg, ref = copy_value(snap.value)
     with open_rig(cfg, ("spec",)) as (d, ctx):
         yield d, ctx, ref
 
@@ -332,17 +344,11 @@ def test_rule_input_docs_name_exactly_the_rules_the_kernel_ships():
         assert set(re.findall(r"`([^`]+)`", docs[role])) == identities, role
 
 
-def build_spec_reads_rig_world(work):
-    """The spec rig with a second held dataset: an annotation a spec reads."""
-    cfg, ref = build_spec_rig_world(work)
-    return cfg, ref, hold_fixture_dataset(cfg, "genes.gtf", b"gene\tPHF19\n", "gencode annotation")
-
-
 @pytest.fixture
 def reads_rig(certified_worker_work):
-    snap = snapshot(certified_worker_work, "spec-reads-rig", build_spec_reads_rig_world)
+    snap = materialize(certified_worker_work, SPEC_READS_RIG)
     snap.restore()
-    cfg, ref, annotation = snap.value
+    cfg, ref, annotation = copy_value(snap.value)
     with open_rig(cfg, ("spec",)) as (d, ctx):
         yield d, ctx, ref, annotation
 
@@ -380,3 +386,23 @@ def test_an_unknown_reads_mode_refusal_names_the_accepted_modes(reads_rig):
     d, ctx, ref, annotation = reads_rig
     refusal = refuse_and_replay(d, ctx, inputs(ctx.config, dataset=ref, reads=[f"{annotation}=Annotation"]))
     assert all(mode in refusal.message for mode in get_args(EvidenceMode))
+
+
+def test_spec_fixtures_share_one_base_lineage(certified_worker_work):
+    """`reads_rig` derives from `rig`'s Root in the same lineage directory without leaking `genes.gtf` into the base image."""
+    assert isinstance(SPEC_RIG, Root) and isinstance(SPEC_READS_RIG, Derived)
+    assert SPEC_READS_RIG.base is SPEC_RIG
+    base = materialize(certified_worker_work, SPEC_RIG)
+    reads = materialize(certified_worker_work, SPEC_READS_RIG)
+    assert reads.work == base.work == certified_worker_work / "spec-rig"
+    assert reads.image != base.image
+    _, base_ref = copy_value(base.value)
+    _, reads_ref, annotation = copy_value(reads.value)
+    assert reads_ref == base_ref and annotation != base_ref
+    base_datasets = {p.name for p in (base.image / "corpus" / "dataset").glob("*.md")}
+    reads_datasets = {p.name for p in (reads.image / "corpus" / "dataset").glob("*.md")}
+    base_file = f"{base_ref.removeprefix('dataset:').replace(':', '__')}.md"
+    annotation_file = f"{annotation.removeprefix('dataset:').replace(':', '__')}.md"
+    assert base_file in base_datasets and base_file in reads_datasets
+    assert annotation_file not in base_datasets and annotation_file in reads_datasets
+    assert reads_datasets - base_datasets == {annotation_file}
