@@ -34,9 +34,14 @@ from beliefs.profile import (
     shipped_coordination,
     shipped_domain_contract,
 )
-from beliefs.root import LifecycleState, open_world_detached, open_world_read, read_lifecycle_state, store_identity
-# shortcut: internal lifecycle error import pending public exports; remove when landed.
-from beliefs.root import AtomsError
+from beliefs.root import (
+    AtomsError,
+    LifecycleState,
+    open_world_detached,
+    open_world_read,
+    read_lifecycle_state,
+    store_identity,
+)
 from beliefs.world import WorldConfig
 from beliefs.world.registry import content_identity, load_manifest
 
