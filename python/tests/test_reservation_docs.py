@@ -1,4 +1,4 @@
-"""The payloads in the command reference mint, and the guide's walk runs as printed."""
+"""The payloads in the command reference mint, and the exposure guide's walk runs as printed."""
 from __future__ import annotations
 
 import json
@@ -54,7 +54,7 @@ def test_the_guides_walk_runs_as_printed(certified_work, short_tmp, tmp_path):
     from science.config import load_config
     from science.serve import serve
 
-    (script,) = _blocks(_section("guide.md", "## Recording what was seen and what is held back"), "sh")
+    (script,) = _blocks(_section("exposure-and-reservation.md", "## Recording what was seen and what is held back"), "sh")
     cfg = build_fixture_world_with_contract(certified_work)
     config = write_config_for(cfg, service_socket=short_tmp / "service.sock")
     loaded = load_config(config)

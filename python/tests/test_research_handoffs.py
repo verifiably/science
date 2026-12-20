@@ -180,7 +180,7 @@ def test_cold_resume_verifies_a_listed_claim_without_an_earlier_query():
 
 def test_an_unclaimed_event_blocks_a_program_until_its_assignment_considers_it():
     for path in (COMMANDS_ROOT / "exposure-event" / "prompt.md", REPO_ROOT / "docs" / "commands.md",
-                 REPO_ROOT / "docs" / "guide.md"):
+                 REPO_ROOT / "docs" / "exposure-and-reservation.md"):
         text = _flat(path.read_text(encoding="utf-8"))
         assert re.search(r"stops on it until that program's assignment considers it", text), path.name
 

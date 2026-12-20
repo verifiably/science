@@ -141,7 +141,8 @@ listing the works cited in their guides' frontmatter.
 
 ## Documentation
 
-- [Guide](docs/guide.md) — setup, analysis, building for a program, selection, sharing and refusals.
+- [Guide](docs/guide.md) — setup, analysis, catalog queries, program workspaces, research reading, sharing and refusals.
+- [Evidence modes, exposure and reservation](docs/exposure-and-reservation.md) — input modes, recorded looks, held-back data and a program's statement.
 - [Configuration](docs/configuration.md) — keys, paths, contracts and mount profiles.
 - [Commands](docs/commands.md) — declaration schema, handlers, reports and cursors.
 - [Sessions](docs/sessions.md) — launch, invocation, replay and transports.
@@ -149,6 +150,7 @@ listing the works cited in their guides' frontmatter.
 - [Stores](docs/stores.md) — inherited stores, admission, relocation and recovery.
 - [Offline gene and protein crosswalks](docs/crosswalk.md) — held HGNC and UniProt releases, lookups, links, policy and the mapping record.
 - [Development](docs/development.md) — changes, tests, adapters and snapshots.
+- [Harness probe worlds](docs/harness-probes.md) — disposable worlds for testing an agent's use of the commands.
 - [Kernel guide](https://github.com/verifiably/beliefs/blob/main/docs/guide.md) —
   scientific record and belief concepts.
 
