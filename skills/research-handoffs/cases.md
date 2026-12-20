@@ -119,8 +119,9 @@ limits on linking expression to outcomes.
 
 **Possible duplicates.** Keep the package's observations and advice. Link
 the finding from the batch log and record how the program counted people,
-any exclusions and what remains uncertain. Never count a known duplicate
-as another participant.
+what it excluded, why and what remains uncertain. If it chose one of two
+assays for a participant, say which assay it kept and why. Never count a
+known duplicate as another participant.
 
 **Ongoing solar study.** A new task continues an approved study of coronal
 mass ejections and solar wind. Follow the protocol even without a stage

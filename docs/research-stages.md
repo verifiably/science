@@ -214,7 +214,8 @@ Separate observations, interpretations and advice. Public descriptions belong
 in the datasets catalog, outside the package. Keep private logs and restricted
 rows out. No lead or publication is required.
 
-Keep the batch log, actual exclusions and open questions with the program.
+Keep the batch log and open questions with the program. Record each
+exclusion and its reason there, even when no cutoff was used.
 Link the release and relevant findings when available. Label weaknesses and
 explain the consequences. Preserve sources and usable observations. For a
 cutoff, record the distribution or defect behind it, affected units, reason

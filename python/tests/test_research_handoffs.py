@@ -286,6 +286,15 @@ def test_explore_separates_curation_and_comparison():
     assert "no package" in record and "without a lead" in _flat(_section("explore.md", "Leaving"))
 
 
+def test_exclusions_need_reasons_even_without_a_cutoff():
+    guide = (REPO_ROOT / "docs/research-stages.md").read_text(encoding="utf-8")
+    explore = guide.split("\n### Explore\n")[1].split("\n### ")[0]
+    for instructions in (explore, _section("explore.md", "Curation")):
+        assert "each exclusion and its reason" in _flat(instructions)
+    example = _section("cases.md", "Pickup and curation").split("**Possible duplicates.**")[1]
+    assert "which assay it kept and why" in _flat(example.split("\n\n")[0])
+
+
 @pytest.mark.parametrize("name,title,stage,recheck", [
     ("probe.md", "The pre-statement", "Probe", 6),
     ("confirm.md", "The handoff", "Confirm", 11),

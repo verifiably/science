@@ -97,8 +97,10 @@ catalog outside the package. Keep private logs and restricted rows out.
 
 In the program's batch account keep the units seen, processing, searches
 and alternatives tried or abandoned. Link the package release and relevant
-findings when available. Record open questions and the program's actual
-exclusions. Label a weakness and explain what it limits. Preserve the source
+findings when available. Record open questions and each exclusion and its
+reason, even when no cutoff was used.
+
+Label a weakness and explain what it limits. Preserve the source
 and usable observations. For a cutoff give the observed distribution or
 defect behind it, affected units, reason and weaker claim or alternative
 view still possible. Keep provisional choices revisable. Apply binding
