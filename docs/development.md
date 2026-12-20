@@ -30,7 +30,8 @@ run a worktree's code as `uv run science` from its `python/` or by the explicit 
    appropriate. A fake seam should expose the refusal/order being tested, not
    replace the behavior whose result the test asserts.
 5. From `python/`, run `uv run science build`, then
-   `uv run science adapters build --out <owned-output-directory>`. Adapter generation
+   `uv run science adapters build`, which replaces the committed `adapters/claude-code/`
+   (`--out <owned-output-directory>` builds elsewhere). Adapter generation
    consumes authored command prompts and skills; generated files are never the
    authority. Regenerate committed adapters only when authored changes require it.
 
@@ -134,10 +135,13 @@ just check-hygiene
 ```
 
 `test-one` is the protected focused route. `check-hygiene` always runs ops-check,
-ops-docs and tasks checks; the task tooling intentionally needs the maintainer's
-registry/records. That requirement is separate from application install/build/use,
-which needs no private records. `just docs` regenerates root identity/family regions.
-No formatter, linter or typechecker is configured here.
+ops-docs and tasks checks. The local test recipes need the maintainer's `host-budget`,
+and `check-hygiene` and the Git hooks need the `tasks` binary and its registry/records.
+Those requirements are separate from application install/build/use, which needs neither
+tool and no private records; see
+[Without the maintainer's tools](#without-the-maintainers-tools).
+`just docs` regenerates root identity/family regions. No formatter, linter or
+typechecker is configured here.
 
 The root `.tt.toml`, validated by `tools/tt`, controls broad execution. When it is
 absent the registered stage decides (experimental and pre-release skip `test` and
@@ -154,6 +158,21 @@ Hosted CI runs forced Python checks but converts only named certified-tuple or
 confinement unavailability to skips; it proves the portable surface only. Record
 real passes, failures and skips separately. A local correctness failure needs
 resolution; uncertified mode is not a way to relabel it green.
+
+### Without the maintainer's tools
+
+On a machine without `host-budget` and `tasks`, leave `core.hooksPath` unset and run the
+underlying commands after `just setup`, from the repository root:
+
+```sh
+python3 tools/ops-check && python3 tools/ops-docs check
+(cd python && VERIFIABLY_UNCERTIFIED_HOST=1 uv run --frozen pytest tests/test_cli_surface.py)
+```
+
+`VERIFIABLY_UNCERTIFIED_HOST=1` turns an unavailable certified volume into a skip; drop
+it on a certified host. Hosted CI runs the full suite without either tool through
+`just ci-python`. This route is for machines that lack the tools: where they are
+installed, use the recipes, which record each run.
 
 ## Certified fixtures and snapshot lineages
 
