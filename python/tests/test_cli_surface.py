@@ -30,9 +30,9 @@ def run(*args):
 
 
 def invoke(capsys, *args):
-    """`main` in-process: help and usage errors leave through argparse's SystemExit.
+    """`main` in-process: help, `-V` and usage errors leave through argparse's SystemExit.
     A spawned interpreter costs about a second under a loaded xdist run, so only
-    test_version pays for one, to keep the module entry point covered."""
+    `test_version`'s `--version` spelling pays for one, to keep the module entry point covered."""
     capsys.readouterr()
     try:
         code = main(list(args))
@@ -57,10 +57,11 @@ def test_help_on_every_command(path, capsys):
         assert invoke(capsys, "help", *path).stdout == invoke(capsys, *path, "--help").stdout
 
 
-def test_version():
-    for flag in ("--version", "-V"):
-        out = run(flag)
-        assert out.returncode == 0 and out.stdout.startswith("science ")
+def test_version(capsys):
+    long = run("--version")
+    short = invoke(capsys, "-V")
+    assert (long.returncode, long.stderr) == (0, "") and long.stdout.startswith("science ")
+    assert (short.returncode, short.stderr, short.stdout) == (0, "", long.stdout)
 
 
 @pytest.mark.parametrize("args", [["bogus"], ["status", "--bogus"], ["mcp"], ["help", "bogus"]])
