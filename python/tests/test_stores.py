@@ -149,7 +149,6 @@ def test_admission_inspection_never_changes_disk(certified_work, kind):
 @pytest.mark.parametrize("stage", ["store_identity", "read_lifecycle_state"])
 @pytest.mark.parametrize("kind", ["os", "metadata"])
 def test_store_inspection_error_retains_cause_and_creates_no_ledger(store_config, monkeypatch, stage, kind):
-    # shortcut: internal lifecycle error import pending public exports.
     from beliefs.root import MetadataStoreInvalid
     error = PermissionError("unreadable") if kind == "os" else MetadataStoreInvalid("broken metadata")
     def fail(root):
