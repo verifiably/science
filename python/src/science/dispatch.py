@@ -14,6 +14,7 @@ from beliefs.session import KernelRefusalValue
 
 from science.canonical import canonicalize, input_digest
 from science.cursor import ReadCursor, WriteCursor, decode, encode
+from science.path_inputs import require_absolute_paths
 from science.pretty import Presentation, render_pretty
 from science.refusal import INVOCATION_ID_RE, READ_REFUSALS, Refusal, Refused, kernel_refusal, mint_token
 from science.render import RenderedPage, render_page, render_terminal, report_digest
@@ -243,6 +244,7 @@ class Dispatcher:
                 "assessment": self._research.records["assessment"], "verification": self._research.records.get("verification"),
                 "answer": dict(report[1].pairs)}
             return ReadResult(report)
+        require_absolute_paths(decl.name, canonical)
         result = self._handlers[decl.name](ctx, **canonical)
         return result if isinstance(result, ReadResult) else ReadResult(result)
 
@@ -317,6 +319,7 @@ class Dispatcher:
                 prepared = (self._run_inputs.prepare(decl.name, iid, canonical)
                             if self._run_inputs is not None else nullcontext(canonical))
                 with prepared as inputs:
+                    require_absolute_paths(decl.name, inputs)
                     if self._run_inputs is not None and decl.name in ("run", "derive", "verify"):
                         self._run_inputs.retain_staging(writer)
                     if self._research is not None and decl.name in ("run", "verify"):

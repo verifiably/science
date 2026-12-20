@@ -171,9 +171,11 @@ def load_declaration(dir_path: Path, *, kind_acts: Mapping[str, frozenset[str]],
     _require(entries == {"command.toml", "prompt.md"}, path, "directory",
              f"holds exactly command.toml and prompt.md; found {sorted(entries)}")
     try:
-        raw = tomllib.loads(path.read_text())
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError) as e:
+        raise DeclarationError(path, "command.toml", f"cannot read source: {e}") from e
     except tomllib.TOMLDecodeError as e:
-        raise DeclarationError(path, "command.toml", f"not valid TOML: {e}")
+        raise DeclarationError(path, "command.toml", f"not valid TOML: {e}") from e
     version = raw.get("schema_version")
     _require(type(version) is int and version == SCHEMA_VERSION, path, "schema_version",
              f"must be the integer {SCHEMA_VERSION}")

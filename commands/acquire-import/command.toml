@@ -12,17 +12,17 @@ dataset = "corpus-write"
 [inputs.log]
 type = "string"
 required = true
-doc = "Path to the canonical converted log."
+doc = "Path to the canonical converted log. Attended CLI resolves relative to its caller; MCP requires an absolute path."
 
 [inputs.members]
 type = "string"
 required = true
-doc = "Directory holding its fetched member files."
+doc = "Directory holding its fetched member files. Attended CLI resolves relative to its caller; MCP requires an absolute path."
 
 [inputs.journals]
 type = "string"
 required = true
-doc = "Directory holding the original journals named in the header."
+doc = "Directory holding the original journals named in the header. Attended CLI resolves relative to its caller; MCP requires an absolute path."
 
 [inputs.title]
 type = "string"
