@@ -3,13 +3,13 @@
 Type: guide; document types 1. Choose a stage by what the next look should
 accomplish. Apply these rules by hand. The `seed-question` skill carries a
 Sketch visit. The `research-handoffs` skill carries
-the handoff and grant templates, the closing receipt and six worked cases.
+manual pickup, the handoff and grant templates, the closing receipt and worked cases.
 Automatic lookup, guidance at task pickup and flow selection are pending.
 
 | Stage | Question | What you can read | What you leave |
 | --- | --- | --- | --- |
 | [Sketch](#sketch) | Where should we start? | Catalogs, metadata, literature and world records, without reading measured values | A question and, optionally, a map of what bears on it |
-| [Explore](#explore) | What stands out? | Permitted data on a named read list | Leads and an account of the search |
+| [Explore](#explore) | What can the data support? | Permitted data on an approved read list | Curated data, observations or leads, with an account of the work |
 | [Probe](#probe) | How large and how precise is the estimate? | Unseen units approved for one descriptive look | An estimate and its observed precision |
 | [Confirm](#confirm) | What would support or contradict this prediction? | Independent units reserved for the approved test | A verified run and an assessment under a calibrated rule |
 
@@ -27,36 +27,61 @@ Record a dropped or shelved lead on its task.
 
 ## Declare the stage on the task
 
-Use a stamped tracker note of the exact form `research stage: <name> — <reason>`.
-The names are `Sketch`, `Explore`, `Probe`, `Confirm` and `none`. Give the reason
-for the choice or its source. Use the last such note in record order on each
-task you consult.
+**Start a new pilot in Explore.** Choosing eligibility rules or cutoffs for
+real data is empirical work, even before opening a table. This includes
+planning or coding the rule for a read on another task. Check the purpose,
+study history and approved protocol first.
 
-At first pickup, before stage work, take the first applicable source.
+1. Read the last stamped `research stage: <name> — <reason>` in task
+   record order. Use the task's own note first, then the nearest ancestor
+   with one. The names are Sketch, Explore, Probe, Confirm and `none`.
+   An explicit `none` ends the search.
+2. For a continuing study, even on a new task, preserve the protocol and
+   existing limits. Use the documented work or protocol to supply a missing
+   stage. Resolve any conflict or unclear mapping before the affected look.
+   Neither a project default nor the new pilot rule changes an ongoing study.
+3. For new research without a declaration, check the optional owner line
+   `Default research stage: <name>.` in AGENTS.md at the registered
+   `project.root` from `tasks where` on the checkout. Use the main checkout
+   for in-tree or detached projects and the private overlay
+   (`project.records`) for linked ones. Leave linked code alone.
+   A missing guide or line leaves the stage undeclared. Never stamp
+   `undeclared`. Resolve unreadable sources and conflicting declarations
+   that this order cannot settle before relying on the result.
 
-1. Use the task's own declaration.
-2. Walk up the parent chain to the nearest ancestor with a declaration.
-   An explicit `none` stops the search, including on the task itself.
-3. Use the optional line `Default research stage: <name>.` in the workspace
-   root's `AGENTS.md`. The owner sets this default for new research.
-4. With no source, use `none` and continue current practice.
+Choose the visit before work starts. Check that any declaration covers
+the work. A stage grants no permission. Even an inherited Probe or Confirm
+needs its own handoff and approval.
 
-If the task has no declaration, stamp the resolved value once, even for
-`none`. Identify the ancestor and note, the project line and revision, or
-the absence of a source in the reason. For a tool-only task in a research
-workspace, opt out even under a research goal with
-`research stage: none — tooling only`. Unrelated projects need no notes.
-For mixed software and research work, also follow the checkout's code
-maturity rules.
+- For a new empirical task with no source, state the choice of Explore.
+  Mixed software and research tasks also keep the checkout's software rules.
+  A new pilot in an established program still follows its standing controls.
+- Mapping a question, literature or source descriptions alone can stay in
+  Sketch even where Explore is the default. Leave Sketch before empirical work.
+- Tool trials, performance benchmarks, tests on invented fixtures and
+  operational metrics alone are tooling. In a research workspace use
+  `research stage: none — tooling only`, even under a research parent.
+  Unrelated workspaces and writing or records upkeep alone need no automatic
+  note. Respect explicit declarations. Actual scientific exposure always counts.
+- If the purpose is unclear, check the brief. If still unclear, ask once
+  what the task will do, suggesting Explore for a data pilot. Wait before
+  doing empirical work.
 
-Resume from the task's own note. Suppose a child inherits Explore and pauses.
-If its parent changes to Confirm, the child still resumes in Explore.
-A new sibling inherits Confirm
-unless it declares otherwise. Moving the child or changing the project
-default leaves its stage intact. To change stages, close the visit under
-its grant, then append a reasoned declaration or start a new task. Each
-return is a new visit. Even an inherited Confirm still needs a handoff and
-permission.
+With no task note, stamp the chosen stage once for research or a tooling
+opt-out. Cite the source task and note, guide revision or study evidence,
+or give the empirical purpose and absence of a source. Explain any departure
+from the inherited choice in that note. Resume from the task's own note
+after a pause, move or change of parent or default. Recording a visit already
+in progress never restarts it or grants another look.
+
+Keep prior looks, approvals and restrictions, including an old `none`.
+Before empirical work under `none`, explicitly change stage or declare it
+on a research child. Use Explore for a new pilot and follow the protocol for
+a continuing study. For a change on one task, close the visit under its
+grant, then append the new stage and reason. Each return opens a new visit.
+A child needs its own authority. Never revive an expired grant or change
+a frozen study silently. If a change conflicts with an approved protocol,
+pause the affected step for the owner's review.
 
 ## Before any look
 
@@ -114,21 +139,55 @@ revision the owner approved.
 
 ### Explore
 
-Name datasets or units on the task and in any shared-world grant. Include
-only open data or closed, unreserved data the program permits opening.
-Leave everything else alone. For each addition repeat the unit checks,
-update the list, obtain any needed extension before reading and include
-the addition in the next batch.
+**Agree on the read list.** Name the purpose, datasets and units on the
+task. Include only open data or closed, unreserved data the program permits
+opening. The owner approves the exact list and digest on every route,
+through the grant on a shared world. For each addition repeat the unit
+checks, update the list and digest, obtain approval and any grant extension
+before reading, recheck before access and log the addition in the next batch.
+
+**Before comparing across datasets**, name the datasets and comparison on
+that list. Show the owner the data cards and open issues. For packaged data,
+the descriptions and relevant findings the owner may see serve as cards.
+The owner judges readiness by approving the list. There is no minimum
+dataset count. Curation alone can cover checking field meanings or duplicate
+units across sources. Even with unchanged units, revise a curation-only list
+and obtain approval before comparing outcomes.
 
 With only one dataset, split by the true unit before reading values or
 record that an independent test will need new data. For a split, follow
 the [record trail](exposure-and-reservation.md#the-record-trail-of-a-look-and-a-test) for
 two `derive` runs, an assignment and one `non-exposing` event.
 
-Iterate on quality checks, plots, workflows, comparisons and candidate
-definitions in files. Try looking before applying familiar labels, then
-bring in community models as useful. Keep useful products with `derive`
-and record leads in notes. Group exploratory looks by batch.
+**Look, clean and look again.** Explore needs no advance hypothesis,
+analysis rule, quality threshold or stopping rule. Program controls still
+bind, including any method fixed before a descriptive look. Iterate on
+checks, plots, workflows and definitions in files. Explore structure within
+and across datasets as approved, first without familiar labels where feasible.
+Describe what changes when labels or models enter. Group looks by batch.
+On a world keep useful products with `derive` and leads in notes.
+
+**Curation can finish the task.** A short inspection records what was done
+and what remains unknown. It needs no package. For reuse follow the datasets
+project's package format in use, including provisional format 0. Keep tables,
+field descriptions, provenance, characterization and findings with the package.
+Separate observations, interpretations and advice. Public descriptions belong
+in the datasets catalog, outside the package. Keep private logs and restricted
+rows out. No lead or publication is required.
+
+Keep the batch log, actual exclusions and open questions with the program.
+Link the release and relevant findings when available. Label weaknesses and
+explain the consequences. Preserve sources and usable observations. For a
+cutoff, record the distribution or defect behind it, affected units, reason
+and weaker claim or other view still possible. Keep tentative choices
+revisable. Enforce binding permissions and validity constraints immediately
+and cite their source. A duplicate cannot count as another participant.
+
+**Review the visit in its stage.** Name the visit and permitted work in the
+brief. Check authority, reservations, inputs, exposure, processing, results,
+exclusions and claims. Ask whether a proposed freeze belongs in Explore.
+A changed exploratory definition or missing advance threshold alone is no
+defect. Retain all required software, safety and program reviews.
 
 ### Probe
 
@@ -285,8 +344,9 @@ Get new authority before exceeding bounds or repairing unfinished work after
 expiry. Write permission alone cannot approve a release or scientific change.
 
 Files and disposable worlds need no shared-world grant. Record owner decisions
-on Probe, Confirm, amendments and releases on the task. Changing a kept
-world's reservation still needs authority and a write there. A formal test
+on Explore read lists, Probe, Confirm, amendments and releases on the task
+with the owner's words and the draft digest. Changing a kept world's
+reservation still needs authority and a write there. A formal test
 on any world needs its ordered records and evidence.
 
 ## Reading the result

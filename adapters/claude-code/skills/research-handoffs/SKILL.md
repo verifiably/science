@@ -1,21 +1,22 @@
 ---
 name: research-handoffs
-description: Use when a research task enters Explore, Probe or Confirm, when drafting a stage handoff or a bounded grant for one stage visit, when recording earlier looks before a pre-statement or spec, when an approved handoff must change, or when closing a stage visit with its receipt.
+description: Use when picking up research that will read real data or set rules for it, even with no stage declared. Also use when entering Explore, Probe or Confirm, drafting a handoff or bounded grant, recording earlier looks before a pre-statement or spec, amending an approved handoff or closing a visit with its receipt.
 ---
 
 # Research handoffs
 
-A research task does one of four kinds of work, its stage: Sketch maps a question,
-Explore finds leads, Probe takes one descriptive look at unseen data, and Confirm
-tests a prediction under an approved rule. Entering Explore, Probe or Confirm is a
-handoff: a short written statement of what the next look may use. On a shared world
-one bounded grant, a `decide` recording the owner's permission, covers one visit to
-one stage on one task. This skill drafts the handoff and the grant, records them in
-order, and closes the visit with a receipt.
+Use this skill at pickup, before choosing a cutoff or reading values,
+even if the task has no stage yet. Sketch maps a question. Explore curates
+data and looks for leads. Probe takes one descriptive look at unseen data.
+Confirm tests a prediction under an approved rule.
 
-Sketch begins with keeping the question, which the `discuss` skill's capture ending
-does. A map around a kept question, and the outline a Sketch visit's grant names, are in
-`../seed-question/SKILL.md`. This skill starts where Explore names its data.
+A handoff states what the next look may use. On a shared world one bounded
+grant records the owner's permission with `decide` for one visit to one
+stage on one task. Draft the handoff and grant, record them in order and
+close the visit with a receipt.
+
+For Sketch, keep the question with the `discuss` skill's capture ending.
+Use `../seed-question/SKILL.md` for the map and visit outline.
 
 ## Boundaries and preconditions
 
@@ -64,9 +65,10 @@ new guarded write under the procedure in `grant.md`.
   access, and a Confirm's chain lives on a world. On files only they stop at
   the approved draft until a disposable or shared world can take those records.
 
-On every route the owner approves each Probe, each Confirm, each amendment and
-each release of reserved units. Off a shared world, record that decision on the
-task with the owner's words and the draft's digest.
+On every route the owner approves each Explore read list and its purpose,
+each Probe, each Confirm, each amendment and each release of reserved units.
+Off a shared world, record that decision on the task with the owner's words
+and the draft's digest.
 
 ## Guarded claims
 
@@ -82,18 +84,61 @@ access, amendment and release approvals still apply.
 
 ## Declare the stage on the task
 
-The stage is a stamped note on the task of the exact form
-`research stage: <name> — <reason>`, with `Sketch`, `Explore`, `Probe`,
-`Confirm` or `none`; the last such note governs. If the task has none, resolve
-it once, before stage work: the nearest ancestor's note (an explicit `none`
-ends the search), then the line `Default research stage: <name>.` in the
-workspace root's agent guide (AGENTS.md), then `none`. Write the result with
-its source as the reason. A tool-only task in a research workspace writes
-`research stage: none — tooling only`. Resume from the task's own note; a
-moved task or a changed parent or default leaves it alone. A stage grants no
-permission and satisfies no handoff, an inherited Confirm included. To change
-stage, close the current visit, then append a new declaration with its reason.
-A return to a stage is a new visit.
+**Start a new pilot in Explore.** Choosing eligibility rules or cutoffs for
+real data is empirical work, even before opening a table. This includes
+planning or coding the rule for a read on another task. Check the purpose,
+study history and approved protocol first.
+
+1. Read the last stamped `research stage: <name> — <reason>` in task
+   record order. Use the task's own note first, then the nearest ancestor
+   with one. The names are Sketch, Explore, Probe, Confirm and `none`.
+   An explicit `none` ends the search.
+2. For a continuing study, even on a new task, preserve the protocol and
+   existing limits. Use the documented work or protocol to supply a missing
+   stage. Resolve any conflict or unclear mapping before the affected look.
+   Neither a project default nor the new pilot rule changes an ongoing study.
+3. For new research without a declaration, check the optional owner line
+   `Default research stage: <name>.` in AGENTS.md at the registered
+   `project.root` from `tasks where` on the checkout. Use the main checkout
+   for in-tree or detached projects and the private overlay
+   (`project.records`) for linked ones. Leave linked code alone.
+   A missing guide or line leaves the stage undeclared. Never stamp
+   `undeclared`. Resolve unreadable sources and conflicting declarations
+   that this order cannot settle before relying on the result.
+
+Choose the visit before work starts. Check that any declaration covers
+the work. A stage grants no permission. Even an inherited Probe or Confirm
+needs its own handoff and approval.
+
+- For a new empirical task with no source, state the choice of Explore.
+  Mixed software and research tasks also keep the checkout's software rules.
+  A new pilot in an established program still follows its standing controls.
+- Mapping a question, literature or source descriptions alone can stay in
+  Sketch even where Explore is the default. Leave Sketch before empirical work.
+- Tool trials, performance benchmarks, tests on invented fixtures and
+  operational metrics alone are tooling. In a research workspace use
+  `research stage: none — tooling only`, even under a research parent.
+  Unrelated workspaces and writing or records upkeep alone need no automatic
+  note. Respect explicit declarations. Actual scientific exposure always counts.
+- If the purpose is unclear, check the brief. If still unclear, ask once
+  what the task will do, suggesting Explore for a data pilot. Wait before
+  doing empirical work.
+
+With no task note, stamp the chosen stage once for research or a tooling
+opt-out. Cite the source task and note, guide revision or study evidence,
+or give the empirical purpose and absence of a source. Explain any departure
+from the inherited choice in that note. Resume from the task's own note
+after a pause, move or change of parent or default. Recording a visit already
+in progress never restarts it or grants another look.
+
+Keep prior looks, approvals and restrictions, including an old `none`.
+Before empirical work under `none`, explicitly change stage or declare it
+on a research child. Use Explore for a new pilot and follow the protocol for
+a continuing study. For a change on one task, close the visit under its
+grant, then append the new stage and reason. Each return opens a new visit.
+A child needs its own authority. Never revive an expired grant or change
+a frozen study silently. If a change conflicts with an approved protocol,
+pause the affected step for the owner's review.
 
 ## Three rules at every stage
 
@@ -109,8 +154,8 @@ A return to a stage is a new visit.
    select or group units came from; record every look at a spec's data before
    minting it.
 3. **Respect reservations.** Run the unit check below before authorizing a read
-   and again just before access. A read list can narrow permission; it never
-   overrides a hold.
+   and again just before access. Follow the program's separate-reader rules.
+   A read list can narrow permission. It never overrides a hold.
 
 ## The unit check
 
@@ -162,14 +207,14 @@ Read the file for the stage being entered and follow it in order.
 
 | Entering | File | The owner approves |
 | --- | --- | --- |
-| Explore | [explore.md](explore.md) | the read list, through the grant on a shared world, and any release |
+| Explore | [explore.md](explore.md) | the exact read list and purpose on every route, through the grant on a shared world, and any release |
 | Probe | [probe.md](probe.md) | the exact pre-statement and the data it spends, on every route |
 | Confirm | [confirm.md](confirm.md) | the reviewed, sized handoff and the named use of the reserved units, on every route |
 
 Every route ends with [grant.md](grant.md): the grant decision on a shared
 world, the claim of each event, recovery of an interrupted claim, and the
-closing receipt. [cases.md](cases.md) works through six situations that test
-these rules.
+closing receipt. [cases.md](cases.md) shows how to apply these rules at pickup,
+during a visit and at handoff.
 
 ## Earlier looks
 

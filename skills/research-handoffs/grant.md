@@ -22,7 +22,7 @@ Record it with `decide --name "Grant: <Stage> visit, <task>"` and this body.
 
     Handoff: sha256 <digest> (<Sketch outline | read list | pre-statement |
       Confirm handoff revision <n>>). The file is kept at <location>.
-    Reads: <the datasets and units, exactly as the handoff names them>
+    Reads: <purpose, datasets and units, exactly as the handoff names them>
     Inputs to hold: <identity and approved acquisition of each input not yet
       held; or none>
     Writes: <each write kind it covers, with its count or bound>
@@ -170,10 +170,11 @@ scientific change.
 ## Off a shared world
 
 Files and disposable worlds need no shared-world grant. Record each owner
-decision on a Probe, a Confirm, an amendment or a release on the task:
+decision on the task, including approval of an Explore read list and its
+purpose. Use the digest of the exact draft the owner saw.
 
-    research decision: <Probe | Confirm | amendment | release> — the owner,
-    <date>: "<their words>"; draft sha256 <digest>; route <files | disposable
+    research decision: <Explore read list | Probe | Confirm | amendment | release> —
+    the owner, <date>: "<their words>"; draft sha256 <digest>; route <files | disposable
     world <name>>
 
 Close with the same receipt, as a `note` on a disposable world or on the task

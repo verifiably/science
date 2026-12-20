@@ -1,4 +1,4 @@
-# Six cases
+# Worked cases
 
 Each case gives the situation, what to do, and the rule it tests.
 
@@ -97,3 +97,43 @@ after verification. Never mint the event again. If the grant has ended or
 the claim remains unresolved, list it as `outstanding` with its owner.
 
 Rule: resume an interrupted claim (`grant.md`).
+
+## Pickup and curation
+
+**Surgery dates.** A new colorectal cancer pilot asks for a surgery-date
+cutoff before opening a table. Start in Explore. On permitted data, describe
+missing dates, how each clock starts and which origins can be compared.
+Keep unresolved origins explicit and retain other uses. Do not invent a
+completeness cutoff. Keep reserved cohorts sealed and respect the study's
+limits on linking expression to outcomes.
+
+**Possible duplicates.** Keep the package's observations and advice. Link
+the finding from the batch log and record how the program counted people,
+any exclusions and what remains uncertain. Never count a known duplicate
+as another participant.
+
+**Ongoing solar study.** A new task continues an approved study of coronal
+mass ejections and solar wind. Follow the protocol even without a stage
+note. Choose the epoch on feasibility alone and keep both aligned outcomes
+sealed through selection and freeze. Resolve any unclear stage before a look.
+
+**Two cohorts.** A cleanup list names both cohorts. Check shared field
+definitions as authorized. Before comparing outcome distributions, show
+the revised list, cards and open issues and wait for the owner to approve
+that comparison. Stay in Explore.
+
+**Tool becomes a pilot.** A tooling child opted out under Explore. Its
+`none` still governs. Before choosing real cutoffs, declare the change to
+Explore or open a separate research child with its own authority.
+
+**Benchmark.** Keep the fixed readout in a performance trial. Stamp
+`research stage: none — tooling only` in a research workspace even where
+Explore is the default. Editing the documentation alone needs no stage.
+
+**Linked project.** With no task or ancestor declaration for a new pilot,
+use the private overlay guide's Explore line even when the code checkout
+has no guide. Cite its revision on the task.
+
+**Outlier review.** A reviewer wants a frozen threshold for exploratory
+plots. If the program requires none, accept the plot without one. Check
+the observed basis and effect of exclusions and correct counting errors.

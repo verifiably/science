@@ -1,6 +1,8 @@
 """The research-handoffs skill keeps its packaged content, its record order and its limits."""
 import re
 
+import yaml
+
 from science.loader import COMMANDS_ROOT, REPO_ROOT, production_tree
 
 SKILL = REPO_ROOT / "skills" / "research-handoffs"
@@ -242,6 +244,47 @@ def test_explore_split_names_its_commands_in_order():
         "`exposure-event`")
 
 
+def test_handoff_description_reaches_research_without_a_stage():
+    _, frontmatter, body = _text("SKILL.md").split("---", 2)
+    description = yaml.safe_load(frontmatter)["description"]
+    assert "picking up research" in description
+    assert "read real data or set rules for it" in description
+    assert "no stage" in description
+    assert "before choosing a cutoff" in _flat(body.split("\n## ", 1)[0])
+
+
+def test_pickup_distinguishes_new_and_continuing_work():
+    guide = (REPO_ROOT / "docs/research-stages.md").read_text(encoding="utf-8")
+    heading = "Declare the stage on the task"
+    for section in (guide.split("## " + heading)[1].split("\n## ")[0], _section("SKILL.md", heading)):
+        pickup = _flat(section)
+        assert "With no source, use `none`" not in pickup and "then `none`" not in pickup
+        assert "before opening a table" in pickup and "Start a new pilot in Explore" in pickup
+        assert pickup.index("nearest ancestor") < pickup.index("Default research stage:")
+        assert "explicit `none` ends" in pickup and "Never stamp `undeclared`" in pickup
+        assert "`project.root`" in pickup and "private overlay" in pickup
+        assert "continuing study" in pickup and "approved protocol" in pickup
+        assert "research stage: none — tooling only" in pickup and "Sketch" in pickup
+        assert "own note" in pickup and "close the visit" in pickup
+
+
+def test_explore_separates_curation_and_comparison():
+    template = _flat(_section("explore.md", "The read list"))
+    assert "Purpose:" in template and "datasets to compare" in template
+    assert "data cards" in template and "unresolved issues" in template
+    steps = _steps(_section("explore.md", "Steps"))
+    assert "owner judges" in _flat(steps[1]) and "exact list" in _flat(steps[2])
+    change = _flat(_section("explore.md", "Adding to the list"))
+    assert "curation alone" in change and "even if the units" in change
+    assert "owner's approval" in change
+    off_world = _flat(_section("grant.md", "Off a shared world"))
+    assert "Explore read list" in off_world and "draft sha256" in off_world
+    record = _flat(_section("explore.md", "Curation"))
+    assert "observations, interpretations and advice" in record
+    assert "affected units" in record and "weaker claim" in record
+    assert "no package" in record and "without a lead" in _flat(_section("explore.md", "Leaving"))
+
+
 def test_cases_cover_the_six_design_cases():
     titles = re.findall(r"^## (.+)$", _text("cases.md"), flags=re.MULTILINE)
     assert titles == [
@@ -251,7 +294,24 @@ def test_cases_cover_the_six_design_cases():
         "A disposable Probe ends and a sibling later selects the same units",
         "The estimator changes after approval",
         "An event lands but its claim fails",
+        "Pickup and curation",
     ]
+
+
+def test_pickup_and_curation_cases_identify_the_next_action():
+    cases = _section("cases.md", "Pickup and curation")
+    for situation, action in (
+        ("Surgery dates", "Start in Explore"),
+        ("Possible duplicates", "record how the program counted"),
+        ("Ongoing solar study", "keep both aligned outcomes sealed"),
+        ("Two cohorts", "wait for the owner"),
+        ("Tool becomes a pilot", "declare the change"),
+        ("Benchmark", "tooling only"),
+        ("Linked project", "private overlay"),
+        ("Outlier review", "accept the plot"),
+    ):
+        example = cases.split(f"**{situation}.**", 1)
+        assert len(example) == 2 and action in _flat(example[1].split("\n\n", 1)[0]), situation
 
 
 def test_unit_check_reads_every_exposure_event_not_only_by_subject():
