@@ -17,9 +17,10 @@ Part of **[verifiably](https://github.com/verifiably/docs/blob/main/overview.md)
 ## Install
 
 You need Git, [just](https://just.systems), [uv](https://docs.astral.sh/uv/) and
-Python 3.11 or later. Install from a checkout, with `atoms`, `nodes`, `refs` and
-`beliefs` registered in `tasks` (or checked out beside it as sibling repositories
-without a registry):
+Python 3.11 to 3.13. Python 3.14 also needs a C compiler, because the locked
+`immutables` package has no prebuilt wheel for it. Install from a checkout, with `atoms`,
+`nodes`, `refs` and `beliefs` registered in `tasks` (or checked out beside it as sibling
+repositories without a registry):
 
 ```sh
 git clone https://github.com/verifiably/atoms
@@ -62,8 +63,9 @@ science build
 science adapters build --out /absolute/path/generated-adapters
 ```
 
-`build` checks that the command declarations, prompts and authored skills are complete and
-load; it reads no world and writes nothing. `adapters build` generates the harness plugin
+`build` checks that the command declarations are valid and match their handlers, and that
+the prompt and skill files can be read. It does not check what a skill says, reads no
+world and writes nothing. `adapters build` generates the harness plugin
 from them, by default into `adapters/claude-code/`. It replaces the output directory.
 
 World commands read `--config` or `SCIENCE_CONFIG`; configuration is never
@@ -76,11 +78,13 @@ provides the same command dispatcher over stdio. See [sessions](docs/sessions.md
 The commands by purpose; `science help` and `tools/cli.toml` hold the complete, current set:
 
 - Data: `dataset` holds a local file or directory, `dataset-declare` declares one by its
-  digests, and `derive` runs a dataset-production workflow. `acquire start`, `acquire resume`
-  and `acquire status` retrieve a set from a plan; `acquire seal` and `acquire import` accept
-  one as a dataset (over MCP, `acquire-seal` and `acquire-import`), and `acquire check` checks
-  an accepted one against its held evidence. `export-dataset` copies a dataset out, and
-  `recheck` re-checks one store location.
+  digests, and `derive` runs a dataset-production workflow. `acquire start` and
+  `acquire resume` retrieve a set of files from a plan, `acquire status` reports its progress,
+  and `acquire seal` accepts it as a dataset. `acquire import` accepts files another program
+  fetched, from its converted log and original journals, and `acquire check` checks an accepted
+  set against its held evidence. (Over MCP, seal and import are `acquire-seal` and
+  `acquire-import`.) `export-dataset` copies a dataset out, and `recheck` re-checks one store
+  location.
 - Analysis: `claim`, `spec`, `run`, `run-output`, `export-run`, `assess`, `verify`, `belief`, `next`.
 - Coordination: `project`, `question`, `hypothesis`, `task`, `decide`, `note`, `topic`, `revise`,
   `project-select`, `projects`, `project-show`; `tasks`, `decisions` and `notes` list the selected

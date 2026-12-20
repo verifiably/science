@@ -12,7 +12,8 @@ used below.
 ## Prepare a world
 
 Install from the sibling source checkouts as described in the [README](../README.md#install).
-You need Python 3.11 or later, uv, just, Git, and the locked workflow dependencies.
+You need Git, just, uv, Python 3.11 to 3.13 (3.14 also needs a C compiler) and the
+locked workflow dependencies.
 Writes require a kernel and volume certified by atoms. Runs additionally need
 bubblewrap (`bwrap`) and working unprivileged user namespaces; the normal run
 command refuses when confinement is unavailable. A temporary filesystem is not
