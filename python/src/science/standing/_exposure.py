@@ -155,7 +155,7 @@ def exposure(captured: Capture, selected: tuple[Row, ...]) -> Exposure:
         analysis = analyses[row.address]
         spec = analysis.spec
         operator = profile.operator(spec.estimand.operator).term
-        records = (analysis.address, stored.typed_ref("run", row.assessment.run))
+        records = (analysis.address, resolve(stored.typed_ref("run", row.assessment.run)))
         witnesses = {ref: [] for ref in records}
         uncertain = any(paths.uncertain(d) for d in analysis.observed)
         for event in events.values():

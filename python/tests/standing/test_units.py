@@ -57,3 +57,40 @@ def test_time_veto(span, expected):
     assert not compare_units(p, "op", {}, (unit,)).veto
     outside = compare_units(profile(), "op", {}, (unit,))
     assert outside.outside == {"intervals"} and not outside.veto and not outside.possible
+
+
+def test_disjoint_time_veto_overrides_matching_dataset(certified_work, monkeypatch):
+    from beliefs.reservation import ExposureEvent
+    from helpers.analysis import assess_target
+    from helpers.world import build_belief_world
+    from science.config import ReadContext
+    from science.standing import capture, rows
+    from science.standing._exposure import Analysis, exposure
+
+    cfg = build_belief_world(certified_work)
+    address, value = assess_target(cfg, certified_work)
+    pair = capture(ReadContext.open(cfg), "proposition:p1")
+    selected = rows(pair, value.key())
+    dataset, = exposure(pair, selected).by_address[address].analysis.observed
+    contract = profile(dimension("t", None))
+    contract.operator = lambda _: NS(term="op")
+    spec = NS(estimand=NS(operator="op"),
+              applicability=NS(restrictions=lambda: {"t": TimeIntervalRestriction(B, D)}))
+    monkeypatch.setattr("science.standing._exposure._analysis",
+                        lambda *_: Analysis("analysis-spec:s", spec, (dataset,)))
+    actor = "session:" + "a" * 32
+
+    def event(start, end):
+        return ExposureEvent("read", (dataset,), (IntervalUnit(start, end),), "exposing", "look", (), "seen",
+                             actor, actor, "2026-11-10", (), ())
+
+    disjoint, overlap = event(A, B), event(A, C)
+    monkeypatch.setattr("science.standing._exposure.exposure_events", lambda _: [disjoint, overlap])
+    order = NS(before=lambda x, y: x in (disjoint.id, overlap.id))
+    captured = NS(view=pair.view, order=order, arguments={"profile": contract})
+    result = exposure(captured, selected)
+    assert result.unrelated == 1
+    item = result.by_address[address]
+    for standing in (item.spec, item.run):
+        assert standing.label == "after recorded exposure"
+        assert [w.event.id for w in standing.witnesses] == [overlap.id]

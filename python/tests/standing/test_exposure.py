@@ -91,3 +91,31 @@ def test_event_inventory(certified_work, monkeypatch):
         assert {w.event.id for w in standing.witnesses} == {matched.id, missing.id}
     positions[late.id] = 0
     assert exposure(captured, selected).by_address[address].spec.label == "after recorded exposure"
+
+
+def test_later_readout_uses_the_live_run_for_both_spellings(certified_work, monkeypatch):
+    from dataclasses import replace
+    from beliefs.reservation import ExposureEvent
+
+    cfg = build_belief_world(certified_work)
+    address, value = assess_target(cfg, certified_work)
+    captured = capture(ReadContext.open(cfg), "proposition:p1")
+    row, = rows(captured, value.key())
+    observed, = exposure(captured, (row,)).by_address[address].analysis.observed
+    live = "run:" + value.run
+    resolve = captured.view.resolve
+    monkeypatch.setattr(captured.view, "resolve", lambda ref: live if ref == "run:old" else resolve(ref))
+    actor = "session:" + "a" * 32
+    for citation in (live, "run:old"):
+        event = ExposureEvent("read", (observed,), (), "exposing", "look", (), "seen",
+                              actor, actor, "2026-11-10", (), (citation,))
+        positions = {"analysis-spec:" + value.spec: 1, live: 2, event.id: 3}
+        monkeypatch.setattr("science.standing._exposure.exposure_events", lambda _: [event])
+        def position(ref):
+            return positions[captured.view.resolve(ref) or ref]
+
+        monkeypatch.setattr(captured.order, "before", lambda x, y: position(x) < position(y))
+        for run in (value.run, "old"):
+            selected = replace(row, assessment=replace(row.assessment, run=run))
+            item = exposure(captured, (selected,)).by_address[address]
+            assert item.spec.label == item.run.label == "no exposure recorded before"
