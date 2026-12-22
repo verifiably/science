@@ -112,3 +112,12 @@ def test_a_day_look_against_a_same_day_noon_cutoff(observed_at, definitely, poss
     noon = "2026-11-06T12:00:00Z"
     assert (definitely_before(observed_at, noon), possibly_before(observed_at, noon)) == (definitely, possibly)
     assert sorted(["2026-11-06", noon])[0] == "2026-11-06"  # the listing order, which proves neither
+
+
+def test_worked_read_explains_both_standings():
+    guide = (DOCS / "exposure-and-reservation.md").read_text()
+    assert "reads neither" not in guide and "neither is an input to `belief`" not in guide
+    assert "science belief --proposition" in guide and "--chain worked-case" in guide
+    for label in ("after recorded exposure", "order not established", "overlap not established",
+                  "no exposure recorded before", "flagged by"):
+        assert label in guide

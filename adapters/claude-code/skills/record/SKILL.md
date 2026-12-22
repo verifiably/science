@@ -31,3 +31,7 @@ grounds. Only `positive` describes an attested pair of two exact current
 sources. Report `historical-redirect`, `unavailable`, `contested`,
 `negative` and `unassessed` as printed. Each direct identifier match keeps its
 own source report, notes and assertions. A link lets you navigate to a peer.
+
+On an assessment, compare the spec and run exposure standings, or report why
+standing is unavailable. Missing events cannot establish that data were unseen.
+Use `belief` with `chain` to inspect reservation standing.

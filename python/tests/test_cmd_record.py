@@ -797,3 +797,19 @@ def test_an_empty_body_is_labelled_not_blank(certified_work):
         address = re.search(r"^address: (coord:\S+)$", out, re.M).group(1)
         text = d.invoke("record", {"address": address}).text
     assert text.endswith("## body\n(empty)\n")
+
+
+def test_assessment_standing_contract(reopened):
+    from helpers.commons import a_identity
+    from science.commands.record import handle
+    from science.config import ReadContext
+    from science.loader import production_tree
+
+    decl = next(d for d in production_tree() if d.name == "record")
+    assert set(decl.reads) == {"corpus-stored", "coordination", "holdings", "epoch", "registry", "chain"}
+    address = a_identity(reopened.a)["assessment"]
+    fields = dict(handle(ReadContext.open_detached(reopened.b), address=address)[0].pairs)
+    assert fields["address"] == address
+    assert fields["standing unavailable"] == "excluded by acceptance"
+    assert "spec" not in fields and "run" not in fields
+    assert fields["note"].startswith("Exposure records are optional")

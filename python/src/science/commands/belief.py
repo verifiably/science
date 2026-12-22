@@ -5,6 +5,8 @@ from __future__ import annotations
 from beliefs.belief import Belief, NoBelief
 from beliefs.overlap import PairOverlap
 
+from science import standing
+from science.reservation import require_chain
 from science.acceptance import explain
 from science.closure import select_answer
 from science.report import Heading, KeyVals, Report
@@ -40,16 +42,19 @@ def _overlap_report(comparisons: tuple[PairOverlap, ...]) -> Report:
     return tuple(blocks)
 
 
-def handle(ctx, *, proposition, key=None) -> Report:
-    return belief_report(ctx, proposition=proposition, key=key)
+def handle(ctx, *, proposition, key=None, chain=None) -> Report:
+    return belief_report(ctx, proposition=proposition, key=key, chain=chain)
 
 
-def belief_report(ctx, *, proposition, key=None, bound_key=None) -> Report:
+def belief_report(ctx, *, proposition, key=None, chain=None, bound_key=None) -> Report:
     ctx.mount_holding(proposition)  # refuses an absent proposition or differing copies
     from science.refusal import Refusal, Refused
     if bound_key is not None and key is not None and key != bound_key:
         raise Refused(Refusal("allowance-scope", "Explicit key differs from the bound assessment"))
-    selected, answer = select_answer(ctx.claim_view(proposition), key)
+    if chain is not None:
+        require_chain(chain)
+    captured = standing.capture(ctx, proposition)
+    selected, answer = select_answer(captured.claim, key)
     if bound_key is not None and selected != bound_key:
         raise Refused(Refusal("allowance-scope", "Selected key differs from the bound assessment"))
     if isinstance(answer, Belief):
@@ -65,8 +70,8 @@ def belief_report(ctx, *, proposition, key=None, bound_key=None) -> Report:
     report = (Heading(f"Belief: {proposition}"), KeyVals("answer", pairs))
     if isinstance(answer, Belief) and answer.overlap:
         report = (*report, *_overlap_report(answer.overlap))
-    if answer.acceptance is None:
-        return report
-    return (*report, KeyVals("acceptance", explain(
-        answer.acceptance, ctx.acceptance_inputs(),
-        lambda address: tuple(m.corpus_id for m in ctx.session_mounts() if m.view.holds(address)))))
+    if answer.acceptance is not None:
+        policy = explain(answer.acceptance, ctx.acceptance_inputs(),
+                         lambda address: tuple(m.corpus_id for m in ctx.session_mounts() if m.view.holds(address)))
+        report = (*report, KeyVals("acceptance", policy))
+    return (*report, standing.belief_block(captured, selected, chain))

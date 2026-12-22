@@ -108,9 +108,8 @@ the shared-world restriction there before starting a batch.
    used and, where a program records looks by cohort or interval, units its spec names.
    Where the program's rule says the readout ends a reservation, a successor assignment
    follows.
-6. Read. `belief` computes the answer from the admitted assessments and reads neither
-   kind of record, so the trail is read beside it: `exposure-log` lists the events and
-   `reservation-head` shows the current assignment.
+6. Read the assessment rows at the end of `belief`. Use `exposure-log` to
+   inspect all events and `reservation-head` to compare the current assignment.
 
 Keep one event on one side of a spec. A batch that covers looks made before a spec was
 minted and looks made after it is written as two events, since an event that mixes
@@ -122,6 +121,52 @@ test units later, even under an alias or through a derived copy. A new
 independent Confirm needs separate unseen units and a fresh handoff.
 The record trail distinguishes the two uses of the same commands.
 
+## Reading evidence standing
+
+For example, run `science belief --proposition proposition:p1 --chain worked-case`.
+Add `--key` when more than one target was assessed. Each row gives the outcome
+and admission of one accepted, unretracted assessment of that target, including
+any admission refusal. If evaluation stopped early, a recomputed admission is
+labelled. A missing key or unavailable view can leave standing unavailable.
+
+Read `spec` for the declared analysis and `run` for this execution. For example,
+if you rerun a frozen analysis after seeing its first result, the declaration
+can still show `no exposure recorded before` while the rerun shows
+`after recorded exposure`. The workflow code is captured at execution.
+The labels apply in this order.
+
+- `after recorded exposure` means a matching exposing event preceded the record.
+- `order not established` covers uncertain lineage and matches without proven
+  earlier exposure or a demonstrated later readout.
+- `overlap not established` means a match is possible. Read the reason, such
+  as unknown term relations, an unrestricted spec or no applicable dimension.
+- `no exposure recorded before` means none of those cases applied.
+
+Exposure records are optional; no recorded exposure is not evidence that none happened.
+
+A dataset match follows ancestry in either direction. A record unit can narrow
+a parent subject to one child, leaving siblings out. Source references and
+proposition tags alone establish no match. Comparable cohort or interval units
+can also establish a match. Disjointness across all compared time intervals
+rules it out. Each standing shows up to five events by address and the total.
+Coverage lists the corpora read and unrelated exposing events, including counts
+by sort for units outside the contract.
+
+Order requires ordinary writes on a shared, readable history. Imports, ambiguous
+copies and separate roots can leave it unknown. Authored dates are for context.
+A later event is set aside only when it cites runs equal to or following the
+record that together account for every dataset and explicitly cover every term
+or interval. A late entry without those citations leaves order uncertain.
+
+The optional chain selects the last unscoped assignment before the spec. Look
+for the closest named dataset ancestor (starting with the dataset itself),
+explicitly covered terms or covered intervals. `contains` lists additional roles
+among descendants. Mixed roles and partial coverage are shown separately.
+A later `flagged by` names a successor without changing the original role.
+Missing, forked or unordered assignments cannot establish that role.
+Use `science record --address <assessment-id>` to see the same exposure
+standing without a chain.
+
 ## Recording what was seen and what is held back
 
 Exposed data can still support discovery where the program permits it.
@@ -129,7 +174,7 @@ A new assignment cannot erase an earlier look. Record
 each look and each piece of prior knowledge when it happens, with `exposure-event`, and
 freeze which data may be explored and which is reserved, with
 `reservation-assignment`. Both kinds are world records that any program's
-readers can inspect, and neither is an input to `belief`. On a world several programs
+readers can inspect. They inform standing without changing the belief value. On a world several programs
 share, each event also needs its program's claim, or it can stop any of those programs' gates: see
 [Showing reservation evidence](#showing-reservation-evidence-in-the-programs-repository).
 

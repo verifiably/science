@@ -136,3 +136,60 @@ def test_capture_contention(certified_work, monkeypatch):
         with pytest.raises(Refused):
             capture(reader, "proposition:missing")
         assert not dispatcher._lock.locked()
+
+
+@pytest.mark.parametrize("command,phase", [
+    ("belief", "capture"), ("record", "capture"), ("belief", "holdings"), ("record", "holdings"),
+    ("belief", "fallback"),
+])
+def test_command_guard(certified_work, command, phase, monkeypatch):
+    from helpers.analysis import assess_target
+
+    if phase == "fallback":
+        cfg, ids = build_shared_world_with_evidence(certified_work)
+        build_over(cfg, ReadContext.open(cfg).session_ids())
+        prop, address = "proposition:shared", ids["assessment"]
+        def busy(*args):
+            raise WorldReadUnavailable("occupied", busy=True)
+        monkeypatch.setattr(creation, "capture_world", busy)
+    else:
+        cfg = build_belief_world(certified_work)
+        address, _ = assess_target(cfg, certified_work)
+        prop = "proposition:p1"
+
+    seam = root.log_seam()
+    entered, release, started = Event(), Event(), Event()
+    original = seam.capture if phase == "capture" else seam.inspect_detached
+
+    def pause(*args, **kwargs):
+        entered.set()
+        assert release.wait(20)
+        return original(*args, **kwargs)
+
+    if phase == "capture":
+        monkeypatch.setattr(root, "_LOG_SEAM", replace(seam, capture=pause))
+    else:
+        monkeypatch.setattr(holdings, "log_seam", lambda: replace(seam, inspect_detached=pause))
+
+    with open_rig(cfg, ("belief", "record", "dataset")) as (dispatcher, _), ThreadPoolExecutor(3) as pool:
+        data = certified_work / "writer.txt"
+        data.write_text("guarded writer")
+        def write():
+            started.set()
+            return dispatcher.invoke("dataset", {"path": str(data), "title": phase})
+
+        args = {"proposition": prop} if command == "belief" else {"address": address}
+        read = pool.submit(dispatcher.invoke, command, args)
+        try:
+            assert entered.wait(10)
+            assert dispatcher._lock.locked()
+            other = pool.submit(dispatcher.invoke, "record", {"address": prop})
+            assert prop in other.result(timeout=10).text
+            pending = pool.submit(write)
+            assert started.wait(5) and not pending.done()
+        finally:
+            release.set()
+        text = read.result(timeout=30).text
+        assert ("standing unavailable" if phase == "fallback" else "no exposure recorded before") in text
+        assert "dataset:" in pending.result(timeout=30).text
+        assert not dispatcher._lock.locked()

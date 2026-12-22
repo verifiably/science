@@ -88,3 +88,31 @@ output_budget = {MIN_OUTPUT_BUDGET - 1}
     with pytest.raises(DeclarationError) as e:
         load_declaration(d, kind_acts={}, contract_kinds=frozenset())
     assert "MIN_OUTPUT_BUDGET" in str(e.value)
+
+
+def test_standing_cursor(certified_work):
+    from dataclasses import replace
+    from helpers.analysis import assess_target
+    from helpers.reservation import event_facet, event_node, hold_record
+    from helpers.world import build_belief_world, open_rig
+
+    cfg = build_belief_world(certified_work)
+    address, _ = assess_target(cfg, certified_work)
+    with open_rig(cfg, ("belief", "record")) as (dispatcher, _):
+        with pytest.raises(Refused, match="invalid-input"):
+            dispatcher.invoke("record", {"address": address, "chain": "test"})
+        decl = dispatcher._decls["belief"]
+        dispatcher._decls["belief"] = replace(decl, output_budget=MIN_OUTPUT_BUDGET + 180)
+        args = {"proposition": "proposition:p1", "chain": "test"}
+        first = dispatcher.invoke("belief", args).text
+        cursor = first.rsplit("cursor ", 1)[1].strip()
+        parts = []
+        text = first
+        while "continue with cursor " in text:
+            parts.append(text.split("continue with cursor ")[0])
+            text = dispatcher.invoke("belief", args, cursor=text.rsplit("cursor ", 1)[1].strip()).text
+            assert len(parts) < 25
+        assert "evidence standing" in "".join([*parts, text]).replace("\n", "")
+        hold_record(cfg.write_root, cfg.profile, event_node(event_facet(), actor="fixture"))
+        with pytest.raises(Refused, match="stale-cursor"):
+            dispatcher.invoke("belief", args, cursor=cursor)

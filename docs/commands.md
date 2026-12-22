@@ -220,6 +220,11 @@ Exact current inputs, defaults and prompts are the public files under
   its decoded record; an assignment, current or historical, also prints its group
   changes from its predecessor. A malformed record, or a predecessor that is missing
   or held in differing copies, refuses.
+  An assessment also shows the same spec and run exposure as its row on
+  `belief`. If retracted, excluded by acceptance or unavailable for evaluation,
+  the assessment remains readable with a reason under `standing unavailable`.
+  This reader takes no chain. Its declared reads cover coordination, stored
+  records, holdings, epoch, registry and chain.
 - A write that mints a project, question, hypothesis, topic, task, decision, note or
   inclusion replies `[<kind>] <stored id> uid=<revision>`, the title, then
   `address: coord:<address>` and `pinned: coord:<address>@<revision>`. Commands take the
@@ -495,6 +500,13 @@ Exact current inputs, defaults and prompts are the public files under
   withdrawn rows can explain a result without linking the pair. A shared
   measurement alone establishes neither shared participants nor their number.
   The acceptance section explains which copies counted separately.
+  The final [evidence standing](exposure-and-reservation.md#reading-evidence-standing)
+  block lists the selected assessments, admission and exposure at declaration
+  and execution. Add `--chain worked-case` to inspect the unscoped reservation
+  at declaration. Names must match `[a-z][a-z0-9-]*`. Research reads accept the
+  same option within their bound key. The answer and its input digest are
+  unchanged. Declared reads cover stored records, holdings, epoch, registry
+  and chain. Standing changes can stale a report cursor.
 - `next` reads attention live and keeps one row per proposition. Unassessed rows
   retain ready/not-ready input-heldness rules. An assessed row with several keys
   is assessed-unevaluated (`multiple-assessed-propositions`), listing sorted keys

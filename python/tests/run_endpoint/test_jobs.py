@@ -170,6 +170,13 @@ def test_prepared_action_uses_two_slots_and_keyed_read(certified_work, autonomy_
                 assert action.belief_read["verification"] == action.records["verification"]
                 assert action.belief_read["assessment"] == action.records["assessment"]
                 assert action.belief_read["answer"]["key"] == action.assessment_key(ctx)
+                receipt = action.belief_read
+                args = {"proposition": target["proposition"], "chain": "trial"}
+                assert "evidence standing" in actor.invoke("belief", args).text
+                assert action.belief_read == receipt
+                with pytest.raises(Refused, match="allowance-scope"):
+                    actor.invoke("belief", args | {"key": "wrong"})
+                assert action.belief_read == receipt
                 session.begin_close("stop", 10)
             session.seal(10)
     report = pool.snapshot(name)

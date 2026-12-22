@@ -10,6 +10,7 @@ from beliefs.errors import ScienceError
 from beliefs.reservation import assignment_changes_of
 from nodes.core.errors import NodesError
 
+from science import standing
 from science.coordination import content_of, selected_project, tip_nodes
 from science.lookup import (CoreferencePair, decode_source_assertion, identifiers, source_assertions,
                             source_coreference, sources_carrying, validate_coreference_attestation,
@@ -142,6 +143,8 @@ def _world_blocks(ctx, found, incident=()):
             records = LiveRecords.capture(ctx, "reservation-assignment")
             derived.append(changes_block(assignment_changes_of(records, node.id, canonical=records.live_address)))
         pairs += [("relations", _yaml(_relation_dicts(node.relations))), ("facets", _yaml(node.facets))]
+        if node.kind == "assessment":
+            pairs.extend(standing.assessment_pairs(ctx, node))
     blocks = [KeyVals(node.kind, tuple(pairs)), Text(node.body), *derived, *_source_assertions(ctx, node),
               *_notes(ctx, node)]
     if incident:

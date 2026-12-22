@@ -179,3 +179,11 @@ def test_import_accepts_tree_name():
                              "--journals", "journals", "--title", "test", "--locator", "accession:test",
                              "--tree-name", "provider"])
     assert args.tree_name == "provider"
+
+
+def test_chain_belongs_to_belief_only_among_the_two_readers():
+    parser = build_parser(production_tree())
+    args = parser.parse_args(["belief", "--proposition", "proposition:x", "--chain", "trial"])
+    assert args.chain == "trial"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["record", "--address", "assessment:x", "--chain", "trial"])

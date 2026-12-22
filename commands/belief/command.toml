@@ -14,5 +14,10 @@ type = "string"
 required = false
 doc = "The assessed target key; required when the proposition has multiple assessed keys."
 
+[inputs.chain]
+type = "string"
+required = false
+doc = "Show reservation standing at spec declaration for this unscoped chain."
+
 [reads]
-families = ["corpus-stored", "holdings", "epoch", "registry"]
+families = ["corpus-stored", "holdings", "epoch", "registry", "chain"]

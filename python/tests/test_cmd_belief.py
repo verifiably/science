@@ -15,6 +15,7 @@ def test_belief_renders_no_belief_with_its_reason_before_assessment(certified_wo
     pairs = dict(kv.pairs)
     assert pairs["kind"] == "NoBelief"
     assert pairs["reason"] == "no-eligible-assessment"
+    assert dict(report[-1].pairs)["standing unavailable"] == "no assessed key"
 
 
 def test_belief_refuses_an_unknown_proposition(certified_work):
@@ -26,7 +27,7 @@ def test_belief_refuses_an_unknown_proposition(certified_work):
 def test_belief_performs_exactly_its_declared_reads():
     from science.loader import production_tree
     decl = next(d for d in production_tree() if d.name == "belief")
-    assert set(decl.reads) == {"corpus-stored", "holdings", "epoch", "registry"}
+    assert set(decl.reads) == {"corpus-stored", "holdings", "epoch", "registry", "chain"}
 
 
 def _belief(cfg, proposition):
@@ -169,7 +170,7 @@ def test_belief_explains_the_policy_the_kernel_read_when_the_registry_changes_mi
     (("disjoint",), False, "independent"), (("shared",), True, "independent"),
     (("shared", "disjoint"), False, "not-certified"),
 ])
-def test_comparison_report_uses_only_keyed_evidence(certified_work, relations, withdraw, state):
+def test_comparison_report_uses_only_keyed_evidence(certified_work, relations, withdraw, state, monkeypatch):
     from helpers.dataset_comparisons import paired
     from beliefs.belief import Belief
     ctx, prop, addresses, rows = paired(certified_work, relations=relations, withdraw=withdraw)
@@ -178,17 +179,13 @@ def test_comparison_report_uses_only_keyed_evidence(certified_work, relations, w
     answer = view.beliefs[key]
     assert isinstance(answer, Belief) and answer.overlap[0].state == state
     full = handle(ctx, proposition=prop, key=key)
-    assert full[-1].title == "acceptance"
-
-    class Captured:
-        def mount_holding(self, ref):
-            assert ref == prop
-
-        def claim_view(self, ref):
-            return replace(view, beliefs={key: replace(answer, acceptance=None)})
-
-    report = handle(Captured(), proposition=prop, key=key)
-    assert report == full[:-1]
+    assert full[-2].title == "acceptance" and full[-1].title == "evidence standing"
+    from science import standing
+    frozen = standing.capture(ctx, prop)
+    altered = replace(view, beliefs={key: replace(answer, acceptance=None)})
+    monkeypatch.setattr(standing, "capture", lambda *_: replace(frozen, claim=altered))
+    report = handle(ctx, proposition=prop, key=key)
+    assert report == (*full[:-2], full[-1])
     assert any(getattr(block, "title", "") == "dataset overlap" for block in report)
     text = str(report)
     pair = answer.overlap[0]
@@ -199,7 +196,7 @@ def test_comparison_report_uses_only_keyed_evidence(certified_work, relations, w
     assert "Never look up" not in text
     expected = "yes" if len(rows) == 2 else "no"
     assert dict(report[3].pairs)["conflict"] == expected
-    for block, verdict in zip(report[4:], pair.rows, strict=True):
+    for block, verdict in zip(report[4:-1], pair.rows, strict=True):
         fields = dict(block.pairs)
         assert fields["assertion"] == verdict.row.id
         assert fields["conflict"] == expected
@@ -215,11 +212,13 @@ def test_comparison_empty_preserves_answer_and_acceptance(certified_work, monkey
     view = ctx.claim_view(prop)
     (key, answer), = view.beliefs.items()
     assert answer.overlap == ()
-    _, result, policy = handle(ctx, proposition=prop)
+    _, result, policy, evidence = handle(ctx, proposition=prop)
     assert result.title == "answer" and policy.title == "acceptance"
     refusal = Refused("stopped", answer.acceptance)
-    monkeypatch.setattr(ReadContext, "claim_view", lambda self, ref: replace(view, beliefs={key: refusal}))
-    _, refused, unchanged = handle(ctx, proposition=prop)
+    from science import standing
+    frozen = standing.capture(ctx, prop)
+    monkeypatch.setattr(standing, "capture", lambda *_: replace(frozen, claim=replace(view, beliefs={key: refusal})))
+    _, refused, unchanged, _ = handle(ctx, proposition=prop)
     assert dict(refused.pairs) == {"key": key, "kind": "Refused", "reason": "stopped"}
     assert unchanged == policy
 
@@ -242,4 +241,33 @@ def test_contested_comparison_report_names_only_the_linked_refutations(certified
         assert pair["witnesses"] == blocks["comparison 1.1"]["assertion"] == rows[0].id
         assert "assessment pair 2" not in blocks
     else:
-        assert set(blocks) == {"answer", "acceptance"}
+        assert set(blocks) == {"answer", "acceptance", "evidence standing"}
+
+
+def test_research_chain(certified_work):
+    from helpers.analysis import assess_target
+    from science.commands.belief import belief_report
+    from science.refusal import Refused
+
+    cfg = build_belief_world(certified_work)
+    address, assessment = assess_target(cfg, certified_work)
+    ctx = ReadContext.open(cfg)
+    prop = "proposition:p1"
+    plain = handle(ctx, proposition=prop)
+    keyed = belief_report(ctx, proposition=prop, key=assessment.key(), bound_key=assessment.key(), chain="hold-2")
+    assert plain[:-1] == keyed[:-1]
+    assert dict(plain[1].pairs)["key"] == assessment.key()
+    assert plain[-1].title == "evidence standing"
+    fields = dict(keyed[-1].pairs)
+    assert "not admitted" in fields[address] and assessment.outcome in fields[address]
+    assert "spec: no exposure recorded before" in fields[address]
+    assert "run: no exposure recorded before" in fields[address]
+    assert fields["reservation"] == "no chain hold-2 in the view"
+    assert fields["note"] == "Exposure records are optional; no recorded exposure is not evidence that none happened."
+    for chain in (None, "hold-2"):
+        for key in (None, assessment.key()):
+            with pytest.raises(Refused, match="allowance-scope"):
+                belief_report(ctx, proposition=prop, key=key, bound_key="other", chain=chain)
+    for chain in ("", "Bad", "aa_bb", "9invalid", "abc\n"):
+        with pytest.raises(Refused, match="invalid-input"):
+            handle(ctx, proposition=prop, chain=chain)

@@ -1916,6 +1916,73 @@ options = [
   { names = ["--labels"], value = "path" },
 ]
 
+[[cli.lit.commands]]
+path = ["paper"]
+summary = "Locate and retain paper files"
+options = [
+  { shared = "config", value = "path", default = "lit.toml" },
+]
+
+[[cli.lit.commands]]
+path = ["paper", "find"]
+summary = "Find candidate papers by title"
+args = [{ name = "title", value = "string", required = true }]
+
+[[cli.lit.commands]]
+path = ["paper", "get"]
+summary = "Check requested parts and retrieve explicit gaps"
+args = [{ name = "id", value = "string", required = true }]
+options = [
+  { names = ["--part"], value = "string", repeatable = true },
+  { names = ["--fetch"], value = "none" },
+  { names = ["--public-only"], value = "none" },
+  { names = ["--sha256"], value = "string" },
+]
+
+[[cli.lit.commands]]
+path = ["paper", "import"]
+summary = "Verify and store one private file"
+args = [
+  { name = "id", value = "string", required = true },
+  { name = "file", value = "path", required = true },
+]
+options = [
+  { names = ["--part"], value = "string", required = true },
+  { names = ["--source"], value = "string", required = true },
+  { names = ["--license"], value = "string", required = true },
+  { names = ["--origin"], value = "enum", values = ["local", "supplied"], required = true },
+  { names = ["--confirmed-by-user"], value = "string" },
+]
+
+[[cli.lit.commands]]
+path = ["paper", "request"]
+summary = "Open or join a request for one part"
+args = [{ name = "id", value = "string", required = true }]
+options = [
+  { names = ["--part"], value = "string", required = true },
+  { names = ["--task"], value = "string", required = true },
+  { names = ["--why"], value = "string", required = true },
+]
+
+[[cli.lit.commands]]
+path = ["paper", "requests"]
+summary = "List open requests and deliveries"
+
+[[cli.lit.commands]]
+path = ["paper", "delivered"]
+summary = "Record a confirmed message"
+args = [{ name = "request", value = "string", required = true }]
+options = [{ names = ["--message"], value = "string", required = true }]
+
+[[cli.lit.commands]]
+path = ["paper", "unavailable"]
+summary = "Record the user's unavailable reply"
+args = [{ name = "id", value = "string", required = true }]
+options = [
+  { names = ["--part"], value = "string", required = true },
+  { names = ["--reason"], value = "string", required = true },
+]
+
 # ---- packs
 
 [[cli.packs.commands]]
@@ -2312,6 +2379,7 @@ options = [
   { names = ["--invocation-id"], value = "string" },
   { names = ["--continue"], value = "string" },
   { names = ["--key"], value = "string" },
+  { names = ["--chain"], value = "string" },
   { names = ["--proposition"], value = "string", required = true },
 ]
 
