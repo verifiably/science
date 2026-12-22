@@ -556,8 +556,9 @@ def test_coreference_endpoint_read_fault_is_a_refusal_on_both_paths(coreference_
             raise RefError("held peer could not be read")
         return resolve(ctx, ref)
 
-    monkeypatch.setattr(lookup, "world_record", read)
     with research_rig(cfg, NAMES) as (dispatch, _):
+        # Resolve handlers before injecting the fault so a cold import cannot retain it.
+        monkeypatch.setattr(lookup, "world_record", read)
         for args in ({"address": event.id}, {"address": a}, {"doi": ["10.1234/article"]}):
             with pytest.raises(Refused) as caught:
                 dispatch.invoke("record", args)
