@@ -201,20 +201,32 @@ Reading the catalog needs no writer service and no new record kind.
    assays counts once, and a study that both archives describe (a GEO series and
    its ArrayExpress mirror) counts once per provider. A null `sample_count` is
    unknown; `0` is a reported zero. A study whose assay terms are missing or
-   unmapped cannot match, so list those separately to see what the filter could
-   miss:
+   unmapped may not match a modality filter, so list gap rows separately while
+   separating studies with no usable modality from studies that also carry a
+   mapped one:
 
    ```sql
-   SELECT provider, accession, raw_assays, mapped_modalities
+   SELECT provider, accession, raw_assays, mapped_modalities,
+          CASE
+            WHEN len(mapped_modalities) = 0 OR mapped_modalities = ['unknown']
+            THEN 'no_usable_modality'
+            ELSE 'partial_unknown'
+          END AS gap_kind
    FROM read_parquet('catalog/studies.parquet')
    WHERE len(mapped_modalities) = 0 OR list_contains(mapped_modalities, 'unknown')
-   ORDER BY provider, accession, snapshot;
+   ORDER BY gap_kind, provider, accession, snapshot;
    ```
 
-   A study with a matching assay and an unmapped one appears in both lists. On the
-   data repository's two-provider fixture, the first query returns five of six
-   observations, and the second returns one study with no assay annotation and
-   one with an unmapped term beside an array assay.
+   Rows with `gap_kind = 'no_usable_modality'` have an empty `mapped_modalities`
+   list or only `'unknown'`, so no modality query returns them; rows with
+   `gap_kind = 'partial_unknown'` also carry at least one mapped modality and
+   already appear in the matching modality query. Filter on
+   `len(mapped_modalities) = 0 OR mapped_modalities = ['unknown']` when you want
+   only unreachable studies. On the data repository's two-provider fixture, the
+   expression query returns five of six observations, and the gap query returns
+   two rows: one `no_usable_modality` study with no assay annotation and one
+   `partial_unknown` study with an unmapped term beside array and chromatin
+   assays.
 
 3. Check the lineage. `uv run science record --address <run>` on the reported run
    shows the normalized GEO dataset as `transforms`, the primary input, and the
