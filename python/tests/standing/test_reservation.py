@@ -52,6 +52,23 @@ def test_history_at_spec():
         assert row.reason == "assignment order not established" and not row.assignment
 
 
+def test_unknown_assignment_order_preserves_only_proven_later_flags():
+    from science.standing._report import _reservation
+
+    root = assignment(groups=[group("a", role="reserved")])
+    later = assignment(groups=[group("a")], predecessor=root.id, flagged=["assessment:a"],
+                       evidence=["note:change"])
+    nodes = [later, root]
+    unknown = "assignment order not established"
+    a, b = compare_chain(nodes, {"spec": 2, later.id: 3}).by_address.values()
+    assert a.assignment is b.assignment is None
+    assert a.coverage is b.coverage is None
+    assert _reservation(a) == f"{unknown} | flagged by {later.id}"
+    assert _reservation(b) == unknown
+    unresolved = compare_chain(nodes, {root.id: 1, "spec": 2}).by_address["assessment:a"]
+    assert _reservation(unresolved) == unknown
+
+
 def test_chain_failures():
     root = assignment()
     scoped = assignment(scope="proposition:p")

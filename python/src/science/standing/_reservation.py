@@ -129,6 +129,7 @@ def _at_spec(captured, address, analysis, history, paths):
     before = captured.order.before
     spec = analysis.address
     selected = None
+    unordered = False
     flags = []
     for item in history:
         if before(item.id, spec):
@@ -137,7 +138,9 @@ def _at_spec(captured, address, analysis, history, paths):
             if any(view.resolve(flag) == address for flag in item.flagged or ()):
                 flags.append(item.id)
         else:
-            return Reservation("assignment order not established")
+            unordered = True
+    if unordered:
+        return Reservation("assignment order not established", flags=tuple(flags))
     if not selected:
         return Reservation("no assignment before the spec", flags=tuple(flags))
     result = coverage(analysis, selected, paths, captured.arguments["profile"], view.resolve)
