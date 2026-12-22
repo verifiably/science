@@ -65,6 +65,21 @@ def epoch_currency(world, session_ids: frozenset[str], *, require_present: bool 
     session; otherwise `no-epoch` or `epoch-stale`, naming the corpora.
     Mounted writes require every covered carrier and supply their own publication remedy.
     """
+    published = session_epoch(world, session_ids, require_present=require_present)
+    try:
+        view = open_world_view(world, published)
+    except BuildContended as caught:
+        raise _kernel_refused(caught) from None
+    except ResolutionRefused as caught:
+        # A uid held by two corpora (W8b), or a mapped record its carrier no
+        # longer holds at the mapped address: the kernel judges both, and
+        # science names them rather than re-scanning for them.
+        raise _kernel_refused(caught, remedy=not require_present) from None
+    return checked_current(published, view, require_present=require_present)
+
+
+def session_epoch(world, session_ids, *, require_present=False):
+    """Select exactly the session coverage before opening a view."""
     try:
         published = current_epoch(world)
     except EpochUnknown:
@@ -75,15 +90,11 @@ def epoch_currency(world, session_ids: frozenset[str], *, require_present: bool 
     if missing or extra:
         raise _stale(f"epoch {published.packaging_identity} covers {', '.join(sorted(covered))}, not exactly the "
                      f"session's {', '.join(sorted(session_ids))}", remedy=not require_present, missing=missing, extra=extra)
-    try:
-        view = open_world_view(world, published)
-    except BuildContended as caught:
-        raise _kernel_refused(caught) from None
-    except ResolutionRefused as caught:
-        # A uid held by two corpora (W8b), or a mapped record its carrier no
-        # longer holds at the mapped address: the kernel judges both, and
-        # science names them rather than re-scanning for them.
-        raise _kernel_refused(caught, remedy=not require_present) from None
+    return published
+
+
+def checked_current(published, view, *, require_present=False) -> Current:
+    """Check currency on the very view the caller will use."""
     if require_present and (absent := sorted(view.absent())):
         raise Refused(Refusal("kernel-refused",
                               f"covered carriers are absent: {', '.join(absent)}; restore them or correct "

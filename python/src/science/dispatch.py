@@ -106,8 +106,11 @@ class Dispatcher:
         protocol field: offered on `selects` commands only, resolved
         here, and binding this invocation alone — the endpoint's selection is
         untouched, and the handler never sees the raw value."""
+        ctx = self._context()
+        if decl.name in {"belief", "record"}:
+            ctx = dataclasses.replace(ctx, capture_guard=self._lock)
         if project is None:
-            return self._context()
+            return ctx
         if type(project) is not str:
             raise Refused(Refusal("invalid-input", "project must be a string"))
         if not decl.selects:
@@ -117,7 +120,7 @@ class Dispatcher:
             ))
         from science.coordination import resolve_project_ref
 
-        return dataclasses.replace(self._ctx, selection=resolve_project_ref(self._ctx, project))
+        return dataclasses.replace(ctx, selection=resolve_project_ref(self._ctx, project))
 
     def invoke(
         self,

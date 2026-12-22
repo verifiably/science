@@ -574,6 +574,8 @@ class ReadContext:
     # `object` because `beliefs.coordination` is imported lazily like the rest
     # of this module's kernel reads.
 
+    capture_guard: AbstractContextManager = field(default_factory=nullcontext, compare=False, repr=False, kw_only=True)
+
     # Installed for one trusted run or replay invocation only.
     job_slot: AbstractContextManager = field(default_factory=nullcontext, compare=False, repr=False)
 
@@ -798,8 +800,10 @@ class ReadContext:
         """The current epoch, the observations and the world read's supplied
         context, computed once per context: none depends on the proposition.
         A context without a current epoch refuses on every access, uncached."""
+        return self.world_inputs(self.world_read())
+
+    def world_inputs(self, current):
         from science.world_belief import world_context
-        current = self.world_read()
         from science.holdings import found_observations
         observations = found_observations([(cid, current.view) for cid in self.session_ids()], self.world)
         pins = {mount.corpus_id: self.pins(mount.root) for mount in self.session_mounts()}
@@ -873,7 +877,6 @@ class ReadContext:
         return self._acceptance
 
     def _evaluation_context(self, proposition: str):
-        from science.acceptance import policy
         mount = self.mount_holding(proposition)
         if self.has_read_mounts():
             current, observations, context = self._world_inputs
@@ -882,7 +885,11 @@ class ReadContext:
             view = mount.view
             observations = self.evaluation_observations(proposition)
             context = self._context(mount, observations, proposition)
-        return view, dict(observations=observations, context=context, profile=mount.profile,
+        return view, self.evaluation_arguments(view, mount, observations, context)
+
+    def evaluation_arguments(self, view, mount, observations, context):
+        from science.acceptance import policy
+        return dict(observations=observations, context=context, profile=mount.profile,
             resolution=self.snapshot(mount.profile, nodes=view.iter_stored(), observations=observations),
             acceptance=policy(self))
 
