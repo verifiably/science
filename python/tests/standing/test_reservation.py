@@ -128,3 +128,21 @@ def test_record_roles():
     assert coverage(analysis((c, b)), chain, paths, None).label == "mixed"
     partial = coverage(analysis((p, "dataset:x")), chain, paths, None)
     assert (partial.label, partial.contains, partial.full, partial.total) == ("partly covered", ("reserved",), 1, 2)
+
+
+def test_record_assignment_uses_captured_lineage(certified_work):
+    from beliefs.corpus import ReadView
+    from helpers.reservation import hold_record
+    from helpers.world import build_belief_world, hold_fixture_dataset
+
+    cfg = build_belief_world(certified_work)
+    dataset = hold_fixture_dataset(cfg, "matrix", b"held", "Held")
+    root = assignment(groups=[{"units": [{"record": dataset}], "role": "reserved"}])
+    hold_record(cfg.write_root, cfg.profile, root)
+    captured = NS(view=ReadView.opened_at(cfg.write_root).captured(),
+                  order=NS(before=lambda x, y: (x, y) == (root.id, "spec")),
+                  arguments={"profile": cfg.profile})
+    evidence = {"assessment:a": NS(analysis=analysis((dataset,)))}
+    result = reservations(captured, evidence, "mm-roster")
+    assert result.message is None
+    assert result.by_address["assessment:a"].coverage.label == "reserved"
