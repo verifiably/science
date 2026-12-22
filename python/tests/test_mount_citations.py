@@ -264,6 +264,9 @@ def test_cross_corpus_evidence_read_without_mounts_is_the_kernels_input_outside_
     answer = dict(report[1].pairs)
     assert answer["kind"] == "Refused" and answer["reason"].startswith("input-outside-corpus")
     assert mounted["data"] in answer["reason"]
+    fields = dict(report[-1].pairs)
+    assert fields["standing unavailable"].startswith("input-outside-corpus")
+    assert not any(key.startswith("assessment:") for key in fields)
 
 
 def test_a_write_root_spec_on_a_mounted_proposition_makes_it_ready(shared, certified_work):

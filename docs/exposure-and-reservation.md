@@ -167,6 +167,33 @@ Missing, forked or unordered assignments cannot establish that role.
 Use `science record --address <assessment-id>` to see the same exposure
 standing without a chain.
 
+### Worked read of a split dataset
+
+Suppose you split measurements by unit key into discovery and held-back
+datasets, then open discovery and reserve the other half under `worked-case`.
+You characterize discovery and log that look before declaring any tests.
+The first two specs observe one half each. Both read the labels as annotation
+and the characterization as derivation. Log each result as a separate readout
+citing its own run. After the held-back readout, open that half and flag the
+assessment in the successor assignment.
+
+The same target now has five assessments after you change one parameter,
+rerun the original held-back spec with changed workflow bytes, and test
+a third table. The rows below use short names for the assessment addresses.
+
+| Assessment | Before declaration | Before execution | Reservation at declaration |
+| --- | --- | --- | --- |
+| Discovery | Characterization | Characterization | Open |
+| Held-back | None recorded | None recorded | Reserved, flagged by successor |
+| Original held-back spec rerun | None recorded | Held-back readout | Reserved |
+| Changed parameter | Held-back readout | Held-back readout | Open |
+| Third table, unverified | None recorded | None recorded | Not covered |
+
+The unverified row gives the admission refusal. The rerun keeps the earlier
+spec's assignment, even though its run followed the readout. Only the
+assessment named by the successor gets the flag. Open the rerun with
+`record` to check both exposure labels against the same readout address.
+
 ## Recording what was seen and what is held back
 
 Exposed data can still support discovery where the program permits it.
