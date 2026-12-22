@@ -13,7 +13,7 @@ from helpers.world import FIXTURE_AUTHORITY, build_belief_world, build_shared_wo
 from science import holdings
 from science.config import ReadContext
 from science.refusal import Refused
-from science.standing import Unavailable, capture, rows
+from science.standing import Unavailable, capture, record_row, rows
 from science.standing._order import Order
 from science.world_belief import build_over
 
@@ -67,6 +67,17 @@ def test_one_capture(certified_work, monkeypatch):
             assert row.reason.startswith("not-admitted-verification-state")
             assert opened == [result.view]
             assert result.order.before(ids["spec"], ids["run"])
+    # An unreadable history alone leaves the event inventory intact. A
+    # missing carrier does not, even when this assessment is still readable.
+    with monkeypatch.context() as patch:
+        patch.setattr(result.order, "refused", (OrderUnavailable("history-violated", "other", "bad"),))
+        assert rows(result, key) == (row,)
+        patch.setattr(result.order, "refused", (OrderUnavailable("incomplete-view", "other", "absent"),))
+        patch.setattr(WorldReadView, "absent", lambda _: ("other",))
+        with pytest.raises(Unavailable, match="unavailable-corpus-absent"):
+            rows(result, key)
+        with pytest.raises(Unavailable, match="unavailable-corpus-absent"):
+            record_row(result, result.view.get(row.address))
     for error in (BuildContended("occupied"), WorldReadUnavailable("busy", busy=True),
                   WorldReadUnavailable("pending")):
         def fail(*_):
