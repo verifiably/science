@@ -49,10 +49,10 @@ reproduce this build.
 
 | Sibling | Git revision |
 | --- | --- |
-| beliefs | `942f48a87e20486000811d3b2fe83584ab0b8d00` |
-| atoms | `26eb8e5e7e1424e52e4f0bb3bdbfdd7bb331bb25` |
+| beliefs | `072042da17fb70beaea30e18932033cdae8b3cec` |
+| atoms | `2ba33365a0812cd23ea44ea7b44f2e471cc8483e` |
 | nodes | `8d4c604d51b44b6d9c27a5dc9384066311ad7840` |
-| refs | `4af3d21de4245a683d1731be45c6128b810256ee` |
+| refs | `a4864eac7342ece15d73fa72a34b0d20d2700b3d` |
 
 To upgrade, choose and record a replacement tuple. Verify that each exact commit
 is published and resolvable in its GitHub repository before accepting the tuple;
@@ -97,6 +97,16 @@ ignored. Before real use, run a read-only `corpus_check` of each real world with
 upgraded pair and resolve any `facet-payload-malformed` finding on a `source` facet.
 Real writes still need their own authorization and a backup with recovery shown on a
 disposable copy.
+
+### Hyphenated accessions
+
+An accession with single internal hyphens, such as `E-MTAB-4032`, needs a beliefs
+reader containing that form (beliefs `b3734178`). Neither the base nor any pin moves, so
+a pin cannot tell an old reader from a new one, and an older reader refuses the stored
+identifier. Every reader of a world that holds one therefore runs the upgraded pair.
+Before a host's first real use, qualify it once with its installed pair by running
+`just test-one tests/test_cmd_source.py::test_a_hyphenated_accession_round_trips` and
+record the host, both revisions and the verdict.
 
 ## Record units
 
