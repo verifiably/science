@@ -54,6 +54,13 @@ reproduce this build.
 | nodes | `8d4c604d51b44b6d9c27a5dc9384066311ad7840` |
 | refs | `a4864eac7342ece15d73fa72a34b0d20d2700b3d` |
 
+This atoms revision needs store version 4 and refuses a version 3 store instead of
+upgrading it on open. Before a host moves from atoms `26eb8e5` or earlier, back up each
+version 3 root and upgrade it explicitly with `migrate_root_to_store_v4` from
+`atoms.coordinator.commands`, as atoms' `docs/protocol.md` describes. The upgrade is
+one-way: older atoms revisions reject a version 4 store. Restored backups and archived
+worlds need the same step before use.
+
 To upgrade, choose and record a replacement tuple. Verify that each exact commit
 is published and resolvable in its GitHub repository before accepting the tuple;
 a local commit alone cannot supply a hosted checkout. Align the local sibling

@@ -30,6 +30,15 @@ def test_identifiers_normalise_and_refuse():
     assert caught.value.refusal.data == {"kind": "BasisMissing"}
 
 
+def test_a_hyphenated_accession_normalises_without_a_certified_volume():
+    """Hosted CI skips the certified round trip in test_cmd_source.py, so this checks its beliefs pin."""
+    assert identifiers(accession="e-mtab-4032") == {"accession": "E-MTAB-4032"}
+    with pytest.raises(Refused) as caught:
+        identifiers(accession="E--MTAB")
+    assert caught.value.refusal.data["kind"] == "IdentifierMalformed"
+    assert caught.value.refusal.data["scheme"] == "accession"
+
+
 @pytest.mark.parametrize("coordination", [2, None])
 def test_carrying_finds_a_non_basis_identifier_in_a_read_mount(certified_work, coordination):
     cfg = replace(build_two_corpus_world(certified_work), coordination=coordination)
