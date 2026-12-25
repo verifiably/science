@@ -287,6 +287,35 @@ took four separate upstream tasks. Prior exposure and validation reservation are
 now commands; see
 [what the program's repository shows](exposure-and-reservation.md#showing-reservation-evidence-in-the-programs-repository).
 
+### One home per subject
+
+A research thread is a question and everything that bears on it. When a thread has
+no program of its own, give its subject one project in the task tracker, such as
+`aging`, and file later threads on that subject there too. That project and its
+workspace repository are the subject's home. Create them only when a thread has new
+work. Until then, any leftover tasks stay where they were filed. Established programs
+keep the homes they have.
+
+A tracker project is separate from the `project` records in a world, and it does not
+get a world of its own. All of these homes share one world, so a thread in one can
+use the records of another. The tracker holds the work; the world holds
+[permissions, receipts and evidence](research-stages.md#reading-the-result).
+
+Exploring and confirming are [stages](research-stages.md) in that one home, not
+separate repositories. A new disease, for example, gets a single home for both. Make
+Explore the default by putting `Default research stage: Explore.` in the project's
+`AGENTS.md` ([which file is read](research-stages.md#declare-the-stage-on-the-task)).
+
+[Explore's own rules](research-stages.md#explore) still apply, including the approved
+read list, the log of looks and existing reservations. With only one dataset, split it
+before reading any values, or record that a later test will need new data. The heavier
+precautions against bias, such as fixing the method in advance and testing on unseen
+units, start when a thread moves to [Probe](research-stages.md#probe) or
+[Confirm](research-stages.md#confirm).
+
+Split a subject when one part is a public product with its own releases. That is why
+the MM30 meta-analysis and its web app stay apart from the multiple-myeloma program.
+
 ## Reading and discussing research
 
 With the generated science plugin installed, `/science:research-paper` reads one
