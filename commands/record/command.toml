@@ -24,7 +24,7 @@ doc = "Find the source carrying this ISBN."
 [inputs.accession]
 type = "string"
 required = false
-doc = "Find the source carrying this accession."
+doc = "Find the source carrying this accession, such as GSE24080, PMC1193645 or E-MTAB-4032."
 [inputs.provider]
 type = "string"
 required = false

@@ -23,7 +23,7 @@ doc = "Its ISBN."
 [inputs.accession]
 type = "string"
 required = false
-doc = "An accession, when the work has no DOI, PMID or ISBN."
+doc = "An accession (such as GSE24080, PMC1193645 or E-MTAB-4032), when the work has no DOI, PMID or ISBN."
 [inputs.provider]
 type = "string"
 required = false

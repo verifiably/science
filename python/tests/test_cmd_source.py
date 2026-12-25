@@ -4,8 +4,9 @@ from dataclasses import replace
 
 import pytest
 from beliefs.source import source_address
+from helpers.reservation import event_facet, write_payload
 from helpers.research import add_source, correct_source, research_rig
-from helpers.world import build_two_corpus_world, mint_project
+from helpers.world import build_fixture_world, build_two_corpus_world, mint_project
 from science.config import corpus_id_at
 from science.refusal import Refused
 
@@ -124,3 +125,25 @@ def test_a_held_provider_only_source_blocks_a_mint_that_adds_a_doi(certified_wor
         assert lookup.count("source:\n") == 1 and f"address: {held.id}" in lookup
         first = refused(d, {"doi": "10.1234/abc", "provider": "arxiv:2401.12345v2"})
         assert "source-correct" in first.message and first.data["existing"][0]["address"] == held.id
+
+
+def test_a_hyphenated_accession_round_trips(certified_work, tmp_path):
+    """The per-host qualification for hyphenated accessions (docs/development.md)."""
+    with research_rig(build_fixture_world(certified_work), (*NAMES, "exposure-event", "exposure-log")) as (d, ctx):
+        minted = d.invoke("source", {"title": "Myeloma arrays", "accession": "e-mtab-4032"}).text
+        address = re.search(r"source:[a-f0-9]+", minted)[0]
+        assert address == source_address({"accession": "E-MTAB-4032"})
+        assert ctx.write_view().get(address).facets["source"]["identifiers"] == {"accession": "E-MTAB-4032"}
+        for spelling in ("E-MTAB-4032", "e-mtab-4032"):
+            found = d.invoke("record", {"accession": spelling}).text
+            assert f"address: {address}" in found and "E-MTAB-4032" in found
+        interval = {"start": "2026-10-29T00:00:00Z", "end": "2026-11-06T00:00:00Z"}
+        payload = write_payload(tmp_path, event_facet(channel="read", subjects=[address], units=[interval]))
+        event = re.search(r"exposure-event:[a-f0-9]+", d.invoke("exposure-event", {"payload": payload}).text)[0]
+        assert event in d.invoke("exposure-log", {"subject": address}).text
+
+
+def test_a_doubled_hyphen_in_an_accession_refuses(certified_work):
+    with research_rig(build_two_corpus_world(certified_work), NAMES) as (d, _):
+        data = refused(d, {"accession": "E--MTAB"}).data
+        assert (data["kind"], data["scheme"]) == ("IdentifierMalformed", "accession")
