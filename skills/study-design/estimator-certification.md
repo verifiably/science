@@ -411,6 +411,7 @@ state the **scaling law** carrying it to full scale (per-unit does not carry to 
 
 ## Companion Skills
 
+- [`prereg-defensive-instrumentation.md`](prereg-defensive-instrumentation.md) — lock design checks on permitted inputs and synthetic cases before testing.
 - `../statistics/likelihood-model-comparison.md` — AIC/BIC/LRT once the
   estimator is certified; its numerical-precision audit assumes what this leaf establishes.
 - `../statistics/population-genetics-likelihood.md` — nuisance parameters

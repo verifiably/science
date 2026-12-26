@@ -117,6 +117,7 @@ non-identifiability, divergences, or sensitivity disagreement.
 
 ## Companion Skills
 
+- `../study-design/power-floor-acknowledgement.md` — check independent units, clustering and event counts before interpreting a null.
 - [`bayesian-workflow.md`](bayesian-workflow.md) - the general convergence/calibration/sensitivity gate this leaf specializes.
 - `../study-design/sensitivity-arbitration.md` - pre-committed verdict rules for model diagnostics and sensitivity runs.
 - [`compositional-data.md`](compositional-data.md) - denominator and zero-handling rules for fraction-valued model inputs.

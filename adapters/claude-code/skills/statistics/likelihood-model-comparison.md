@@ -144,6 +144,7 @@ non-identifiability, or selection instability.
 
 ## Companion Skills
 
+- `../study-design/power-floor-acknowledgement.md` — state the smallest difference the comparison can resolve.
 - `../study-design/estimator-certification.md` — certify the estimator
   before the comparison is read; this leaf's numerical-precision audit assumes what that
   one establishes.

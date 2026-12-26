@@ -219,7 +219,7 @@ def test_packaged_authored_skills_name_their_directory(tmp_path):
 
     build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
     authored = sorted(p.name for p in (REPO_ROOT / "skills").iterdir() if p.is_dir())
-    assert {"transcriptomics", "ml", "statistics", "study-design"} <= set(authored)
+    assert {"transcriptomics", "ml", "statistics", "study-design", "research-protocol"} <= set(authored)
     for name in authored:
         skill_md = tmp_path / "skills" / name / "SKILL.md"
         assert skill_md.is_file(), name
@@ -261,6 +261,38 @@ def test_packaged_guide_references_resolve(tmp_path):
             assert target.is_file() and target.is_relative_to(packaged), (
                 f"{source}: {reference}")
     assert checked >= 60
+
+
+def test_packaged_protocol_and_design_guides_are_reachable(tmp_path):
+    """A shipped guide must also be reachable from each entry point that needs it."""
+    from science.adapters import build_adapter
+
+    build_adapter(production_tree(), COMMANDS_ROOT, REPO_ROOT / "skills", tmp_path)
+    skills = tmp_path / "skills"
+    design = skills / "study-design"
+    statistics = skills / "statistics"
+    protocol = skills / "research-protocol" / "SKILL.md"
+    router = design / "SKILL.md"
+    power = design / "power-floor-acknowledgement.md"
+    safeguards = design / "prereg-defensive-instrumentation.md"
+    amendment = design / "prereg-amendment-vs-fresh.md"
+
+    routes = {
+        router: {power, safeguards, amendment},
+        design / "estimator-certification.md": {safeguards},
+        design / "replicate-count-justification.md": {power},
+        design / "bias-vs-variance-decomposition.md": {power},
+        design / "sensitivity-arbitration.md": {power},
+        statistics / "survival-and-hierarchical-models.md": {power},
+        statistics / "time-series-and-longitudinal-models.md": {power},
+        statistics / "likelihood-model-comparison.md": {power},
+        statistics / "population-genetics-likelihood.md": {power},
+        protocol: {router, skills / "research-handoffs" / "SKILL.md"},
+    }
+    for source, required in routes.items():
+        paths = _guide_references(source.read_text(encoding="utf-8"))
+        targets = {(source.parent / path.split("#")[0]).resolve() for path in paths}
+        assert required <= targets, (source, required - targets)
 
 
 def test_authored_skills_carry_no_retired_output_boilerplate():

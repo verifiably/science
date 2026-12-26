@@ -100,6 +100,7 @@ lag sensitivity, or influential units.
 
 ## Companion Skills
 
+- `../study-design/power-floor-acknowledgement.md` — size the contrast by independent units and informative transitions.
 - [`survival-and-hierarchical-models.md`](survival-and-hierarchical-models.md) - mixed-effects, hierarchical, censoring, and grouped-outcome models.
 - `../study-design/sensitivity-arbitration.md` - pre-committed rules for lag/window and missingness sensitivity.
 - `../study-design/bias-vs-variance-decomposition.md` - separating sampling/process bias from estimator variance.

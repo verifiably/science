@@ -132,5 +132,6 @@ Include:
 
 ## Companion Skills
 
+- [`power-floor-acknowledgement.md`](power-floor-acknowledgement.md) — decide whether a null sensitivity result can settle the question.
 - `../statistics/survival-and-hierarchical-models.md` - diagnostics for model adequacy and grouped data.
 - `../statistics/compositional-data.md` - sensitivity rules for denominator, zero-handling, and basis choices.

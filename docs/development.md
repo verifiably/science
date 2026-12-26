@@ -264,6 +264,15 @@ from these rules in `question-capture.md`: it can start with no project selected
 restores a selection it cleared for one read, selects a project whose creation the
 person approved, and guards a project query change with the approved
 revision's uid.
+
+`research-protocol` and `study-design` give advice only. Keep the reusable
+protocol version in the heading. The protocol points to the
+[six authoring rules](exposure-and-reservation.md#labels-model-outputs-and-prior-looks)
+and uses `research-handoffs` for permissions and record order. Keep the
+pre-registration and power guides in `study-design`. Adapter tests check
+that a fresh build exposes them through its router and the companion
+references in `statistics` and `study-design`.
+
 `research-handoffs` states its own in `SKILL.md`: it writes handoff drafts and
 batch accounts as workspace files outside this repository, records stage
 declarations and off-world owner decisions on the task in the workspace's

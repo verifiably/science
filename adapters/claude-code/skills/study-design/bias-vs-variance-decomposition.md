@@ -91,5 +91,6 @@ confounded or measurement-limited rather than as a clean null or clean support.
 
 ## Companion Skills
 
+- [`power-floor-acknowledgement.md`](power-floor-acknowledgement.md) — identify precision limits that more computation cannot repair.
 - [`replicate-count-justification.md`](replicate-count-justification.md) - algorithmic replicate variance and resampling-count decisions.
 - [`sensitivity-arbitration.md`](sensitivity-arbitration.md) - verdict downgrades when bias diagnostics disagree.

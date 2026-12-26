@@ -1,6 +1,6 @@
 ---
 name: study-design
-description: Use when a numeric verdict must be certified or arbitrated, or the rigor of an analysis committed before its results are read — replicate / permutation / bootstrap / Monte-Carlo / downsampling count justification (over a round-number default), estimator certification, cost-gate certification, bias-vs-variance decomposition, sensitivity arbitration, or causal identification. Routes to the discipline leaves.
+description: Use when writing or amending a pre-registration, sizing a test, interpreting a null result or power floor, guarding against leakage or batch effects, selecting the best of multiple candidates, justifying replicate counts, certifying estimators or costs, arbitrating sensitivities, separating bias from variance or checking causal identification.
 ---
 
 # Study design: inference-discipline router
@@ -9,21 +9,23 @@ A router carries no methodology; teaching content belongs in a leaf.
 
 ## Routing trigger
 
-Load this router when a design commitment, certification or arbitration governs
-how a result may be claimed, before interpretation and before loading any leaf.
+Start here when choosing safeguards for a test or deciding what an
+estimate supports. Give advice only. Read no data, write no records or
+files and make no commits.
 
 ## Scope boundary
 
-Covers replicate-count justification, estimator and cost-gate certification,
-sensitivity arbitration, causal identification and bias/variance reasoning. It
-excludes model fitting (→ `../statistics/SKILL.md`), and it carries no guide to
-writing or amending a pre-registration or to wording a result under a power
-floor.
+Use `../research-protocol/SKILL.md` for program rules and
+`../research-handoffs/SKILL.md` for stage entry and permission.
+Use `../statistics/SKILL.md` for model fitting.
 
 ## Leaves
 
 | Leaf | Load when | Do not load when |
 |---|---|---|
+| `prereg-defensive-instrumentation.md` | locking inputs, checking batch structure, calibrating selection or guarding against leakage and suspicious results | exploration without a planned test |
+| `prereg-amendment-vs-fresh.md` | changing a pre-registration or following up after results | no earlier commitment |
+| `power-floor-acknowledgement.md` | sizing a test or interpreting a weak or null result | choosing only the number of computational replicates |
 | `replicate-count-justification.md` | choosing R/B/m from a pilot rule | count already externally fixed |
 | `estimator-certification.md` | certifying a numeric fit against the E ≤ ρ·σ_null budget | no numeric verdict at stake |
 | `cost-gate-certification.md` | a schedule / budget / feasibility gate decides affordability | no cost or schedule decision at stake |
@@ -33,9 +35,8 @@ floor.
 
 ## Compose order
 
-Leaves are independent; several may apply to one analysis. Apply the design and
-pre-commitment guidance before data are seen, and the certification and
-arbitration leaves at verdict time.
+Several guides may apply. Use the Explore basis to design and calibrate
+checks before test access. At readout apply the rules fixed for that test.
 
 ## Sources
 

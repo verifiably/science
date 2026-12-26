@@ -151,8 +151,12 @@ discovery before feasibility assessment in an eight-part report. It makes no
 scientific record writes or biological analyses. Authored skills are product inputs;
 the adapter build includes them in the harness plugin.
 
-Four authored skills provide methodology guidance.
+The following skills provide methodology guidance.
 
+- [`/science:research-protocol`](skills/research-protocol/SKILL.md) gives
+  programs a versioned set of rules for cohort selection, exclusions, prior
+  exposure, independence and testing families. It distinguishes the checks
+  Science performs from the judgments a program must document.
 - `/science:transcriptomics` covers cohort checks, bulk and single-cell RNA-seq
   QA, pseudobulk and cross-study integration. For microarrays it points to
   the practice pack in beliefs.
@@ -161,9 +165,10 @@ Four authored skills provide methodology guidance.
 - `/science:statistics` covers model fitting and comparison (survival and
   hierarchical, compositional, longitudinal, likelihood comparison,
   population-genetics likelihoods and Bayesian workflow).
-- `/science:study-design` covers certification and arbitration of numeric
-  verdicts (replicate counts, estimator and cost-gate certification, bias
-  against variance, sensitivity arbitration and causal identification).
+- [`/science:study-design`](skills/study-design/SKILL.md) covers
+  pre-registration safeguards and amendments, minimum detectable effects,
+  replicate counts, estimator and cost checks, bias and variance,
+  sensitivity analysis and causal identification.
 
 Analysis outputs belong to the governed `spec` and `run` workflow.
 Transcriptomics, statistics and study design each ship a `sources.yaml`

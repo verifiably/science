@@ -81,5 +81,6 @@ selection claim.
 
 ## Companion Skills
 
+- `../study-design/power-floor-acknowledgement.md` — check which selection coefficients the available counts can distinguish.
 - [`likelihood-model-comparison.md`](./likelihood-model-comparison.md) — the AIC/BIC/LRT, numerical-precision, and bootstrap machinery for comparing these models.
 - `../study-design/sensitivity-arbitration.md` — pre-committing how drift-vs-selection sensitivity passes resolve the verdict.
