@@ -485,16 +485,17 @@ def test_an_export_from_a_shared_world_is_file_acquisition_with_its_own_limits()
     guide = (REPO_ROOT / "docs/research-stages.md").read_text(encoding="utf-8")
     permissions = _flat(guide.split("\n## Permissions and receipts\n")[1].split("\n## ")[0])
     files_only = _flat(_section("SKILL.md", "Which world").split("- **Files only**")[1].split("\n\n")[0])
-    for rule in (permissions, files_only):
-        sentence = rule[rule.index("Copying held datasets out of a shared world"):]
+    for rule, lead, check in (
+            (permissions, "On a file-only visit, copying held datasets out of a shared world with `export-run`",
+             "[check the actual units](#before-any-look)"),
+            (files_only, "On this route, copying held datasets out of a shared world with the attended `export-run`",
+             "do the unit check")):
+        sentence = rule[rule.index(lead):]
         assert "`export-run` or `export-dataset`" in sentence
-        assert "writes nothing to that world and needs no shared-world grant" in sentence
-        assert "name each export as an item of the read list the owner approves" in sentence
-        assert "enter it in the task's batch account" in sentence
-    assert "is file acquisition for a file-only visit" in permissions
-    assert "[Check the actual units](#before-any-look) first" in permissions
-    assert "is file acquisition on this route" in files_only
-    assert "Do the unit check first" in files_only
+        assert "is file acquisition: it writes nothing to that world and needs no shared-world grant." in sentence
+        approval = f"Before the export, {check} and get the owner's approval of a read list that names each export."
+        assert approval in sentence
+        assert sentence.index(approval) < sentence.index("Then enter each export in the task's batch account.")
 
 
 def test_the_export_rule_covers_only_the_two_export_commands_on_files():
@@ -503,7 +504,9 @@ def test_the_export_rule_covers_only_the_two_export_commands_on_files():
     shared = _flat(which.split("- **Shared world**")[1].split("\n- **")[0])
     assert "Writes there need a grant" in shared and "export" not in shared
     off_world = _flat(_section("grant.md", "Off a shared world"))
-    assert ("Copying held datasets out of a shared world for files-only work needs none either, "
-            "under the limits in `SKILL.md`") in off_world
+    assert off_world.startswith(
+        "Files and disposable worlds need no shared-world grant. Copying held datasets out of a shared world "
+        "for files-only work needs no shared-world grant either, under the limits in `SKILL.md` (\"Which world\"). "
+        "Record each owner decision on the task")
     for name in FILES[1:]:
         assert "export-run" not in _text(name) and "export-dataset" not in _text(name), name
