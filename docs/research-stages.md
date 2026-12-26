@@ -162,9 +162,12 @@ Return later for a single uncertainty instead of repeating the map.
 Record every look in its batch, titles and searches with no useful hits
 included. Ordinary reading needs no separate reader. Follow the program's
 rules on screening articles. If the program reserves data but says nothing
-about articles on them, ask the owner once. You can
-keep a neighbourhood pack of resources, open questions, practices and
-pitfalls.
+about articles on them, ask the owner once.
+
+You can keep a neighbourhood pack of resources, open questions, practices
+and pitfalls. In the `packs` checkout, `docs/neighbourhood-packs.md`
+describes the pack conventions and shows how to make a first sketch
+and deepen it on later visits.
 
 Reserving data from metadata is optional and is the owner's decision. If
 declining it, say why. Reservation criteria based on metadata determine
