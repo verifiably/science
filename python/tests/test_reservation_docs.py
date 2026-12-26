@@ -98,7 +98,7 @@ def test_a_groups_units_are_accepted_only_sorted_and_distinct(tmp_path):
 def test_the_reference_and_prompts_state_the_list_order():
     section = _section("commands.md", "### Exposure and reservation payloads")
     (rule,) = (part for part in section.split("\n\n") if "must be sorted and distinct" in part)
-    assert "code-point order" in rule
+    assert "code-point order" in rule and "ASCII upper case comes before lower case" in " ".join(rule.split())
     for field in {*EVENT_LISTS, *ASSIGNMENT_LISTS}:
         assert f"`{field}`" in rule
     for command, lists in (("exposure-event", EVENT_LISTS), ("reservation-assignment", ASSIGNMENT_LISTS)):
