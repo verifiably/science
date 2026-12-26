@@ -172,6 +172,8 @@ scientific change.
 Files and disposable worlds need no shared-world grant. Record each owner
 decision on the task, including approval of an Explore read list and its
 purpose. Use the digest of the exact draft the owner saw.
+Copying held datasets out of a shared world for files-only work needs none
+either, under the limits in `SKILL.md` ("Which world").
 
     research decision: <Explore read list | Probe | Confirm | amendment | release> —
     the owner, <date>: "<their words>"; draft sha256 <digest>; route <files | disposable

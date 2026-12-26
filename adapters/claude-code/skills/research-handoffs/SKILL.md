@@ -64,6 +64,11 @@ new guarded write under the procedure in `grant.md`.
   Confirm cannot: a Probe's pre-statement is a project note minted before
   access, and a Confirm's chain lives on a world. On files only they stop at
   the approved draft until a disposable or shared world can take those records.
+  Copying held datasets out of a shared world with `export-run` or
+  `export-dataset` is file acquisition on this route. It writes nothing to that
+  world and needs no shared-world grant. Do the unit check first, name each
+  export as an item of the read list the owner approves, and enter it in the
+  task's batch account.
 
 On every route the owner approves each Explore read list and its purpose,
 each Probe, each Confirm, each amendment and each release of reserved units.

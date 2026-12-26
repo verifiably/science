@@ -478,3 +478,32 @@ def test_the_unit_check_looks_for_a_suspected_alias_beyond_the_head():
     head = _flat(_steps(_section("SKILL.md", "The unit check"))[1])
     assert "The head lists assigned units only" in head
     assert "read the policy note the assignment's `account` names, and earlier receipts" in head
+
+
+def test_an_export_from_a_shared_world_is_file_acquisition_with_its_own_limits():
+    """The owner's rule of 2026-12-26: no grant, yet the reservation check, the read list and the log all remain."""
+    guide = (REPO_ROOT / "docs/research-stages.md").read_text(encoding="utf-8")
+    permissions = _flat(guide.split("\n## Permissions and receipts\n")[1].split("\n## ")[0])
+    files_only = _flat(_section("SKILL.md", "Which world").split("- **Files only**")[1].split("\n\n")[0])
+    for rule in (permissions, files_only):
+        sentence = rule[rule.index("Copying held datasets out of a shared world"):]
+        assert "`export-run` or `export-dataset`" in sentence
+        assert "writes nothing to that world and needs no shared-world grant" in sentence
+        assert "name each export as an item of the read list the owner approves" in sentence
+        assert "enter it in the task's batch account" in sentence
+    assert "is file acquisition for a file-only visit" in permissions
+    assert "[Check the actual units](#before-any-look) first" in permissions
+    assert "is file acquisition on this route" in files_only
+    assert "Do the unit check first" in files_only
+
+
+def test_the_export_rule_covers_only_the_two_export_commands_on_files():
+    """A grant is still what a shared-world visit and every write there need."""
+    which = _section("SKILL.md", "Which world")
+    shared = _flat(which.split("- **Shared world**")[1].split("\n- **")[0])
+    assert "Writes there need a grant" in shared and "export" not in shared
+    off_world = _flat(_section("grant.md", "Off a shared world"))
+    assert ("Copying held datasets out of a shared world for files-only work needs none either, "
+            "under the limits in `SKILL.md`") in off_world
+    for name in FILES[1:]:
+        assert "export-run" not in _text(name) and "export-dataset" not in _text(name), name

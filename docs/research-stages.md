@@ -397,6 +397,13 @@ with the owner's words and the draft digest. Changing a kept world's
 reservation still needs authority and a write there. A formal test
 on any world needs its ordered records and evidence.
 
+Copying held datasets out of a shared world with `export-run` or
+`export-dataset` is file acquisition for a file-only visit. It writes
+nothing to that world and needs no shared-world grant.
+[Check the actual units](#before-any-look) first, name each export as an
+item of the read list the owner approves, and enter it in the task's
+batch account.
+
 ## Reading the result
 
 The tracker records process. The world holds permissions, receipts and
