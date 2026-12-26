@@ -212,7 +212,8 @@ the look as not considered, until the program decides whether its rule changes a
 With `SCIENCE_CONFIG` set and the service running, this walk records prior knowledge,
 roots a chain of epochs that considers it, records a read that exposes the reserved
 epoch, and supersedes the assignment. The read cites a `source:` record, which the walk
-mints first. Addresses in a payload are sorted.
+mints first. Every list in a payload is
+[sorted and distinct](commands.md#exposure-and-reservation-payloads).
 
 ```sh
 address() { grep -o "$1:[0-9a-f]\{64\}"; }

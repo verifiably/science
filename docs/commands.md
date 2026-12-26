@@ -531,6 +531,14 @@ the kernel does not decode back to the same object refuse. Omit an optional fiel
 instead of giving it `null` or an empty value; `units`, `subjects`, `propositions` and
 `events` are required and may be empty, and an empty `flagged` is meaningful.
 
+Every list in a facet must be sorted and distinct; an unsorted list refuses and is
+never reordered for you. An event's lists are `subjects`, `units`, `propositions` and
+`evidence`. An assignment's are `events`, `groups`, each group's `units`, `evidence`,
+`flagged`, `participants` and `prior_runs`. Strings sort in code-point order, so upper
+case comes before lower case. Term units sort by `sort`, then `term`; interval units by
+`start`, then `end`, with an `open` start first and an `open` end last; record units by
+the reference as written. `groups` sort by each group's first unit.
+
 This event needs nothing else in the world:
 
 ```json

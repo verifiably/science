@@ -13,12 +13,49 @@ from pathlib import Path
 import pytest
 from beliefs import stored
 from beliefs.reservation import assignment_changes_of, assignment_head, observed_at_bounds
-from helpers.reservation import COMMANDS, write_payload
+from helpers.reservation import COHORT, COMMANDS, assignment_facet, event_facet, group, write_payload
 from helpers.research import research_rig
 from helpers.world import build_fixture_world, build_fixture_world_with_contract, write_config_for
 from science.config import ReadContext
+from science.refusal import Refused
+from science.reservation.payload import EXPOSURE_EVENT, RESERVATION_ASSIGNMENT, read_payload
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
+ROOT = Path(__file__).resolve().parents[2]
+DOCS = ROOT / "docs"
+A, B = "a" * 64, "b" * 64
+OPEN_START = {"start": "open", "end": "2026-01-01T00:00:00Z"}
+MIDDLE = {"start": "2026-01-01T00:00:00Z", "end": "2026-02-01T00:00:00Z"}
+MIDDLE_LONGER = {"start": "2026-01-01T00:00:00Z", "end": "open"}
+
+# Every list field of each payload, with entries in the order the reference documents.
+EVENT_LISTS = {
+    "subjects": [f"dataset:{B}", f"source:{A}"],
+    "units": [{"sort": COHORT, "term": "Z"}, {"sort": COHORT, "term": "a"}],  # code points: upper case first
+    "propositions": [f"proposition:{A}", f"proposition:{B}"],
+    "evidence": ["log:visit-2", f"run:{A}"],
+}
+ASSIGNMENT_LISTS = {
+    "events": [f"exposure-event:{A}", f"exposure-event:{B}"],
+    "groups": [group("a", "z", role="reserved"), group("b")],
+    "evidence": [f"exposure-event:{A}", "log:visit-2"],
+    "flagged": [f"assessment:{A}", f"assessment:{B}"],
+    "participants": ["agent/a", "agent/b"],
+    "prior_runs": ["log:visit-2", f"run:{A}"],
+}
+ORDERED = [
+    *((EXPOSURE_EVENT, field, entries) for field, entries in EVENT_LISTS.items()),
+    (EXPOSURE_EVENT, "units", [{"sort": "testing/arm", "term": "z"}, {"sort": COHORT, "term": "a"}]),
+    (EXPOSURE_EVENT, "units", [OPEN_START, MIDDLE]),
+    (EXPOSURE_EVENT, "units", [MIDDLE, MIDDLE_LONGER]),
+    (EXPOSURE_EVENT, "units", [{"record": f"dataset:{B}"}, {"record": f"source:{A}"}]),
+    *((RESERVATION_ASSIGNMENT, field, entries) for field, entries in ASSIGNMENT_LISTS.items()),
+]
+
+
+def _facet(form, field: str, entries: list) -> dict:
+    if form is RESERVATION_ASSIGNMENT:
+        return assignment_facet(**{field: entries})
+    return event_facet(channel="read" if field == "subjects" else "knowledge", **{field: entries})
 
 
 def _section(document: str, heading: str) -> str:
@@ -38,6 +75,40 @@ def test_exposure_event_points_to_the_guarded_claim():
     assert "[`project-claim`](#claiming-world-records)" in entry
     assert "--expected-revision" in entry and "#guarding-a-revision" not in entry
     assert "--target" in _section("commands.md", "### Claiming world records")
+
+
+@pytest.mark.parametrize("form,field,entries", ORDERED, ids=lambda value: value if isinstance(value, str) else "")
+def test_a_payload_list_is_accepted_only_sorted_and_distinct(tmp_path, form, field, entries):
+    def read(order: list):
+        return read_payload(Path(write_payload(tmp_path, _facet(form, field, order))), form, actor="agent/a")
+
+    read(entries)
+    for refused in (entries[::-1], [entries[0], entries[0]]):
+        with pytest.raises(Refused, match="must be sorted and distinct"):
+            read(refused)
+
+
+def test_a_groups_units_are_accepted_only_sorted_and_distinct(tmp_path):
+    for terms in (("z", "a"), ("a", "a")):
+        path = Path(write_payload(tmp_path, assignment_facet(groups=[group(*terms)])))
+        with pytest.raises(Refused, match="must be sorted and distinct"):
+            read_payload(path, RESERVATION_ASSIGNMENT, actor="agent/a")
+
+
+def test_the_reference_and_prompts_state_the_list_order():
+    section = _section("commands.md", "### Exposure and reservation payloads")
+    (rule,) = (part for part in section.split("\n\n") if "must be sorted and distinct" in part)
+    assert "code-point order" in rule
+    for field in {*EVENT_LISTS, *ASSIGNMENT_LISTS}:
+        assert f"`{field}`" in rule
+    for command, lists in (("exposure-event", EVENT_LISTS), ("reservation-assignment", ASSIGNMENT_LISTS)):
+        prompt = (ROOT / "commands" / command / "prompt.md").read_text()
+        (line,) = (line for line in prompt.splitlines() if "sorted and distinct" in line)
+        for field in {*lists, "units"}:
+            assert f"`{field}`" in line, (command, field)
+    guide = _section("exposure-and-reservation.md", "## Recording what was seen and what is held back")
+    assert "Addresses in a payload are sorted." not in guide
+    assert "commands.md#exposure-and-reservation-payloads" in guide
 
 
 def test_the_reference_payloads_mint_in_a_world_with_no_prerequisites(certified_work, tmp_path):
