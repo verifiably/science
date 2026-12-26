@@ -397,6 +397,14 @@ with the owner's words and the draft digest. Changing a kept world's
 reservation still needs authority and a write there. A formal test
 on any world needs its ordered records and evidence.
 
+On a file-only visit, copying held datasets out of a shared world with
+`export-run` or `export-dataset` is file acquisition: it writes nothing
+to that world and needs no shared-world grant. Before the export,
+[check the actual units](#before-any-look) and get the owner's approval
+of the Sketch outline or Explore read list that names each export. Then
+enter each export in the task's batch account. The stage's limits still
+bind what is read from the copy: Sketch reads no measured values.
+
 ## Reading the result
 
 The tracker records process. The world holds permissions, receipts and
