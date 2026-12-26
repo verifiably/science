@@ -493,9 +493,11 @@ def test_an_export_from_a_shared_world_is_file_acquisition_with_its_own_limits()
         sentence = rule[rule.index(lead):]
         assert "`export-run` or `export-dataset`" in sentence
         assert "is file acquisition: it writes nothing to that world and needs no shared-world grant." in sentence
-        approval = f"Before the export, {check} and get the owner's approval of a read list that names each export."
+        approval = (f"Before the export, {check} and get the owner's approval of the Sketch outline or "
+                    "Explore read list that names each export.")
         assert approval in sentence
         assert sentence.index(approval) < sentence.index("Then enter each export in the task's batch account.")
+        assert "The stage's limits still bind what is read from the copy: Sketch reads no measured values." in sentence
 
 
 def test_the_export_rule_covers_only_the_two_export_commands_on_files():
@@ -510,3 +512,16 @@ def test_the_export_rule_covers_only_the_two_export_commands_on_files():
         "Record each owner decision on the task")
     for name in FILES[1:]:
         assert "export-run" not in _text(name) and "export-dataset" not in _text(name), name
+
+
+def test_a_files_only_sketch_follows_the_export_rule_through_its_outline():
+    """The owner's ruling on the Sketch case: the outline names the export; nothing else about Sketch loosens."""
+    seed = (REPO_ROOT / "skills" / "seed-question" / "SKILL.md").read_text(encoding="utf-8")
+    routes = seed.split("\n## Routes\n")[1].split("\n## ")[0]
+    files_only = _flat(routes.split("- **Files only:**")[1])
+    assert ("Copying held datasets out of a shared world needs no shared-world grant on this route, under the "
+            "export rule in `../research-handoffs/SKILL.md` (\"Which world\")") in files_only
+    assert "the unit check and the owner's approval of an outline that names each export come first" in files_only
+    assert "each export enters the batch account" in files_only
+    assert "measured values in the copy stay closed" in files_only
+    assert "export-run" not in seed and "export-dataset" not in seed

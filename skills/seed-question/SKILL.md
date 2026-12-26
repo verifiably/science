@@ -122,6 +122,11 @@ the corrections with you. Sketch needs none by default.
   with the same receipt as a `note`. Save its events before it is discarded.
 - **Files only:** no world write. Batch accounts and the receipt go with the task. A file
   draft has no world address, and a cold resume from the world cannot find it.
+  Copying held datasets out of a shared world needs no shared-world grant on this
+  route, under the export rule in `../research-handoffs/SKILL.md` ("Which world"):
+  the unit check and the owner's approval of an outline that names each export come
+  first, each export enters the batch account, and measured values in the copy stay
+  closed.
 
 ## Leaving Sketch
 

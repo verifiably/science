@@ -67,8 +67,10 @@ new guarded write under the procedure in `grant.md`.
   On this route, copying held datasets out of a shared world with the attended
   `export-run` or `export-dataset` command is file acquisition: it writes
   nothing to that world and needs no shared-world grant. Before the export, do
-  the unit check and get the owner's approval of a read list that names each
-  export. Then enter each export in the task's batch account.
+  the unit check and get the owner's approval of the Sketch outline or Explore
+  read list that names each export. Then enter each export in the task's batch
+  account. The stage's limits still bind what is read from the copy: Sketch
+  reads no measured values.
 
 On every route the owner approves each Explore read list and its purpose,
 each Probe, each Confirm, each amendment and each release of reserved units.
