@@ -125,7 +125,8 @@ def test_an_unexpanded_response_makes_a_traversal_incomplete(config, tmp_path):
 
 
 def test_a_set_with_no_fetched_file_refuses_with_the_flag(config, tmp_path):
-    refused(config, create(config, "a"), tmp_path / "out", allow_missing=True)
+    refusal = refused(config, create(config, "a"), tmp_path / "out", allow_missing=True)
+    assert refusal.message == "the set has no fetched file to export"
 
 
 def test_a_set_in_use_refuses_and_another_set_does_not_block_it(config, tmp_path):
