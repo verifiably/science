@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 import re
 import stat
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from beliefs.holdings.transport import (
     TRANSPORT_CATEGORIES, Failed, NotAttempted, ResumeResult, RetrievalBounds, Retrieved, UrlSeam, retrieve_resumable,
@@ -26,10 +28,15 @@ __all__ = ["clean_work_files", "retrieve_set", "verified_members"]
 
 _READ_BYTES = 64 * 1024  # what a reset partway through a read can lose
 _RETRIED_REFUSALS = (408, 425, 429)
+_LONGEST_WAIT = 365 * 86_400
+
+
+def _now():
+    return datetime.now(UTC)
 
 
 def _stamp():
-    return datetime.now(UTC).isoformat()
+    return _now().isoformat()
 
 
 def verified_members(journal: Journal):
@@ -121,7 +128,7 @@ class _Connection:
         return _Response(self._getresponse())
 
 
-def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=None, stamp=_stamp):
+def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=None, stamp=_stamp, now=_now):
     """The start/resume caller holds both nonblocking directory locks. Without `sleep`,
     waits end early when the run stops, so an interrupt drains promptly."""
     members = verified_members(journal)
@@ -132,11 +139,16 @@ def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=None, st
             worker.sync()
             expansion.commit(pending)
         clean_work_files(journal, [*members.values(), *_partial_paths(journal)])
-        _Run(journal, expansion, seam, monotonic, sleep, stamp).retrieve()
+        _Run(journal, expansion, seam, monotonic, sleep, stamp, now).retrieve()
 
 
 class _Stopped(Exception):
     """A paced start abandoned because the run is stopping; its attempt stays open."""
+
+
+class _TooLate(Exception):
+    """The next contact would come after the retry deadline, or its host asked for a longer
+    wait than a run makes. The request ends for this run without that contact."""
 
 
 class _Pacing:
@@ -146,28 +158,50 @@ class _Pacing:
     starts only if the host's Retry-After block has passed and a full interval has
     elapsed since the host's last actual contact; otherwise it reserves again. So
     a waiting start honours a Retry-After from any attempt, and a late waker cannot
-    shorten the next start's spacing."""
+    shorten the next start's spacing.
 
-    def __init__(self, transport, intervals, min_interval, monotonic, sleep, stop):
-        self.transport, self.intervals, self.min_interval = transport, intervals, min_interval
+    A start that cannot happen by its deadline, or whose host is blocked for longer than
+    `limit`, raises `_TooLate` instead of waiting. Spacing alone never does that to a
+    request's first attempt, which has no deadline."""
+
+    def __init__(self, transport, intervals, min_interval, limit, monotonic, sleep, stop):
+        self.transport, self.intervals, self.min_interval, self.limit = transport, intervals, min_interval, limit
         self.monotonic, self.sleep, self.stop = monotonic, sleep, stop
         self.lock = threading.Lock()
         self.next_start = {}
         self.blocked = {}
         self.contacted = {}
 
-    def _reserve(self, host, interval):
-        slot = max(self.monotonic(), self.next_start.get(host, 0), self.blocked.get(host, 0))
+    def _next(self, host):
+        return max(self.monotonic(), self.next_start.get(host, 0), self.blocked.get(host, 0))
+
+    def _defers(self, host):
+        return self.blocked.get(host, 0) - self.monotonic() > self.limit
+
+    def earliest(self, host):
+        """When a start that asks now could contact `host`."""
+        with self.lock:
+            return self._next(host)
+
+    def deferred(self, host):
+        """Whether `host` asked for a longer wait than this run makes."""
+        with self.lock:
+            return self._defers(host)
+
+    def _reserve(self, host, interval, deadline):
+        slot = self._next(host)
+        if slot > deadline or self._defers(host):
+            raise _TooLate
         self.next_start[host] = slot + interval
         return slot
 
-    def seam(self, answering):
+    def seam(self, answering, deadline):
         """A seam for one attempt, which appends each host it contacts to `answering`."""
         def connect(approved, timeout):
             host = approved.host
             interval = max(self.min_interval, float(self.intervals.get(host, 0)))
             with self.lock:
-                slot = self._reserve(host, interval)
+                slot = self._reserve(host, interval, deadline)
             while True:
                 remaining = slot - self.monotonic()
                 if remaining > 0:
@@ -176,11 +210,13 @@ class _Pacing:
                     raise _Stopped
                 with self.lock:
                     now = self.monotonic()
+                    if now > deadline:
+                        raise _TooLate
                     if now >= self.blocked.get(host, 0) and now >= self.contacted.get(host, now - interval) + interval:
                         self.contacted[host] = now
                         self.next_start[host] = max(self.next_start[host], now + interval)
                         break
-                    slot = self._reserve(host, interval)
+                    slot = self._reserve(host, interval, deadline)
             answering.append(host)
             return _Connection(self.transport.connect(approved, timeout))
         return UrlSeam(self.transport.resolve, connect)
@@ -190,19 +226,48 @@ class _Pacing:
             self.blocked[host] = max(self.blocked.get(host, 0), self.monotonic() + seconds)
 
 
+class _Retries:
+    """One request's retry clock in this run. It starts at the first failure since the
+    request made progress, so a healthy transfer never has a deadline."""
+
+    def __init__(self, pacing, host, bounds):
+        self.pacing, self.host, self.bounds = pacing, host, bounds
+        self.deadline = math.inf
+        self.delay = 0
+
+    def out_of_time(self):
+        """Whether contact now or at the host's next slot would come too late."""
+        return self.pacing.deferred(self.host) or self.pacing.earliest(self.host) > self.deadline
+
+    def failed(self, request, after, asked):
+        """Note a failure that leaves `request` as `after`, whose server asked for a wait of
+        `asked` seconds. Returns whether another attempt would miss the deadline."""
+        now = self.pacing.monotonic()
+        if self.deadline == math.inf or request.gains(after.partial):
+            self.deadline = now + self.bounds.max_retry_seconds
+        # For a positive integral millisecond base, 2**16 already exceeds the cap.
+        backoff = min(60_000, self.bounds.backoff_ms * 2 ** min(after.failures - 1, 16)) / 1000
+        self.delay = max(backoff, asked)
+        return max(now + self.delay, self.pacing.earliest(self.host)) > self.deadline
+
+
 class _Run:
     """One retrieval run. Up to `max_in_flight` workers fetch requests, dispatched in
     ascending `seq` order. Journal writes and the committed byte total share one lock.
     Expansion advances a contiguous cursor, so discovered requests take the same
     positions whatever order responses arrive in."""
 
-    def __init__(self, journal, expansion, seam, monotonic, sleep, stamp):
-        self.journal, self.expansion, self.stamp = journal, expansion, stamp
+    def __init__(self, journal, expansion, seam, monotonic, sleep, stamp, now):
+        self.journal, self.expansion, self.stamp, self.now = journal, expansion, stamp, now
         self.stop = threading.Event()
         self.sleep = sleep if sleep is not None else self.stop.wait
         transport = seam if seam is not None else url_seam()
         self.pacing = _Pacing(transport, journal.plan.intervals, journal.bounds.min_interval_ms / 1000,
-                              monotonic, self.sleep, self.stop)
+                              journal.bounds.max_retry_seconds, monotonic, self.sleep, self.stop)
+        for host, until in journal.waits.items():
+            remaining = (until - now()).total_seconds()
+            if remaining > 0:
+                self.pacing.block(host, min(remaining, _LONGEST_WAIT))
         self.lock = threading.Lock()
         self.closed = False  # set as the run unwinds; a worker still running writes nothing after it
         self.total = sum(r.size for r in journal.requests if r.state == "fetched")
@@ -231,10 +296,8 @@ class _Run:
                     while len(flying) < limit and dispatched < len(j.requests):
                         dispatched += 1
                         with self.lock:
-                            if j.requests[dispatched - 1].state == "failed":
-                                j.append("budget-renewed", seq=dispatched)
-                            pending = j.requests[dispatched - 1].state == "pending"
-                        if pending:
+                            wanted = j.requests[dispatched - 1].state in ("pending", "failed")
+                        if wanted:
                             flying[pool.submit(self._fetch, dispatched)] = dispatched
                     cursor = self._advance(cursor, dispatched, set(flying.values()), frontier)
                     if frontier and (len(frontier) == 128 or cursor == len(j.requests)):
@@ -271,30 +334,39 @@ class _Run:
         return cursor
 
     def _fetch(self, seq):
-        """Attempt one request until it leaves pending or the run stops."""
+        """Attempt one request until it leaves pending, the run stops, or its next contact
+        would come too late for this run. A failed request starts one new budget."""
         j, policy = self.journal, self.journal.bounds
+        retries = _Retries(self.pacing, urlsplit(j.requests[seq - 1].seed.url.url).hostname, policy)
         while True:
             with self.lock:
                 # The run sets stop before it closes, so this also refuses a closed run.
-                if self.stop.is_set():
+                if self.stop.is_set() or retries.out_of_time():
                     return
-                request = j.requests[seq - 1]
+                if j.requests[seq - 1].state == "failed":
+                    j.append("budget-renewed", seq=seq)
                 j.append("attempt-open", seq=seq, started_at=self.stamp())
+                request = j.requests[seq - 1]
                 bound = min(policy.max_response_bytes, policy.max_total_bytes - self.total)
             answering, held, scratch = [], request.partial, j.path / "scratch"
             try:
                 result = retrieve_resumable(request.seed.url, RetrievalBounds(policy.timeout_seconds, bound, 5),
-                                            self.pacing.seam(answering), scratch, partial=held)
+                                            self.pacing.seam(answering, retries.deadline), scratch, partial=held)
             except _Stopped:
+                return
+            except _TooLate:
+                self._interrupt(seq, held)
                 return
             outcome = result.outcome
             fresh = scratch / result.partial.name if result.partial and result.partial != held else None
             if fresh:
                 _sync_partial(fresh)
-            retry_after = 0
+            asked, wait_row = 0, {}
             if isinstance(outcome, Failed) and outcome.retry_after is not None:
-                retry_after = outcome.retry_after
-                self.pacing.block(answering[-1], retry_after)
+                asked = min(outcome.retry_after, _LONGEST_WAIT)
+                self.pacing.block(answering[-1], asked)
+                until = self.now() + timedelta(seconds=asked)
+                wait_row["wait"] = {"host": answering[-1], "until": until.isoformat()}
             with self.lock:
                 if self.closed:
                     if isinstance(outcome, Retrieved):
@@ -302,15 +374,25 @@ class _Run:
                     elif fresh:
                         fresh.unlink()
                     return
-                j.append("attempt-close", seq=seq, completed_at=self.stamp(), **self._close(request, result))
+                close = {"completed_at": self.stamp(), **self._close(request, result)}
+                if close["outcome"] != "fetched":
+                    failed = request.transition("attempt-close", close, policy.attempts)
+                    if retries.failed(request, failed, asked) and failed.stop != "refused":
+                        close["stop"] = "retry-time"
+                j.append("attempt-close", seq=seq, **close, **wait_row)
                 after = j.requests[seq - 1]
                 if held and held != after.partial:
                     _drop_superseded(scratch / held.name)
             if after.state != "pending":
                 return
-            # For a positive integral millisecond base, 2**16 already exceeds the cap.
-            delay_ms = min(60_000, policy.backoff_ms * 2 ** min(after.failures - 1, 16))
-            self.sleep(max(delay_ms / 1000, retry_after))
+            self.sleep(retries.delay)
+
+    def _interrupt(self, seq, held):
+        """Close an attempt the run gave up, which is no failure of the server's."""
+        with self.lock:
+            if not self.closed:
+                saved = {"partial": partial_row(held)} if held else {}
+                self.journal.append("attempt-close", seq=seq, outcome="interrupted", **saved)
 
     def _close(self, request, attempt: ResumeResult) -> dict:
         """The attempt-close fields; installs a fetched object. Called under the lock."""

@@ -27,7 +27,7 @@ def create(work, *names, **bounds):
                           protected=())
 
 
-def serve(journal, answers, clock=None, resolve=lambda host, port: ["1.1.1.1"]):
+def serve(journal, answers, clock=None, resolve=lambda host, port: ["1.1.1.1"], **options):
     """Retrieve with `answers[name]` giving each connection to that host; returns the hosts contacted."""
     clock = clock or Clock()
     contacts = []
@@ -44,7 +44,7 @@ def serve(journal, answers, clock=None, resolve=lambda host, port: ["1.1.1.1"]):
 
     with locked_directory(journal.path, "set-busy"):
         retrieve_set(journal, seam=UrlSeam(resolve, connect), monotonic=lambda: clock.t,
-                     sleep=clock.sleep, stamp=lambda: "t")
+                     sleep=clock.sleep, stamp=lambda: "t", **options)
     return contacts
 
 
