@@ -6,7 +6,7 @@ from __future__ import annotations
 import signal
 import sys
 import threading
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 
 # The ordinary ways a long-running launcher is stopped: an MCP client or a
 # service manager sends SIGTERM, a closed terminal sends SIGHUP.
@@ -92,3 +92,24 @@ def stop_signals_held():
         _hold["active"], _hold["pending"] = False, None
         return
     release()
+
+
+@contextmanager
+def interrupts_held():
+    """Defer Ctrl-C and the stop signals on the main thread until the block ends, then
+    deliver them to the handlers that were in place. For a short write that must not be
+    cut in half; an exception from the block is reported instead of a deferred signal.
+    Does nothing on other threads, where no signal raises."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    arrived = []
+    with ExitStack() as restore:
+        for number in (signal.SIGINT, *_STOP_SIGNALS):
+            current = signal.getsignal(number)
+            if current is not None:
+                restore.callback(signal.signal, number, current)
+                signal.signal(number, lambda signum, frame: arrived.append(signum))
+        yield
+    for signum in arrived:
+        signal.raise_signal(signum)

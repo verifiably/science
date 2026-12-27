@@ -191,25 +191,26 @@ def test_concurrent_completions_never_commit_past_the_total(certified_work):
     assert len(list((j.path / "objects").iterdir())) == 1 and not list((j.path / "scratch").iterdir())
 
 
-def test_one_failing_request_drains_the_others_and_resume_continues(certified_work):
+def test_one_failing_request_stops_the_others_and_resume_continues(certified_work, monkeypatch):
+    from science.acquisition import retrieve as module
     raw = plan("https://x.org/a", "https://x.org/b")
     j = Journal.create(certified_work, raw, AcquisitionBounds(min_interval_ms=0, max_in_flight=2), protected=())
-    failing = threading.Event()
+    runs, retrieve = [], module._Run.retrieve
+    monkeypatch.setattr(module._Run, "retrieve", lambda self: (runs.append(self), retrieve(self))[1])
 
     def hold(path):
         if path == "/b":
-            failing.set()
             raise RuntimeError("worker fault")
-        until(failing.is_set)
+        until(runs[0].stop.is_set)
 
     with pytest.raises(RuntimeError, match="worker fault"):
         Server(ThreadClock(), {"/a": [(200, b"a", {})], "/b": [(200, b"b", {})]}, hold).serve(j)
     j = Journal.open(certified_work, j.path.name)
-    assert [r.state for r in j.requests] == ["fetched", "pending"] and list(j.open_positions) == [2]
+    assert [r.state for r in j.requests] == ["pending", "pending"] and list(j.open_positions) == [2]
     status = _status(certified_work, j.path.name)
-    assert (status["active"], status["pending"], status["fetched"]) == (0, 1, 1)
-    Server(ThreadClock(), {"/b": [(200, b"b", {})]}).serve(j)
-    assert [a.outcome for a in j.requests[1].attempts] == ["interrupted", "fetched"]
+    assert (status["active"], status["pending"], status["fetched"]) == (0, 2, 0)
+    Server(ThreadClock(), {"/a": [(200, b"a", {})], "/b": [(200, b"b", {})]}).serve(j)
+    assert [[a.outcome for a in r.attempts] for r in j.requests] == [["interrupted", "fetched"]] * 2
 
 
 def test_status_counts_every_live_attempt(certified_work):

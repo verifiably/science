@@ -25,6 +25,7 @@ from science.acquisition.bounds import AcquisitionBounds
 from science.acquisition.plan import AcquisitionPlan, MemberNames, parse_plan, parse_request
 from science.acquisition.request import RequestState
 from science.refusal import INVOCATION_ID_RE, Refusal, Refused
+from science.stop import interrupts_held
 
 __all__ = ["Journal", "locked_directory", "prepare_root", "set_directory", "sync_dir", "validate_root"]
 
@@ -320,7 +321,12 @@ class Journal:
 
     def append(self, event, **payload):
         """The caller owns the set lock. A write that does not finish can leave a torn row, so
-        this journal then accepts no more; reopen it for recovery."""
+        this journal then accepts no more; reopen it for recovery. A stop signal waits for the
+        row, because other workers still have rows to write."""
+        with interrupts_held():
+            self._append(event, payload)
+
+    def _append(self, event, payload):
         if self._unusable:
             raise _invalid("an earlier journal write did not finish; resume the set to recover it")
         row = {"event": event, **payload}

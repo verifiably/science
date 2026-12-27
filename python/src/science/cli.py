@@ -5,10 +5,10 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import socket
 import sys
 import time
-from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -337,8 +337,12 @@ def main(argv: list[str] | None = None) -> int:
             if handle is not None:
                 raise Refused(Refusal("handle-mode", "Local acquisition work is unavailable in handle mode"))
             from science.acquisition.operator import operate
-            with stop_signals_exit() if namespace.command == "acquire-export" else nullcontext():
-                operate(namespace)
+            try:
+                with stop_signals_exit():
+                    operate(namespace)
+            except KeyboardInterrupt:
+                # The run has already said what is left; a traceback would bury it.
+                raise SystemExit(128 + signal.SIGINT) from None
             return EXIT_OK
         if namespace.command == "mcp" and namespace.mode == "bridge":
             if handle is None:

@@ -1,6 +1,7 @@
 """Sessionless local operations for starting, resuming and inspecting a set."""
 
 import json
+import shlex
 import sys
 from collections import Counter
 from dataclasses import fields, replace
@@ -48,6 +49,28 @@ def add_local_parsers(subparsers):
                                 help="Export the fetched files of an incomplete set and list the rest.")
 
 
+def _waiting(journal):
+    """The hosts that asked for a wait which has not passed, and when it does."""
+    now = datetime.now(UTC)
+    return {host: until for host, until in journal.waits.items() if until > now}
+
+
+def _print_rest(journal, config):
+    """Say on stderr what a run left behind and how to fetch it. Silent when nothing is left."""
+    counts = Counter(request.state for request in journal.requests)
+    unexpanded = "traversal" in journal.plan.source and sum(
+        request.state == "fetched" and not request.expanded for request in journal.requests)
+    if counts["fetched"] == len(journal.requests) and not unexpanded:
+        return
+    resume = ["science", "acquire", "resume", *(["--config", str(config)] if config else []), "--set", journal.path.name]
+    told = [f"{counts['fetched']} fetched, {counts['failed']} failed, {counts['pending']} pending"]
+    if unexpanded:
+        told.append(f"{unexpanded} responses still to expand")
+    told += [f"{host} asked us to wait until {until.isoformat(timespec='seconds')}"
+             for host, until in sorted(_waiting(journal).items())]
+    print(f"{'; '.join(told)}. Continue with: {shlex.join(resume)}", file=sys.stderr)
+
+
 def _status(ops, token, *, files=False):
     path = set_directory(ops, token)
     if (path / "import.json").is_file():
@@ -81,8 +104,8 @@ def _status(ops, token, *, files=False):
         counts[state] += 1
     if files:
         detail["files"] = file_rows(j)
-        if waiting := {host: until.isoformat() for host, until in j.waits.items() if until > datetime.now(UTC)}:
-            detail["waiting"] = waiting
+        if waiting := _waiting(j):
+            detail["waiting"] = {host: until.isoformat() for host, until in waiting.items()}
     return {"set": token, **detail, **counts, "bytes": sum(r.size or 0 for r in j.requests), **(j.receipt or {})}
 
 
@@ -125,4 +148,9 @@ def operate(args):
                 raise Refused(Refusal("invalid-input", "acceptance has started; inspect this set with acquire status"))
             if args.command == "acquire-start":
                 print(token, flush=True)
-            retrieve_set(journal)
+            try:
+                retrieve_set(journal)
+            except (KeyboardInterrupt, SystemExit):
+                _print_rest(journal, args.config)
+                raise
+            _print_rest(journal, args.config)

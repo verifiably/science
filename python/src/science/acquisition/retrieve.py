@@ -88,6 +88,11 @@ def _partial_paths(journal):
     return [journal.path / "scratch" / request.partial.name for request in journal.requests if request.partial]
 
 
+def _interrupted(partial) -> dict:
+    """The fields that close an attempt this run gave up, which is no failure of the server's."""
+    return {"outcome": "interrupted", **({"partial": partial_row(partial)} if partial else {})}
+
+
 def _sync_partial(path):
     with path.open("rb") as handle:
         os.fsync(handle.fileno())
@@ -107,30 +112,54 @@ def _is_permanent(result: ResumeResult) -> bool:
     return outcome.status not in _RETRIED_REFUSALS and not (outcome.status == 416 and result.ranged)
 
 
-class _Response:
-    """What the transport reads from a response, with each body read kept small."""
+class _Cut(ConnectionError):
+    """A body this run cut short. The transport handles it as a lost connection, so it saves
+    what arrived."""
 
-    def __init__(self, response):
+
+class _Contact:
+    """One attempt's view of the wire: the hosts it reached, and whether the run cut its body."""
+
+    def __init__(self, stop):
+        self.stop = stop
+        self.hosts = []
+        self.cut = False
+
+
+class _Response:
+    """What the transport reads from a response, in small reads. Once the run is stopping
+    the next read ends the body, unless all of it has already arrived."""
+
+    def __init__(self, response, contact):
         self.status, self.headers, self.chunked = response.status, response.headers, response.chunked
         self.getheader, self.getheaders = response.getheader, response.getheaders
-        self._read = response.read
+        self._read, self._contact = response.read, contact
+        self._received, self._ended = 0, False
 
     def read(self, amount):
-        return self._read(min(amount, _READ_BYTES))
+        if self._contact.stop.is_set() and not self._ended and str(self._received) != self.getheader("Content-Length"):
+            self._contact.cut = True
+            raise _Cut
+        amount = min(amount, _READ_BYTES)
+        chunk = self._read(amount)
+        self._received += len(chunk)
+        self._ended = len(chunk) < amount
+        return chunk
 
 
 class _Connection:
-    def __init__(self, connection):
+    def __init__(self, connection, contact):
         self.request, self.close = connection.request, connection.close
-        self._getresponse = connection.getresponse
+        self._getresponse, self._contact = connection.getresponse, contact
 
     def getresponse(self):
-        return _Response(self._getresponse())
+        return _Response(self._getresponse(), self._contact)
 
 
 def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=None, stamp=_stamp, now=_now):
     """The start/resume caller holds both nonblocking directory locks. Without `sleep`,
-    waits end early when the run stops, so an interrupt drains promptly."""
+    waits end early when the run stops. A stopping run ends each transfer at its next read
+    and records what arrived before the interrupt leaves this call."""
     members = verified_members(journal)
     with worker_for(journal.plan.source, journal.bounds.max_requests) as worker:
         expansion = Reconciliation(journal, worker) if worker else None
@@ -143,7 +172,7 @@ def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=None, st
 
 
 class _Stopped(Exception):
-    """A paced start abandoned because the run is stopping; its attempt stays open."""
+    """A paced start abandoned because the run is stopping."""
 
 
 class _TooLate(Exception):
@@ -195,8 +224,8 @@ class _Pacing:
         self.next_start[host] = slot + interval
         return slot
 
-    def seam(self, answering, deadline):
-        """A seam for one attempt, which appends each host it contacts to `answering`."""
+    def seam(self, contact, deadline):
+        """A seam for one attempt, which notes each host it contacts on `contact`."""
         def connect(approved, timeout):
             host = approved.host
             interval = max(self.min_interval, float(self.intervals.get(host, 0)))
@@ -217,8 +246,8 @@ class _Pacing:
                         self.next_start[host] = max(self.next_start[host], now + interval)
                         break
                     slot = self._reserve(host, interval, deadline)
-            answering.append(host)
-            return _Connection(self.transport.connect(approved, timeout))
+            contact.hosts.append(host)
+            return _Connection(self.transport.connect(approved, timeout), contact)
         return UrlSeam(self.transport.resolve, connect)
 
     def block(self, host, seconds):
@@ -348,14 +377,14 @@ class _Run:
                 j.append("attempt-open", seq=seq, started_at=self.stamp())
                 request = j.requests[seq - 1]
                 bound = min(policy.max_response_bytes, policy.max_total_bytes - self.total)
-            answering, held, scratch = [], request.partial, j.path / "scratch"
+            contact, held, scratch = _Contact(self.stop), request.partial, j.path / "scratch"
             try:
                 result = retrieve_resumable(request.seed.url, RetrievalBounds(policy.timeout_seconds, bound, 5),
-                                            self.pacing.seam(answering, retries.deadline), scratch, partial=held)
-            except _Stopped:
-                return
-            except _TooLate:
-                self._interrupt(seq, held)
+                                            self.pacing.seam(contact, retries.deadline), scratch, partial=held)
+            except (_Stopped, _TooLate):
+                with self.lock:
+                    if not self.closed:
+                        j.append("attempt-close", seq=seq, **_interrupted(held))
                 return
             outcome = result.outcome
             fresh = scratch / result.partial.name if result.partial and result.partial != held else None
@@ -364,9 +393,9 @@ class _Run:
             asked, wait_row = 0, {}
             if isinstance(outcome, Failed) and outcome.retry_after is not None:
                 asked = min(outcome.retry_after, _LONGEST_WAIT)
-                self.pacing.block(answering[-1], asked)
+                self.pacing.block(contact.hosts[-1], asked)
                 until = self.now() + timedelta(seconds=asked)
-                wait_row["wait"] = {"host": answering[-1], "until": until.isoformat()}
+                wait_row["wait"] = {"host": contact.hosts[-1], "until": until.isoformat()}
             with self.lock:
                 if self.closed:
                     if isinstance(outcome, Retrieved):
@@ -374,8 +403,11 @@ class _Run:
                     elif fresh:
                         fresh.unlink()
                     return
-                close = {"completed_at": self.stamp(), **self._close(request, result)}
-                if close["outcome"] != "fetched":
+                if contact.cut:
+                    close = _interrupted(result.partial)
+                else:
+                    close = {"completed_at": self.stamp(), **self._close(request, result)}
+                if close["outcome"] in ("failed", "not-attempted"):
                     failed = request.transition("attempt-close", close, policy.attempts)
                     if retries.failed(request, failed, asked) and failed.stop != "refused":
                         close["stop"] = "retry-time"
@@ -386,13 +418,6 @@ class _Run:
             if after.state != "pending":
                 return
             self.sleep(retries.delay)
-
-    def _interrupt(self, seq, held):
-        """Close an attempt the run gave up, which is no failure of the server's."""
-        with self.lock:
-            if not self.closed:
-                saved = {"partial": partial_row(held)} if held else {}
-                self.journal.append("attempt-close", seq=seq, outcome="interrupted", **saved)
 
     def _close(self, request, attempt: ResumeResult) -> dict:
         """The attempt-close fields; installs a fetched object. Called under the lock."""
