@@ -16,6 +16,8 @@ class AcquisitionBounds:
     min_interval_ms: int = 1_000
     backoff_ms: int = 1_000
     max_in_flight: int = 1
+    max_retry_seconds: int = 1800
+    timeout_seconds: int = 60
 
     def __post_init__(self):
         for field in fields(self):

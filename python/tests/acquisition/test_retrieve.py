@@ -356,3 +356,16 @@ def test_a_refused_first_hop_is_recorded_not_attempted(certified_work):
                      sleep=lambda seconds: None, stamp=lambda: "t")
     attempt, = j.requests[0].attempts
     assert (j.requests[0].state, attempt.outcome, attempt.failure) == ("failed", "not-attempted", "non-public-address")
+
+
+def test_each_connection_gets_the_sets_own_timeout(certified_work):
+    j = Journal.create(certified_work, RAW, AcquisitionBounds(timeout_seconds=7), protected=())
+    timeouts = []
+
+    def connect(hop, timeout):
+        timeouts.append(timeout)
+        return Connection(Response(200, b"ok", {}))
+
+    with locked_directory(j.path, "set-busy"):
+        retrieve_set(j, seam=UrlSeam(lambda host, port: ["1.1.1.1"], connect), sleep=lambda seconds: None)
+    assert timeouts == [7]

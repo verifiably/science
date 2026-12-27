@@ -231,7 +231,7 @@ class _Run:
                 bound = min(policy.max_response_bytes, policy.max_total_bytes - self.total)
             answering = []
             try:
-                result = retrieve(request.seed.url, RetrievalBounds(60, bound, 5), self.pacing.seam(answering),
+                result = retrieve(request.seed.url, RetrievalBounds(policy.timeout_seconds, bound, 5), self.pacing.seam(answering),
                                   j.path / "scratch")
             except _Stopped:
                 return

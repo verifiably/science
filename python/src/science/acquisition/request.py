@@ -22,6 +22,7 @@ class RequestState:
     digest: str | None = None
     size: int | None = None
     expanded: bool = False
+    stop: str | None = None  # why a failed request stopped: "refused" or "attempts"
 
     def history(self) -> tuple[Attempt, ...]:
         if self.opened is None:
@@ -34,7 +35,7 @@ class RequestState:
 
     def transition(self, event: str, payload: dict, limit: int) -> RequestState:
         if event == "budget-renewed" and self.state == "failed" and not payload:
-            return replace(self, state="pending", failures=0)
+            return replace(self, state="pending", failures=0, stop=None)
         if event == "expanded" and self.state == "fetched" and not self.expanded and not payload:
             return replace(self, expanded=True)
         if self.state != "pending":
@@ -76,4 +77,5 @@ class RequestState:
         deterministic = (outcome == "not-attempted" and failure != "unresolvable"
                          or failure == "redirect-refused" and redirect != "unresolvable")
         failures = self.failures + 1
-        return replace(result, failures=failures, state="failed" if deterministic or failures >= limit else "pending")
+        stop = "refused" if deterministic else "attempts" if failures >= limit else None
+        return replace(result, failures=failures, state="failed" if stop else "pending", stop=stop)

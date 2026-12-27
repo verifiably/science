@@ -7,6 +7,8 @@ from dataclasses import fields, replace
 from pathlib import Path
 
 from science.acquisition.bounds import AcquisitionBounds
+from science.acquisition.export import export_set
+from science.acquisition.file_rows import file_rows
 from science.acquisition.imported import import_status
 from science.acquisition.journal import Journal, locked_directory, prepare_root, set_directory, validate_root
 from science.acquisition.plan import parse_plan
@@ -24,6 +26,7 @@ def add_local_parsers(subparsers):
                  "resume": "Continue retrieval from a set journal",
                  "status": "Show request states and accepted dataset references"}
     summaries["check"] = "Check an accepted acquisition against its held evidence"
+    summaries["export"] = "Copy a set's verified files to a new local directory"
     for verb, summary in summaries.items():
         parser = subparsers.add_parser(verb, help=summary)
         parser.set_defaults(command="acquire-" + verb)
@@ -36,11 +39,19 @@ def add_local_parsers(subparsers):
             parser.add_argument("--report", required=True)
         else:
             parser.add_argument("--set", required=True)
+        if verb == "status":
+            parser.add_argument("--files", action="store_true", help="List every file with its state and last failure.")
+        elif verb == "export":
+            parser.add_argument("--to", required=True, type=Path, help="New external directory with an existing parent.")
+            parser.add_argument("--allow-missing", action="store_true",
+                                help="Export the fetched files of an incomplete set and list the rest.")
 
 
-def _status(ops, token):
+def _status(ops, token, *, files=False):
     path = set_directory(ops, token)
     if (path / "import.json").is_file():
+        if files:
+            raise Refused(Refusal("invalid-input", "an imported set has no request rows for --files"))
         meta, receipt = import_status(path)
         return {**{key: meta[key] for key in ("fetched", "failed", "abandoned", "bytes")},
                 "set": token, "active": 0, "pending": 0, **(receipt or {})}
@@ -67,6 +78,8 @@ def _status(ops, token):
     for seq, request in enumerate(j.requests, 1):
         state = "active" if seq in j.live else request.state
         counts[state] += 1
+    if files:
+        detail["files"] = file_rows(j)
     return {"set": token, **detail, **counts, "bytes": sum(r.size or 0 for r in j.requests), **(j.receipt or {})}
 
 
@@ -77,10 +90,13 @@ def operate(args):
         from science.config import ReadContext
         print(json.dumps(check_report(ReadContext.open_detached(cfg), args.report), sort_keys=True))
         return
+    if args.command == "acquire-export":
+        print(json.dumps(export_set(cfg, args.set, args.to, allow_missing=args.allow_missing), sort_keys=True))
+        return
     ops, protected = cfg.acquisition_roots()
     if args.command == "acquire-status":
         validate_root(ops, protected)
-        print(json.dumps(_status(ops, args.set), sort_keys=True))
+        print(json.dumps(_status(ops, args.set, files=args.files), sort_keys=True))
         return
     if args.command == "acquire-start":
         overrides = {f.name: getattr(args, f.name) for f in fields(AcquisitionBounds) if getattr(args, f.name) is not None}
