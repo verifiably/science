@@ -159,7 +159,8 @@ def test_a_failure_that_arrives_with_the_stop_is_still_that_failure(certified_wo
     assert told(journal)["a"] == ("pending", None, ["failed"]) and journal.requests[0].attempts[0].status == 503
 
 
-def test_a_second_interrupt_writes_no_row_and_keeps_the_journalled_partial(certified_work, runs, monkeypatch):
+@pytest.mark.parametrize("arrives", ["in part", "whole"])
+def test_a_second_interrupt_writes_no_row_and_keeps_the_journalled_partial(certified_work, runs, monkeypatch, arrives):
     from concurrent.futures import ThreadPoolExecutor
 
     class Impatient(ThreadPoolExecutor):
@@ -170,9 +171,11 @@ def test_a_second_interrupt_writes_no_row_and_keeps_the_journalled_partial(certi
     journal = dropped(certified_work)
     held, rows = journal.requests[0].partial, len(closes(journal))
     released = threading.Event()
+    origin = Origin(BODY)
+    last = 1 if arrives == "in part" else -(-(len(BODY) - held.size) // READ)
     monkeypatch.setattr(module, "ThreadPoolExecutor", Impatient)
     with pytest.raises(KeyboardInterrupt):
-        serve(journal, {"a": during_read(1, Origin(BODY), lambda: (signalled(runs), released.wait(10)))})
+        serve(journal, {"a": during_read(last, origin, lambda: (signalled(runs), released.wait(10)))})
     assert len(scratch(journal)) == 2
     released.set()
     until(lambda: not any(thread.name.startswith("ThreadPoolExecutor") for thread in threading.enumerate()))
