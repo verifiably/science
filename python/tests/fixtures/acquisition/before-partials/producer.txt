@@ -1,0 +1,86 @@
+An acquisition set retrieved by Science 510ffef4, before attempt-close rows could
+carry `partial`, `stop` or `wait` and before `bounds.json` held `max_retry_seconds`
+or `timeout_seconds`. It holds, in order: a fetched file, a 404 retried until its
+three attempts ran out, a redirect refused as non-https, and a file reset once and
+then left with an attempt that never closed.
+
+`fold.json` is what that version folded the journal to. `log.jsonl` is the canonical
+log it rendered after `partial` and `abandoned` rows for the pending request.
+
+Never regenerate it with later code. It was made from `python/` at 510ffef4 with
+`uv run --frozen python generate.py <this directory> <empty work directory>`, where
+generate.py is:
+
+    import json
+    import secrets
+    import shutil
+    import sys
+    from io import BytesIO
+    from pathlib import Path
+
+    from beliefs.holdings.acquisition_log import render_acquisition_log
+    from beliefs.holdings.transport import UrlSeam
+    from science.acquisition.bounds import AcquisitionBounds
+    from science.acquisition.journal import Journal, locked_directory
+    from science.acquisition.retrieve import retrieve_set
+
+    fixture, work = Path(sys.argv[1]), Path(sys.argv[2])
+    secrets.token_hex = lambda size: "0123456789abcdef" * 2
+    PLAN = {"title": "before partials", "locator": "accession:x", "resources": [
+        {"name": name, "url": f"https://{name}.example.org/file"} for name in ("fetched", "missing", "refused", "cut")]}
+    SCRIPT = {"fetched": [(200, b"kept", {"Content-Length": "4", "ETag": '"v1"'})],
+              "missing": [(404, b"", {})] * 3,
+              "refused": [(302, b"", {"Location": "http://refused.example.org/file"})],
+              "cut": [ConnectionResetError(), RuntimeError("the process ends here")]}
+
+
+    class Response(BytesIO):
+        def __init__(self, status, data, headers):
+            super().__init__(data)
+            self.status, self.headers = status, headers
+
+        def getheader(self, name):
+            return {key.lower(): value for key, value in self.headers.items()}.get(name.lower())
+
+
+    class Connection:
+        def __init__(self, reply):
+            self.reply = reply
+
+        def request(self, method, target, headers):
+            pass
+
+        def getresponse(self):
+            if isinstance(self.reply, Exception):
+                raise self.reply
+            return Response(*self.reply)
+
+        def close(self):
+            pass
+
+
+    ticks = iter(range(100))
+    journal = Journal.create(work, json.dumps(PLAN).encode(), AcquisitionBounds(), protected=())
+    with locked_directory(journal.path, "set-busy"):
+        try:
+            retrieve_set(journal, seam=UrlSeam(lambda host, port: ["1.1.1.1"],
+                                               lambda hop, timeout: Connection(SCRIPT[hop.host.split(".")[0]].pop(0))),
+                         monotonic=lambda: 0.0 + next(ticks) * 1000, sleep=lambda seconds: None,
+                         stamp=lambda: f"2026-12-27T00:00:{next(ticks):02}+00:00")
+        except RuntimeError as stopped:
+            print("stopped:", stopped)
+    for name in ("plan.json", "bounds.json", "journal.v1"):
+        shutil.copyfile(journal.path / name, fixture / name)
+    shutil.copytree(journal.path / "objects", fixture / "objects")
+    reopened = Journal.open(work, journal.path.name)
+    fold = [{"member": r.seed.name, "state": r.state, "failures": r.failures, "size": r.size, "digest": r.digest,
+             "expanded": r.expanded, "opened": r.opened,
+             "attempts": [[a.started_at, a.completed_at, a.outcome, a.status, a.failure] for a in r.history()]}
+            for r in reopened.requests]
+    (fixture / "fold.json").write_text(json.dumps(fold, indent=1) + "\n")
+    with locked_directory(journal.path, "set-busy"):
+        reopened.append("partial")
+        for seq, request in enumerate(reopened.requests, 1):
+            if request.state == "pending":
+                reopened.append("abandoned", seq=seq)
+    (fixture / "log.jsonl").write_bytes(render_acquisition_log(reopened.acquisition_log()))
