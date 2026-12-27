@@ -19,6 +19,8 @@ def _row(seq, request, live):
             row["status"] = last.status
     if request.state == "failed":
         row["stopped"] = request.stop
+    if request.partial is not None:
+        row["saved_bytes"] = request.partial.size
     return row
 
 

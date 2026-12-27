@@ -4,6 +4,7 @@ import json
 import sys
 from collections import Counter
 from dataclasses import fields, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 from science.acquisition.bounds import AcquisitionBounds
@@ -80,6 +81,8 @@ def _status(ops, token, *, files=False):
         counts[state] += 1
     if files:
         detail["files"] = file_rows(j)
+        if waiting := {host: until.isoformat() for host, until in j.waits.items() if until > datetime.now(UTC)}:
+            detail["waiting"] = waiting
     return {"set": token, **detail, **counts, "bytes": sum(r.size or 0 for r in j.requests), **(j.receipt or {})}
 
 

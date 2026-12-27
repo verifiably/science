@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from beliefs.holdings.acquisition_log import render_acquisition_log
 from beliefs.identity import v1
 from science import local_export
 from science.acquisition.bounds import AcquisitionBounds
@@ -212,6 +213,27 @@ def test_status_files_names_each_request(config):
     }
 
 
+def test_status_files_reports_saved_bytes_stops_and_unexpired_waits(config, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+    from test_journal import partial
+    journal = create(config, "refused", "slow", "cut")
+    long_past, ahead = (datetime.now(UTC) + timedelta(hours=hours) for hours in (-1, 5))
+    fail(journal, 1, failure="status", status=403, stop="refused")
+    fail(journal, 2, failure="status", status=503, stop="retry-time", partial=partial(9),
+         wait={"host": "x.org", "until": ahead.isoformat()})
+    fail(journal, 3, failure="status", status=503, wait={"host": "past.org", "until": long_past.isoformat()})
+    journal.append("attempt-open", seq=3, started_at="start")
+    journal.append("attempt-close", seq=3, outcome="interrupted", partial=partial(7))
+    listed = _status(config.operations_root, journal.path.name, files=True)
+    assert listed["waiting"] == {"x.org": ahead.isoformat()}
+    assert [(row["state"], row.get("stopped"), row.get("saved_bytes"), row["attempts"]) for row in listed["files"]] == [
+        ("failed", "refused", None, 1), ("failed", "retry-time", 9, 1), ("pending", None, 7, 2)]
+    assert listed["files"][2]["status"] == 503  # the last attempt that failed, not the interrupted one
+    assert "waiting" not in _status(config.operations_root, journal.path.name)
+    quiet = create(config, "a")
+    assert "waiting" not in _status(config.operations_root, quiet.path.name, files=True)
+
+
 def test_status_files_refuses_an_imported_set(config):
     imported = config.operations_root / "acquisitions" / ("9" * 32)
     imported.mkdir(parents=True)
@@ -247,8 +269,24 @@ def before_partials(work):
 def test_a_set_from_before_the_new_settings_opens_with_their_defaults(certified_work):
     journal = Journal.open(certified_work, before_partials(certified_work))
     assert (journal.bounds.max_retry_seconds, journal.bounds.timeout_seconds) == (1800, 60)
-    assert [row["state"] for row in _status(certified_work, journal.path.name, files=True)["files"]] == [
-        "fetched", "failed", "failed", "pending"]
+    rows = _status(certified_work, journal.path.name, files=True)["files"]
+    assert [(row["state"], row.get("stopped")) for row in rows] == [
+        ("fetched", None), ("failed", "attempts"), ("failed", "refused"), ("pending", None)]
+
+
+def test_a_journal_from_before_folds_unchanged(certified_work):
+    token = before_partials(certified_work)
+    row_bytes = (certified_work / "acquisitions" / token / "journal.v1").read_bytes()
+    journal = Journal.open(certified_work, token, repair=True)
+    fold = [{"member": r.seed.name, "state": r.state, "failures": r.failures, "size": r.size, "digest": r.digest,
+             "expanded": r.expanded, "opened": r.opened,
+             "attempts": [[a.started_at, a.completed_at, a.outcome, a.status, a.failure] for a in r.history()]}
+            for r in journal.requests]
+    assert fold == json.loads((FIXTURE / "fold.json").read_bytes())
+    assert (journal.path / "journal.v1").read_bytes() == row_bytes and journal.waits == {}
+    journal.append("partial")
+    journal.append("abandoned", seq=4)
+    assert render_acquisition_log(journal.acquisition_log()) == (FIXTURE / "log.jsonl").read_bytes()
 
 
 def test_a_stop_signal_during_the_copy_leaves_no_staging_directory(config, tmp_path, certified_work, monkeypatch):

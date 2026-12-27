@@ -12,6 +12,7 @@ import stat
 import tempfile
 from contextlib import contextmanager
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 from atoms.fs.volume import read_mountinfo, resolve_mount_entry
@@ -120,6 +121,17 @@ def _planned(seq, seed):
     return row
 
 
+def _wait(payload):
+    """The host and the UTC time a refused attempt was told to wait until."""
+    value = payload.pop("wait")
+    if payload.get("failure") != "status" or not isinstance(value, dict) or value.keys() != {"host", "until"}:
+        raise ValueError("wait belongs to a refused status and names a host and a time")
+    host, until = value["host"], datetime.fromisoformat(value["until"])
+    if not isinstance(host, str) or not host or until.tzinfo is None:
+        raise ValueError("wait needs a host and a time with its zone")
+    return host, until.astimezone(UTC)
+
+
 class Journal:
     def __init__(self, path: Path, plan: AcquisitionPlan, bounds: AcquisitionBounds):
         self.path, self.plan, self.bounds = path, plan, bounds
@@ -132,7 +144,9 @@ class Journal:
         self.partial = False
         self.binding = None
         self.receipt = None
+        self.waits = {}  # the latest time each host asked us to wait until
         self.live = frozenset()
+        self._unusable = False
         self._marker = None
         self._opened = {}
 
@@ -265,7 +279,11 @@ class Journal:
         if event == "attempt-open" and parent and not self.requests[parent - 1].expanded:
             raise ValueError("attempt before parent expansion closed")
         payload = {key: value for key, value in row.items() if key not in ("event", "seq")}
+        wait = _wait(payload) if event == "attempt-close" and "wait" in payload else None
         self.requests[seq - 1] = self.requests[seq - 1].transition(event, payload, self.bounds.attempts)
+        if wait:
+            host, until = wait
+            self.waits[host] = max(until, self.waits.get(host, until))
         if event == "attempt-open":
             self.open_positions[seq] = self.position + 1
         else:
@@ -301,11 +319,16 @@ class Journal:
         return frozenset()
 
     def append(self, event, **payload):
-        """The caller owns the set lock. An I/O error ends the operation; reopen for recovery."""
+        """The caller owns the set lock. A write that does not finish can leave a torn row, so
+        this journal then accepts no more; reopen it for recovery."""
+        if self._unusable:
+            raise _invalid("an earlier journal write did not finish; resume the set to recover it")
         row = {"event": event, **payload}
+        self._unusable = True
         try:
             self._apply(row)
         except (ValueError, TypeError, KeyError, MalformedRecord) as exc:
+            self._unusable = False
             raise _invalid(f"journal line {self.position + 1}: {exc}") from exc
         with (self.path / "journal.v1").open("ab") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX)
@@ -319,6 +342,7 @@ class Journal:
                     self._opened.pop(row["seq"], None)
                 self._write_marker()
         self.position += 1
+        self._unusable = False
 
     def acquisition_log(self):
         identity = self.plan.source.get("traversal_identity")
