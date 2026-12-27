@@ -18,6 +18,7 @@ from science.acquisition import operator
 from science.acquisition import retrieve as module
 from science.acquisition.journal import Journal
 from science.cli import main
+from science.refusal import Refusal, Refused
 from science.stop import interrupts_held, stop_signals_exit
 from test_config import write_config
 from test_partials import BODY, READ, closes, dropped, reopened, scratch, scripted_run, serve, stored
@@ -26,6 +27,16 @@ from test_retrieve import until
 from test_traversal import fetched
 
 STOPS = {signal.SIGINT: KeyboardInterrupt, signal.SIGTERM: SystemExit, signal.SIGHUP: SystemExit}
+
+
+@pytest.fixture(autouse=True)
+def usual_handlers():
+    """The suite may run where these are ignored: a shell's background job, or under nohup."""
+    usual = {signal.SIGINT: signal.default_int_handler, signal.SIGTERM: signal.SIG_DFL, signal.SIGHUP: signal.SIG_DFL}
+    before = {number: signal.signal(number, handler) for number, handler in usual.items()}
+    yield
+    for number, handler in before.items():
+        signal.signal(number, handler)
 
 
 @pytest.fixture
@@ -85,7 +96,6 @@ def test_a_stop_during_a_journal_write_keeps_every_partial(certified_work, runs,
     def fsync_then_stop(descriptor):
         if (threading.current_thread() is threading.main_thread() and not stopped
                 and os.readlink(f"/proc/self/fd/{descriptor}").endswith("journal.v1")):
-            until(reading.is_set)
             stopped.append(1)
             os.kill(os.getpid(), signum)
         fsync(descriptor)
@@ -93,7 +103,7 @@ def test_a_stop_during_a_journal_write_keeps_every_partial(certified_work, runs,
     monkeypatch.setattr(journal_module.os, "fsync", fsync_then_stop)
     middle = during_read(1, Origin(BODY), lambda: (reading.set(), until(runs[-1].stop.is_set)))
     with pytest.raises(STOPS[signum]), stop_signals_exit():
-        serve(journal, {"y": Origin(b"ok"), "x": middle})
+        serve(journal, {"y": lambda headers: (until(reading.is_set), Origin(b"ok")(headers))[1], "x": middle})
     assert stopped
     journal = reopened(journal)
     assert journal.requests[0].expanded and told(journal)["a"] == ("pending", None, ["interrupted"])
@@ -145,6 +155,22 @@ def test_a_stop_during_a_wait_keeps_the_partial(certified_work, asleep, outcomes
     journal = reopened(journal)
     assert told(journal)["a"] == ("pending", None, outcomes)
     assert journal.requests[1].partial.size == READ and scratch(journal) == [journal.requests[1].partial.name]
+
+
+def test_an_interrupt_while_a_worker_starts_still_waits_for_it(certified_work, runs, monkeypatch):
+    """The pool registers a worker only once its thread has started."""
+    start = threading.Thread.start
+
+    def start_then_interrupt(thread):
+        start(thread)
+        if thread.name.startswith("ThreadPoolExecutor"):
+            os.kill(os.getpid(), signal.SIGINT)
+
+    monkeypatch.setattr(threading.Thread, "start", start_then_interrupt)
+    journal = create(certified_work, {"a": "https://x.org/a"})
+    with pytest.raises(KeyboardInterrupt):  # the pause gives a run that does not wait time to end first
+        serve(journal, {"x": during_read(1, Origin(BODY), lambda: (until(runs[-1].stop.is_set), time.sleep(0.2)))})
+    assert told(journal)["a"] == ("pending", None, ["interrupted"])
 
 
 def test_a_failure_that_arrives_with_the_stop_is_still_that_failure(certified_work, runs):
@@ -246,6 +272,31 @@ def test_an_interrupted_command_exits_with_its_closing_line_alone(certified_work
     assert caught.type is SystemExit and caught.value.code == 130 and "1 pending" in err and err.count("\n") == 1 and len(out.strip()) == 32
 
 
+def test_a_second_sigterm_still_ends_the_drain(certified_work, runs):
+    journal = create(certified_work, {"a": "https://x.org/a"})
+    previous, seen = signal.signal(signal.SIGTERM, lambda *_: seen.append(1)), []
+    try:
+        with pytest.raises(SystemExit), stop_signals_exit(ignore_hangup_once_stopping=True):
+            serve(journal, {"x": during_read(1, Origin(BODY), lambda: (
+                signalled(runs, signal.SIGTERM), signal.raise_signal(signal.SIGTERM)))})
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+    assert seen == [1]  # it reached the handler that was there before, by default the one that kills
+
+
+@pytest.mark.parametrize("fault, code", [
+    (OSError("no space left"), "internal-error"), (Refused(Refusal("expansion-refused", "drift")), "expansion-refused")])
+def test_a_run_that_ends_in_an_error_still_says_what_is_left(certified_work, offline, monkeypatch, capsys, fault, code):
+    def fail(journal):
+        raise fault
+
+    monkeypatch.setattr(operator, "retrieve_set", fail)
+    assert main(command(certified_work, "start", "--plan", planned(certified_work, a="https://a.org/a"))) != 0
+    lines = capsys.readouterr().err.splitlines()
+    assert "1 pending" in lines[0] and "science acquire resume" in lines[0]
+    assert len(lines) == 2 and f'"code":"{code}"' in lines[1]
+
+
 SLOW_BODY = BODY[:READ] * 200
 
 
@@ -253,9 +304,10 @@ def slow_download(config, plan):
     """The child process: one response that arrives slowly, announced on stderr once it is under way."""
     class Slow(FramedResponse):
         def read(self, amount=-1):
-            time.sleep(0.02)
-            if len(self.reads) == 3:
+            under_way = len(self.reads) == 3
+            if under_way:
                 print("reading", file=sys.stderr, flush=True)
+            time.sleep(1 if under_way else 0.02)
             return super().read(amount)
 
     answer = Slow(data=SLOW_BODY, headers={"ETag": '"v1"'})
@@ -264,7 +316,11 @@ def slow_download(config, plan):
     return main(["acquire", "start", "--config", config, "--plan", plan])
 
 
-def test_sigterm_stops_a_real_process_and_its_set_resumes(certified_work):
+@pytest.mark.parametrize("signals, reader", [
+    ([signal.SIGTERM], "open"), ([signal.SIGHUP, signal.SIGHUP], "open"), ([signal.SIGTERM, signal.SIGHUP], "open"),
+    ([signal.SIGHUP, signal.SIGHUP], "gone")], ids=["terminate", "hang-up-twice", "terminate-then-hang-up", "no-reader"])
+def test_a_real_process_stops_and_its_set_resumes(certified_work, signals, reader):
+    """A closed terminal sends SIGHUP twice, from the shell and from the kernel, and takes stderr with it."""
     config = write_config(certified_work)
     home = certified_work / "home"
     home.mkdir()
@@ -276,14 +332,21 @@ def test_sigterm_stops_a_real_process_and_its_set_resumes(certified_work):
             assert select.select([child.stderr], [], [], 40)[0], "the child did not start reading"
             first = child.stderr.readline()
             assert first == b"reading\n", first + child.stderr.read()
-            child.send_signal(signal.SIGTERM)
+            if reader == "gone":
+                child.stderr.close()
+                child.stderr = None
+            for signum in signals:
+                child.send_signal(signum)
+                time.sleep(0.1)  # each arrives by itself, during the one-second read
             out, err = child.communicate(timeout=20)
         finally:
             if child.poll() is None:
                 child.kill()
-    assert child.returncode == 128 + signal.SIGTERM, err
+    assert child.returncode == 128 + signals[0], err
     token = out.decode().strip()
-    assert len(token) == 32 and b"1 pending" in err and err.count(b"\n") == 1
+    assert len(token) == 32
+    if reader == "open":
+        assert b"1 pending" in err and err.count(b"\n") == 1
     journal = Journal.open(certified_work / "ops", token, repair=True)
     assert told(journal)["a"] == ("pending", None, ["interrupted"])
     size = journal.requests[0].partial.size
@@ -332,4 +395,5 @@ def test_a_hold_does_nothing_off_the_main_thread():
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)  # the suite may run under nohup, which ignores it
     sys.exit(slow_download(*sys.argv[1:]))

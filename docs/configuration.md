@@ -176,9 +176,10 @@ Two members with identical bytes count twice toward the logical set size.
 | `timeout_seconds` | 60 | seconds of silence before an attempt fails |
 
 `min_interval_ms` and `backoff_ms` accept zero. The other settings require
-positive integers. Progress is 1 MiB more saved. A set created before the last
-two settings existed uses their defaults. See
-[acquisitions](commands.md#acquisitions) for how the limits work together.
+positive integers, and `timeout_seconds` is at most 2147483. Progress is 1 MiB
+more saved. A set created before the last two settings existed uses their
+defaults. See [acquisitions](commands.md#acquisitions) for how the limits work
+together.
 
 For imports, the service also accepts `[acquire].max_import_evidence_bytes`,
 a positive integer with a default of 67,108,864 bytes (64 MiB). It counts

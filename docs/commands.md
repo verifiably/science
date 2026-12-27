@@ -1029,9 +1029,11 @@ A dropped transfer keeps the bytes that arrived, and the next attempt asks the
 server for the rest. The server must be able to confirm that the file has not
 changed, through a strong `ETag` or, without one, a `Last-Modified` time at least
 60 seconds before the response's `Date`. Otherwise the next attempt starts from
-zero. Saved bytes survive `resume`, are
-checked before they are used, and are removed when the set is sealed. A
-continued file needs disk space for its earlier bytes and the new copy together.
+zero. It also starts from zero after a TLS error partway through a response,
+because the bytes received on that connection cannot be trusted. Saved bytes
+survive `resume`, are checked before they are used, and are removed when the set
+is sealed. A continued file needs disk space for its earlier bytes and the new
+copy together.
 
 Three limits decide when a file stops being retried. `attempts` counts failures
 in a row, `max_retry_seconds` limits the time spent retrying one file, and
@@ -1049,9 +1051,11 @@ slept through.
 
 Ctrl-C, SIGTERM or a closed terminal ends each transfer at its next read of up
 to 64 KiB, or at the end of its current connection step, and keeps its bytes.
-The files stay pending and the stop is not counted as a failure. When a run ends
-with anything left to fetch, it prints one line on standard error with the
-counts, the `resume` command and any host still waiting.
+The files stay pending and the stop is not counted as a failure. A second Ctrl-C
+or SIGTERM gives up the transfers still in progress. However a run ends, if
+anything is left to fetch it prints one line on standard error with the counts,
+the `resume` command and any host still waiting. A refusal's JSON follows that
+line.
 
 `science acquire status --set TOKEN` reports counts and logical bytes. Add
 `--files` for one row per file: its state, attempts, last failure and HTTP
@@ -1081,11 +1085,10 @@ or sets whose acceptance has started. Use `export-dataset` for a sealed one. If
 the directory's parent moves or the last cleanup step fails, export reports
 `outcome-unknown`, and the complete files may be at the destination.
 
-Use `science acquire seal --set TOKEN` through the attended service. Restart a
-service started under an earlier Science before it seals a set with saved
-partials, recorded waits or stopped transfers. The earlier version cannot read
-those journal rows and refuses the set. Add
-`--accept-partial` to accept verified members alongside recorded failures and
+Use `science acquire seal --set TOKEN` through the attended service. A service
+started under a Science without `max_retry_seconds` refuses every set that this
+version creates, and can refuse an older set that this version has resumed.
+Restart that service first. Add `--accept-partial` to accept verified members alongside recorded failures and
 abandon the remaining pending requests. At least one member must be held. A
 finished set's status includes its dataset address and acquisition report.
 To accept an external program's converted log, use `science acquire import

@@ -338,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise Refused(Refusal("handle-mode", "Local acquisition work is unavailable in handle mode"))
             from science.acquisition.operator import operate
             try:
-                with stop_signals_exit():
+                with stop_signals_exit(ignore_hangup_once_stopping=True):
                     operate(namespace)
             except KeyboardInterrupt:
                 # The run has already said what is left; a traceback would bury it.

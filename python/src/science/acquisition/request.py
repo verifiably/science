@@ -22,10 +22,7 @@ def partial_row(partial: PartialDownload) -> dict:
 def _saved(payload: dict) -> PartialDownload | None:
     if "partial" not in payload:
         return None
-    value = payload["partial"]
-    if not isinstance(value, dict):
-        raise ValueError("partial must be an object")
-    return PartialDownload(**{"total": None, "date": None, **value})
+    return PartialDownload(**{"total": None, "date": None, **payload["partial"]})
 
 
 @dataclass(frozen=True)

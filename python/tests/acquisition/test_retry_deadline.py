@@ -160,16 +160,23 @@ def another_worker_is_told_to_wait(asleep):
     def scenario(work):
         journal = create(work, {"ok": "https://y.org/ok", "asked": "https://x.org/asked", "a": "https://x.org/a"},
                          max_retry_seconds=60, max_in_flight=2, politeness={"x.org": 5} if asleep == "slot" else None)
-        sleeping = threading.Event()
+        contacted, sleeping = threading.Event(), threading.Event()
 
         def on_sleep():
             sleeping.set()
             until(lambda: journal.requests[1].state == "failed")
 
+        def hold(path):
+            if path == "/asked":
+                contacted.set()
+                until(sleeping.is_set)
+            elif path == "/ok":
+                until(contacted.is_set)  # /a starts after it, so /asked has taken the host's first slot
+
         replies = {"/ok": [(200, b"ok", {})], "/asked": [(429, b"", {"Retry-After": "3600"})]}
         if asleep == "backoff":
             replies["/a"] = [(503, b"", {})]
-        Server(ThreadClock(on_sleep), replies, lambda path: path == "/asked" and until(sleeping.is_set)).serve(journal)
+        Server(ThreadClock(on_sleep), replies, hold).serve(journal)
         return journal
     return scenario
 

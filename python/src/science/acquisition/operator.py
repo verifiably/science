@@ -1,6 +1,7 @@
 """Sessionless local operations for starting, resuming and inspecting a set."""
 
 import json
+import os
 import shlex
 import sys
 from collections import Counter
@@ -68,7 +69,12 @@ def _print_rest(journal, config):
         told.append(f"{unexpanded} responses still to expand")
     told += [f"{host} asked us to wait until {until.isoformat(timespec='seconds')}"
              for host, until in sorted(_waiting(journal).items())]
-    print(f"{'; '.join(told)}. Continue with: {shlex.join(resume)}", file=sys.stderr)
+    try:
+        print(f"{'; '.join(told)}. Continue with: {shlex.join(resume)}", file=sys.stderr, flush=True)
+    except OSError:
+        # Nobody is left to read it, as when the terminal closed. Without this, writing it
+        # again at exit would replace the run's exit code.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stderr.fileno())
 
 
 def _status(ops, token, *, files=False):
@@ -150,7 +156,5 @@ def operate(args):
                 print(token, flush=True)
             try:
                 retrieve_set(journal)
-            except (KeyboardInterrupt, SystemExit):
+            finally:
                 _print_rest(journal, args.config)
-                raise
-            _print_rest(journal, args.config)

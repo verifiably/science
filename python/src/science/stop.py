@@ -18,7 +18,7 @@ _hold = {"active": False, "pending": None}
 
 
 @contextmanager
-def stop_signals_exit():
+def stop_signals_exit(*, ignore_hangup_once_stopping=False):
     """Turn a stop signal into `SystemExit` in the main thread, so the
     launcher's `finally` blocks run: the socket it bound is unlinked and its
     session ledgers `session-close`. The default action kills the process
@@ -33,10 +33,16 @@ def stop_signals_exit():
     A signal already ignored (`SIG_IGN`) — as SIGHUP is when a launcher is
     started under `nohup` — is left ignored rather than overridden: a
     launcher that used to survive its terminal closing must keep surviving
-    it."""
+    it.
+
+    Closing a terminal sends SIGHUP twice, from the shell and from the kernel.
+    With `ignore_hangup_once_stopping`, a SIGHUP after the first stop signal is
+    ignored, so that cleanup which takes a while can finish. A second SIGTERM
+    still stops the process."""
     def stop(signum, frame):
         for number, handler in previous.items():
-            signal.signal(number, handler)
+            ignored = ignore_hangup_once_stopping and number == signal.SIGHUP
+            signal.signal(number, signal.SIG_IGN if ignored else handler)
         if _hold["active"]:
             _hold["pending"] = signum
             return

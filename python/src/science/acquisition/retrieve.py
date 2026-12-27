@@ -22,6 +22,7 @@ from science.acquisition.request import partial_row
 from science.acquisition.traversal import Reconciliation
 from science.acquisition.worker import worker_for
 from science.refusal import Refusal, Refused
+from science.stop import interrupts_held
 
 __all__ = ["clean_work_files", "retrieve_set", "verified_members"]
 
@@ -327,7 +328,8 @@ class _Run:
                         with self.lock:
                             wanted = j.requests[dispatched - 1].state in ("pending", "failed")
                         if wanted:
-                            flying[pool.submit(self._fetch, dispatched)] = dispatched
+                            with interrupts_held():  # the pool would not wait for a thread it had just begun
+                                flying[pool.submit(self._fetch, dispatched)] = dispatched
                     cursor = self._advance(cursor, dispatched, set(flying.values()), frontier)
                     if frontier and (len(frontier) == 128 or cursor == len(j.requests)):
                         planned = self.expansion.stage(frontier)

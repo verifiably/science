@@ -529,7 +529,8 @@ def test_acquisition_bounds_are_durable_integer_units(tmp_path):
     longer = load_config(write_config(tmp_path, extra="[acquire]\nmax_retry_seconds=7200\ntimeout_seconds=1\n")).acquire
     assert (longer.max_retry_seconds, longer.timeout_seconds) == (7200, 1)
     for invalid in ("attempts=0", "max_requests=true", "backoff_ms=-1", "max_in_flight=0", "unknown_limit=4",
-                    "max_retry_seconds=0", "max_retry_seconds=true", "timeout_seconds=0", "timeout_seconds=true"):
+                    "max_retry_seconds=0", "max_retry_seconds=true", "timeout_seconds=0", "timeout_seconds=true",
+                    "timeout_seconds=2147484"):
         assert_invalid_config(write_config(tmp_path, extra="[acquire]\n" + invalid))
 
 
