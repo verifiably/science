@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 
 from beliefs.holdings.acquisition_log import Attempt, RequestLine
 from beliefs.holdings.acquire import ResourceRequest
 from beliefs.holdings.transport import REFUSAL_CATEGORIES, PartialDownload
 
-__all__ = ["PROGRESS_BYTES", "RequestState"]
+__all__ = ["PROGRESS_BYTES", "RequestState", "partial_row"]
 
 PROGRESS_BYTES = 1024**2
 _RECORDED_STOPS = ("refused", "retry-time")
+
+
+def partial_row(partial: PartialDownload) -> dict:
+    """The journal's form of a saved partial, which leaves out what the server did not tell."""
+    return {name: value for name, value in asdict(partial).items() if value is not None}
 
 
 def _saved(payload: dict) -> PartialDownload | None:

@@ -11,13 +11,21 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 
-from beliefs.holdings.transport import Failed, NotAttempted, RetrievalBounds, Retrieved, UrlSeam, retrieve, url_seam
+from beliefs.holdings.transport import (
+    TRANSPORT_CATEGORIES, Failed, NotAttempted, ResumeResult, RetrievalBounds, Retrieved, UrlSeam, retrieve_resumable,
+    url_seam,
+)
 from science.acquisition.journal import Journal, sync_dir
+from science.acquisition.request import partial_row
 from science.acquisition.traversal import Reconciliation
 from science.acquisition.worker import worker_for
 from science.refusal import Refusal, Refused
 
 __all__ = ["clean_work_files", "retrieve_set", "verified_members"]
+
+
+_READ_BYTES = 64 * 1024  # what a reset partway through a read can lose
+_RETRIED_REFUSALS = (408, 425, 429)
 
 
 def _stamp():
@@ -49,7 +57,7 @@ def verified_members(journal: Journal):
 
 
 def clean_work_files(journal, keep=()):
-    """Drop owned working files except the objects still needed by retrieval."""
+    """Drop owned working files except the objects and saved partials named in `keep`."""
     committed = set(keep)
     for directory, pattern in (("objects", r"[0-9a-f]{64}"), ("scratch", r"retrieve-[0-9]{8}T[0-9]{12}-[0-9]+")):
         parent = journal.path / directory
@@ -69,6 +77,50 @@ def _install(directory, result):
     sync_dir(directory)
 
 
+def _partial_paths(journal):
+    return [journal.path / "scratch" / request.partial.name for request in journal.requests if request.partial]
+
+
+def _sync_partial(path):
+    with path.open("rb") as handle:
+        os.fsync(handle.fileno())
+    sync_dir(path.parent)
+
+
+def _drop_superseded(path):
+    path.unlink(missing_ok=True)
+
+
+def _is_permanent(result: ResumeResult) -> bool:
+    """A refusal another attempt would only repeat. After a refused range the transport drops
+    the partial, so the next attempt asks for something else: the whole file."""
+    outcome = result.outcome
+    if not isinstance(outcome, Failed) or outcome.category != "status" or not 400 <= outcome.status < 500:
+        return False
+    return outcome.status not in _RETRIED_REFUSALS and not (outcome.status == 416 and result.ranged)
+
+
+class _Response:
+    """What the transport reads from a response, with each body read kept small."""
+
+    def __init__(self, response):
+        self.status, self.headers, self.chunked = response.status, response.headers, response.chunked
+        self.getheader, self.getheaders = response.getheader, response.getheaders
+        self._read = response.read
+
+    def read(self, amount):
+        return self._read(min(amount, _READ_BYTES))
+
+
+class _Connection:
+    def __init__(self, connection):
+        self.request, self.close = connection.request, connection.close
+        self._getresponse = connection.getresponse
+
+    def getresponse(self):
+        return _Response(self._getresponse())
+
+
 def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=None, stamp=_stamp):
     """The start/resume caller holds both nonblocking directory locks. Without `sleep`,
     waits end early when the run stops, so an interrupt drains promptly."""
@@ -79,7 +131,7 @@ def retrieve_set(journal, *, seam=None, monotonic=time.monotonic, sleep=None, st
             pending = expansion.replay(members)
             worker.sync()
             expansion.commit(pending)
-        clean_work_files(journal, members.values())
+        clean_work_files(journal, [*members.values(), *_partial_paths(journal)])
         _Run(journal, expansion, seam, monotonic, sleep, stamp).retrieve()
 
 
@@ -130,7 +182,7 @@ class _Pacing:
                         break
                     slot = self._reserve(host, interval)
             answering.append(host)
-            return self.transport.connect(approved, timeout)
+            return _Connection(self.transport.connect(approved, timeout))
         return UrlSeam(self.transport.resolve, connect)
 
     def block(self, host, seconds):
@@ -229,32 +281,41 @@ class _Run:
                 request = j.requests[seq - 1]
                 j.append("attempt-open", seq=seq, started_at=self.stamp())
                 bound = min(policy.max_response_bytes, policy.max_total_bytes - self.total)
-            answering = []
+            answering, held, scratch = [], request.partial, j.path / "scratch"
             try:
-                result = retrieve(request.seed.url, RetrievalBounds(policy.timeout_seconds, bound, 5), self.pacing.seam(answering),
-                                  j.path / "scratch")
+                result = retrieve_resumable(request.seed.url, RetrievalBounds(policy.timeout_seconds, bound, 5),
+                                            self.pacing.seam(answering), scratch, partial=held)
             except _Stopped:
                 return
+            outcome = result.outcome
+            fresh = scratch / result.partial.name if result.partial and result.partial != held else None
+            if fresh:
+                _sync_partial(fresh)
             retry_after = 0
-            if isinstance(result, Failed) and result.retry_after is not None:
-                retry_after = result.retry_after
+            if isinstance(outcome, Failed) and outcome.retry_after is not None:
+                retry_after = outcome.retry_after
                 self.pacing.block(answering[-1], retry_after)
             with self.lock:
                 if self.closed:
-                    if isinstance(result, Retrieved):
-                        result.path.unlink()
+                    if isinstance(outcome, Retrieved):
+                        outcome.path.unlink()
+                    elif fresh:
+                        fresh.unlink()
                     return
                 j.append("attempt-close", seq=seq, completed_at=self.stamp(), **self._close(request, result))
                 after = j.requests[seq - 1]
+                if held and held != after.partial:
+                    _drop_superseded(scratch / held.name)
             if after.state != "pending":
                 return
             # For a positive integral millisecond base, 2**16 already exceeds the cap.
             delay_ms = min(60_000, policy.backoff_ms * 2 ** min(after.failures - 1, 16))
             self.sleep(max(delay_ms / 1000, retry_after))
 
-    def _close(self, request, result):
+    def _close(self, request, attempt: ResumeResult) -> dict:
         """The attempt-close fields; installs a fetched object. Called under the lock."""
         close = {}
+        result, partial = attempt.outcome, attempt.partial
         if isinstance(result, Retrieved):
             close["status"] = result.status
             close["headers"] = dict(result.headers)
@@ -277,4 +338,10 @@ class _Run:
                 close["status"] = result.status
             if result.refusal is not None:
                 close["redirect_refusal"] = result.refusal
+            if _is_permanent(attempt):
+                close["stop"] = "refused"
+            if result.status is None and result.category in TRANSPORT_CATEGORIES:
+                partial = request.partial  # no response contradicted it, though the transport may not return it
+        if partial is not None:
+            close["partial"] = partial_row(partial)
         return close

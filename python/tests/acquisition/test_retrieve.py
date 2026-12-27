@@ -3,11 +3,11 @@ import threading
 import time
 from collections import deque
 from dataclasses import replace
-from io import BytesIO
 
 import pytest
 
 from beliefs.holdings.transport import UrlSeam
+from helpers.framed_http import Connection, FramedResponse
 from science.acquisition.bounds import AcquisitionBounds
 from science.acquisition.journal import Journal, locked_directory
 from science.acquisition.operator import _status
@@ -23,30 +23,6 @@ class Clock:
         self.t += seconds
 
 
-class Response(BytesIO):
-    def __init__(self, status, data, headers):
-        super().__init__(data)
-        self.status = status
-        self.headers = headers
-
-    def getheader(self, name):
-        return self.headers.get(name)
-
-
-class Connection:
-    def __init__(self, response):
-        self.response = response
-
-    def request(self, method, target, headers):
-        assert method == "GET"
-
-    def getresponse(self):
-        return self.response
-
-    def close(self):
-        self.response.close()
-
-
 RAW = b'{"title":"t","locator":"accession:x","resources":[{"name":"a","url":"https://a.org/start"}]}'
 
 
@@ -56,7 +32,7 @@ def run(journal, script, clock):
 
     def connect(hop, timeout):
         contacts.append((hop.host, clock.t))
-        return Connection(Response(*replies.popleft()))
+        return Connection(FramedResponse(*replies.popleft()))
 
     seam = UrlSeam(lambda host, port: ["1.1.1.1"], connect)
     with locked_directory(journal.path, "set-busy"):
@@ -137,7 +113,7 @@ class Server:
             self.contacts.append((hop.host, hop.target, self.clock.monotonic()))
             reply = self.replies[hop.target].popleft()
         self.hold(hop.target)
-        return Connection(Response(*reply))
+        return Connection(FramedResponse(*reply))
 
     def serve(self, journal):
         with locked_directory(journal.path, "set-busy"):
@@ -364,7 +340,7 @@ def test_each_connection_gets_the_sets_own_timeout(certified_work):
 
     def connect(hop, timeout):
         timeouts.append(timeout)
-        return Connection(Response(200, b"ok", {}))
+        return Connection(FramedResponse(200, b"ok", {}))
 
     with locked_directory(j.path, "set-busy"):
         retrieve_set(j, seam=UrlSeam(lambda host, port: ["1.1.1.1"], connect), sleep=lambda seconds: None)
