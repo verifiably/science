@@ -80,7 +80,8 @@ The commands by purpose; `science help` and `tools/cli.toml` hold the complete, 
 - Data: `dataset` holds a local file or directory, `dataset-declare` declares one by its
   digests, and `derive` runs a dataset-production workflow. `acquire start` and
   `acquire resume` retrieve a set of files from a plan, `acquire status` reports its progress,
-  and `acquire seal` accepts it as a dataset. `acquire import` accepts files another program
+  `acquire export` copies its fetched files to a directory, and `acquire seal` accepts it as a
+  dataset. `acquire import` accepts files another program
   fetched, from its converted log and original journals, and `acquire check` checks an accepted
   set against its held evidence. (Over MCP, seal and import are `acquire-seal` and
   `acquire-import`.) `export-dataset` copies a dataset out, and `recheck` re-checks one store

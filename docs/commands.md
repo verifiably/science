@@ -1013,7 +1013,7 @@ a structured refusal.
 
 Run `science acquire start --plan FILE` with Quarry's acquisition JSON or a
 static seed plan. Use `-` for standard input. Start validates the plan and
-prints the set token before contacting its first HTTPS host. The seven settings
+prints the set token before contacting its first HTTPS host. The settings
 in [configuration](configuration.md#acquisition-limits) have dashed creation
 flags such as `--max-total-bytes`. A completed retrieval is ready for explicit
 acceptance.
@@ -1023,10 +1023,41 @@ acceptance.
 of all of them, redirects included, and a `Retry-After` answer delays every
 later start to the host that sent it. The total byte limit is checked as each
 response is committed: a response that would carry the set past
-`max_total_bytes` is discarded and recorded as a `byte-bound` failure. An
-interrupt stops new requests and waits for those in flight to finish.
+`max_total_bytes` is discarded and recorded as a `byte-bound` failure.
 
-`science acquire status --set TOKEN` reports counts and logical bytes.
+A dropped transfer keeps the bytes that arrived, and the next attempt asks the
+server for the rest. The server must be able to confirm that the file has not
+changed, through a strong `ETag` or, without one, a `Last-Modified` time at least
+60 seconds before the response's `Date`. Otherwise the next attempt starts from
+zero. Saved bytes survive `resume`, are
+checked before they are used, and are removed when the set is sealed. A
+continued file needs disk space for its earlier bytes and the new copy together.
+
+Three limits decide when a file stops being retried. `attempts` counts failures
+in a row, `max_retry_seconds` limits the time spent retrying one file, and
+`timeout_seconds` ends an attempt that has gone silent. At least 1 MiB more saved
+since the last mark counts as progress. It restarts the clock and the count, so
+a large file on a poor link continues for as long as it keeps gaining. A
+transfer that is still receiving is never cut by these limits. A 4xx answer
+other than 408, 425 and 429 stops the file at once. (After a ranged request, a
+416 is tried once more for the whole file.)
+
+When a host asks for a wait longer than `max_retry_seconds`, the run leaves that
+host alone and finishes the others. The set remembers the wait, so an early
+`resume` does not contact the host before the time it gave. Shorter waits are
+slept through.
+
+Ctrl-C, SIGTERM or a closed terminal ends each transfer at its next read of up
+to 64 KiB, or at the end of its current connection step, and keeps its bytes.
+The files stay pending and the stop is not counted as a failure. When a run ends
+with anything left to fetch, it prints one line on standard error with the
+counts, the `resume` command and any host still waiting.
+
+`science acquire status --set TOKEN` reports counts and logical bytes. Add
+`--files` for one row per file: its state, attempts, last failure and HTTP
+status, saved bytes, and why it stopped. `stopped` is `refused` for a permanent
+refusal, `attempts` when the count ran out, or `retry-time` when the time did.
+`waiting` lists the hosts that asked for a wait which has not passed.
 `active` counts the attempts a running downloader has open. After a crash
 every unclosed attempt counts as pending and is recorded as interrupted when
 its request is retried.
@@ -1037,7 +1068,23 @@ Start and resume refuse immediately if either the root lock or the set lock is b
 Within one downloader, every request and redirect obeys per-host pacing and
 retry deadlines.
 
-Use `science acquire seal --set TOKEN` through the attended service. Add
+To use the files without accepting them as a dataset, run `science acquire
+export --set TOKEN --to DIR`. It checks every file against its recorded size and
+SHA-256 and writes them all to a new directory outside the managed roots. It
+needs no service, writes nothing to the set or a world, and leaves the set ready
+to resume or seal. An incomplete set refuses unless you add `--allow-missing`,
+which exports the fetched files. The JSON result lists the written files under
+`files` and the rest under `missing`. For a traversal, `unexpanded` counts
+fetched responses that may still name more files. Export refuses `set-busy`
+while that set is being retrieved or sealed, and it does not take imported sets
+or sets whose acceptance has started. Use `export-dataset` for a sealed one. If
+the directory's parent moves or the last cleanup step fails, export reports
+`outcome-unknown`, and the complete files may be at the destination.
+
+Use `science acquire seal --set TOKEN` through the attended service. Restart a
+service started under an earlier Science before it seals a set with saved
+partials, recorded waits or stopped transfers. The earlier version cannot read
+those journal rows and refuses the set. Add
 `--accept-partial` to accept verified members alongside recorded failures and
 abandon the remaining pending requests. At least one member must be held. A
 finished set's status includes its dataset address and acquisition report.

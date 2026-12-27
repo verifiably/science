@@ -350,3 +350,71 @@ def test_check_verifies_expected_digest_in_sealed_evidence(certified_work, monke
         receipt = Journal.open(cfg.operations_root, j.path.name).receipt
     with pytest.raises(Refused, match="expected digest"):
         check_report(ReadContext.open_detached(cfg), receipt["report"])
+
+
+def test_a_set_fetched_in_pieces_checks_like_one_fetched_whole(certified_work, monkeypatch):
+    """A drop, a range, an interrupt and a resume, then export, seal and check."""
+    import os
+    import signal
+    import time
+
+    from beliefs.holdings.transport import UrlSeam
+    from helpers.framed_http import Connection, Origin
+    from science.acquisition import retrieve
+    from science.acquisition.check import check_report
+    from science.acquisition.export import export_set
+    from science.config import ReadContext
+
+    cfg = build_belief_world(certified_work)
+    kib = 1024
+    body = b"".join(number.to_bytes(4, "big") for number in range(75 * kib))  # no two words alike
+    bounds = AcquisitionBounds(min_interval_ms=0, backoff_ms=0)
+    runs, run = [], retrieve._Run.retrieve
+    monkeypatch.setattr(retrieve._Run, "retrieve", lambda self: (runs.append(self), run(self))[1])
+
+    def fetch(journal, good, later):
+        def connect(hop, timeout):
+            return Connection({"/g": good, "/l": later}[hop.target])
+        with locked_directory(journal.path, "set-busy"):
+            retrieve.retrieve_set(journal, seam=UrlSeam(lambda host, port: ["1.1.1.1"], connect))
+
+    def interrupted_after_one_read(headers):
+        answer = origin(headers)
+        read = answer.read
+
+        def once(amount):
+            chunk = read(amount)
+            os.kill(os.getpid(), signal.SIGINT)
+            limit = time.monotonic() + 10
+            while not runs[-1].stop.is_set() and time.monotonic() < limit:
+                time.sleep(0.001)
+            return chunk
+
+        answer.read = once
+        return answer
+
+    pieces, whole = (Journal.create(cfg.operations_root, RAW, bounds, protected=(cfg.write_root, cfg.store_root))
+                     for _ in range(2))
+    origin, contacts = Origin(body, [100 * kib]), iter([lambda headers: origin(headers), interrupted_after_one_read])
+    with pytest.raises(KeyboardInterrupt):
+        fetch(pieces, lambda headers: next(contacts)(headers), Origin(b"later"))
+    pieces = Journal.open(cfg.operations_root, pieces.path.name, repair=True)
+    assert pieces.requests[0].partial.size == 128 * kib
+    fetch(pieces, origin, Origin(b"later"))
+    assert origin.asked == [0, 64 * kib, 128 * kib]
+    assert [attempt.outcome for attempt in pieces.requests[0].attempts] == ["failed", "interrupted", "fetched"]
+    fetch(whole, Origin(body), Origin(b"later"))
+
+    exported = export_set(cfg, pieces.path.name, certified_work / "copy", allow_missing=False)
+    assert exported["complete"] and (certified_work / "copy" / "good").read_bytes() == body
+    assert (certified_work / "copy" / "later").read_bytes() == b"later"
+
+    with open_rig(cfg, ("acquire-seal",)) as (dispatcher, _):
+        for journal in (pieces, whole):
+            dispatcher.invoke("acquire-seal", {"set": journal.path.name})
+    receipts = [Journal.open(cfg.operations_root, journal.path.name).receipt for journal in (pieces, whole)]
+    assert receipts[0]["dataset"] == receipts[1]["dataset"]
+    assert not list((pieces.path / "scratch").iterdir())
+    in_pieces, in_one = (check_report(ReadContext.open_detached(cfg), receipt["report"]) for receipt in receipts)
+    assert in_pieces["log"] != in_one["log"]
+    assert {**in_pieces, "log": None, "report": None} == {**in_one, "log": None, "report": None}

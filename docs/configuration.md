@@ -168,12 +168,17 @@ Two members with identical bytes count twice toward the logical set size.
 | `max_response_bytes` | 67108864 | bytes per member |
 | `max_total_bytes` | 4294967296 | bytes across fetched members |
 | `max_requests` | 20000 | requests per set |
-| `attempts` | 3 | completed retryable failures per budget |
+| `attempts` | 3 | failures in a row without progress |
 | `min_interval_ms` | 1000 | milliseconds between contacts with one host |
 | `backoff_ms` | 1000 | milliseconds of initial retry delay |
 | `max_in_flight` | 1 | requests in flight at once for the set |
+| `max_retry_seconds` | 1800 | seconds spent retrying one file without progress |
+| `timeout_seconds` | 60 | seconds of silence before an attempt fails |
 
-The two durations accept zero. The other settings require positive integers.
+`min_interval_ms` and `backoff_ms` accept zero. The other settings require
+positive integers. Progress is 1 MiB more saved. A set created before the last
+two settings existed uses their defaults. See
+[acquisitions](commands.md#acquisitions) for how the limits work together.
 
 For imports, the service also accepts `[acquire].max_import_evidence_bytes`,
 a positive integer with a default of 67,108,864 bytes (64 MiB). It counts

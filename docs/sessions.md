@@ -258,9 +258,11 @@ a visible seal file.
 
 ## Acquisition work areas
 
-Start, resume and status use `operations_root/acquisitions/<token>/`.
+Start, resume, status and export use `operations_root/acquisitions/<token>/`.
 The plan, bounds, write-ahead journal and verified objects survive a stopped
-retrieval. These commands are local operations. Sealing and importing are
+retrieval. So does the saved part of an unfinished file, in `scratch/`, once a
+journal row names it. Starting or resuming removes any other scratch file, and
+sealing removes them all. These commands are local operations. Sealing and importing are
 attended service writes, exposed to socket and MCP clients as `acquire-seal`
 and `acquire-import`. They require corpus-write and holdings capabilities.
 Supervised run handles cannot accept sets or write trees.
