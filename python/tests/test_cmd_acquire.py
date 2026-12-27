@@ -415,6 +415,8 @@ def test_a_set_fetched_in_pieces_checks_like_one_fetched_whole(certified_work, m
     receipts = [Journal.open(cfg.operations_root, journal.path.name).receipt for journal in (pieces, whole)]
     assert receipts[0]["dataset"] == receipts[1]["dataset"]
     assert not list((pieces.path / "scratch").iterdir())
+    with pytest.raises(Refused, match=f"sealed as {receipts[0]['dataset']}; use science export-dataset"):
+        export_set(cfg, pieces.path.name, certified_work / "late", allow_missing=False)
     in_pieces, in_one = (check_report(ReadContext.open_detached(cfg), receipt["report"]) for receipt in receipts)
     assert in_pieces["log"] != in_one["log"]
     assert {**in_pieces, "log": None, "report": None} == {**in_one, "log": None, "report": None}
