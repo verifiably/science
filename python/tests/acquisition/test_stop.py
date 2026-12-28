@@ -88,6 +88,19 @@ def test_a_stop_in_the_middle_of_a_body_keeps_its_bytes(certified_work, runs, si
     assert origin.asked == [0, 2 * READ] and stored(journal) == BODY and scratch(journal) == []
 
 
+def test_a_stop_that_does_not_wake_the_main_thread_still_ends_the_run(certified_work, runs):
+    """A signal taken by another thread is only flagged; the main thread acts on it when it next runs."""
+    journal = create(certified_work, {"a": "https://x.org/a"})
+
+    def unwoken():
+        signal.pthread_kill(threading.get_ident(), signal.SIGINT)
+        until(runs[-1].stop.is_set)
+
+    with pytest.raises(KeyboardInterrupt):
+        serve(journal, {"x": during_read(1, Origin(BODY), unwoken)})
+    assert reopened(journal).requests[0].partial.size == READ
+
+
 @pytest.mark.parametrize("signum", [signal.SIGINT, signal.SIGTERM])
 def test_a_stop_during_a_journal_write_keeps_every_partial(certified_work, runs, monkeypatch, signum):
     journal = create(certified_work, {"ok": "https://y.org/ok", "a": "https://x.org/a"}, max_in_flight=2)

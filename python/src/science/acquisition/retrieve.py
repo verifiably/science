@@ -342,7 +342,8 @@ class _Run:
                         if dispatched == len(j.requests):
                             return
                         continue
-                    done, _ = wait(flying, return_when=FIRST_COMPLETED)
+                    # Untimed, this would sleep through a stop signal that arrives without waking this thread.
+                    done, _ = wait(flying, timeout=1, return_when=FIRST_COMPLETED)
                     for future in done:
                         del flying[future]
                         future.result()
