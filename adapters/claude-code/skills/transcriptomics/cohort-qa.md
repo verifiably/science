@@ -18,6 +18,9 @@ and check `.raw` and `.layers["counts"]`) or as a tabular genes×samples deposit
 there; this leaf is about verifying what *is* there before the cohort enters
 analysis.
 
+Download a deposit by `../research-handoffs/downloads.md`, which lists any file
+that did not arrive.
+
 ## Pre-flight checklist
 
 Answer all of these in writing before running any downstream analysis:

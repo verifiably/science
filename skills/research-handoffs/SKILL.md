@@ -253,6 +253,9 @@ Read the file for the stage being entered and follow it in order.
 | Probe | [probe.md](probe.md) | the exact pre-statement and the data it spends, on every route |
 | Confirm | [confirm.md](confirm.md) | the reviewed, sized handoff and the named use of the reserved units, on every route |
 
+To fetch data files at any stage, follow [downloads.md](downloads.md) once the
+approval covers them.
+
 Every route ends with [grant.md](grant.md): the grant decision on a shared
 world, the claim of each event, recovery of an interrupted claim, and the
 closing receipt. [cases.md](cases.md) shows how to apply these rules at pickup,

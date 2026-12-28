@@ -83,7 +83,8 @@ On a shared world check the guarded claim route before opening the grant.
    and `source` records a missing source. `dataset-declare` records pins and
    holds no bytes, so a declared input still needs `fetch` before `run` can
    stage it. Check each held reference's identity against its pin, and that
-   its bytes are held, before use.
+   its bytes are held, before use. Download files for `acquire-seal` by
+   [downloads.md](downloads.md), without exporting them.
 7. `exposure-event` enters each earlier look not yet in the world, and its
    claim follows on a shared world.
 8. `note --name "Confirm handoff: <the prediction>"` records the reviewed

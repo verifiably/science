@@ -112,5 +112,8 @@ them as editable path dependencies.
   Follow `tools/README.md` for producer-owned files; never edit vendored copies.
 - Validate before effects; preserve committed act evidence and structured refusals.
   `docs/commands.md` and `docs/sessions.md` are current authority.
+- Download data files with `science acquire start --plan FILE`, not a scratch script.
+  Get the plan from `quarry files <record> --plan` or `quarry plan`, and follow
+  `skills/research-handoffs/downloads.md` to check, resume and export the set.
 - Read `docs/development.md` before changing snapshot fixtures. Close live readers,
   sessions, sockets and threads before restoring their certified directory.
