@@ -36,9 +36,9 @@ def stop_signals_exit(*, ignore_hangup_once_stopping=False):
     it.
 
     Closing a terminal sends SIGHUP twice, from the shell and from the kernel.
-    With `ignore_hangup_once_stopping`, a SIGHUP after the first stop signal is
-    ignored, so that cleanup which takes a while can finish. A second SIGTERM
-    still stops the process."""
+    With `ignore_hangup_once_stopping`, a SIGHUP after the first stop signal or
+    Ctrl-C is ignored, so that cleanup which takes a while can finish. A second
+    SIGTERM still stops the process."""
     def stop(signum, frame):
         for number, handler in previous.items():
             ignored = ignore_hangup_once_stopping and number == signal.SIGHUP
@@ -54,6 +54,13 @@ def stop_signals_exit(*, ignore_hangup_once_stopping=False):
         if current is signal.SIG_IGN:
             continue
         previous[number] = signal.signal(number, stop)
+    interrupt = signal.getsignal(signal.SIGINT)
+    if ignore_hangup_once_stopping and callable(interrupt):
+        def interrupted(signum, frame):
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            interrupt(signum, frame)
+
+        previous[signal.SIGINT] = signal.signal(signal.SIGINT, interrupted)
     try:
         yield
     finally:

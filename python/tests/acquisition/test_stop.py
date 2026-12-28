@@ -331,7 +331,8 @@ def slow_download(config, plan):
 
 @pytest.mark.parametrize("signals, reader", [
     ([signal.SIGTERM], "open"), ([signal.SIGHUP, signal.SIGHUP], "open"), ([signal.SIGTERM, signal.SIGHUP], "open"),
-    ([signal.SIGHUP, signal.SIGHUP], "gone")], ids=["terminate", "hang-up-twice", "terminate-then-hang-up", "no-reader"])
+    ([signal.SIGINT, signal.SIGHUP, signal.SIGHUP], "open"), ([signal.SIGHUP, signal.SIGHUP], "gone")],
+    ids=["terminate", "hang-up-twice", "terminate-then-hang-up", "interrupt-then-hang-up", "no-reader"])
 def test_a_real_process_stops_and_its_set_resumes(certified_work, signals, reader):
     """A closed terminal sends SIGHUP twice, from the shell and from the kernel, and takes stderr with it."""
     config = write_config(certified_work)

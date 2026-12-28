@@ -1052,10 +1052,10 @@ slept through.
 Ctrl-C, SIGTERM or a closed terminal ends each transfer at its next read of up
 to 64 KiB, or at the end of its current connection step, and keeps its bytes.
 The files stay pending and the stop is not counted as a failure. A second Ctrl-C
-or SIGTERM gives up the transfers still in progress. However a run ends, if
-anything is left to fetch it prints one line on standard error with the counts,
-the `resume` command and any host still waiting. A refusal's JSON follows that
-line.
+or SIGTERM gives up the transfers still in progress; closing the terminal after
+the first does not. If anything is left to fetch, a run that is not killed outright
+prints one line on standard error with the counts, the `resume` command and any
+host still waiting. A refusal's JSON follows that line.
 
 `science acquire status --set TOKEN` reports counts and logical bytes. Add
 `--files` for one row per file: its state, attempts, last failure and HTTP
