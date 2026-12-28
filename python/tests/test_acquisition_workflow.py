@@ -1,7 +1,6 @@
 """Static acquisition across a killed downloader, service acceptance and offline replay."""
 
 import hashlib
-import io
 import json
 import os
 import select
@@ -18,6 +17,7 @@ from beliefs.holdings.acquisition_log import Attempt, parse_acquisition_log, ren
 from beliefs.holdings.transport import UrlSeam
 from beliefs.runrecord import decode_run_closure
 from helpers.analysis import spec_inputs
+from helpers.framed_http import Connection, FramedResponse
 from helpers.world import build_belief_world, fixture_bundle, open_rig, write_config_for
 from science.acquisition.journal import Journal
 from science.acquisition.retrieve import retrieve_set
@@ -31,27 +31,12 @@ NAMES = [row["name"] for row in SOURCE["resources"]]
 STAMP = "2026-11-23T12:00:00Z"
 
 
-class Response(io.BytesIO):
-    status = 200
-
-    def getheader(self, name):
-        return None
-
-
-class Connection:
-    def request(self, method, target, headers):
-        assert method == "GET"
-        self.content = target.rsplit("/", 1)[-1].encode()
-
-    def getresponse(self):
-        return Response(self.content)
-
-    def close(self):
-        pass
+def content(name):
+    return name.rsplit("/", 1)[-1].encode()
 
 
 def offline(journal):
-    seam = UrlSeam(lambda *_: ["1.1.1.1"], lambda *_: Connection())
+    seam = UrlSeam(lambda *_: ["1.1.1.1"], lambda hop, timeout: Connection(FramedResponse(data=content(hop.target))))
     retrieve_set(journal, seam=seam, stamp=lambda: STAMP)
 
 
@@ -140,10 +125,11 @@ def test_cut_and_continue(certified_work, short_tmp, monkeypatch, capsys, cut, r
     log = parse_acquisition_log(raw)
     assert log.header.plan == SOURCE and json.loads((j.path / "plan.json").read_bytes()) == SOURCE
     assert render_acquisition_log(log) == raw
-    completed = Attempt(STAMP, STAMP, "fetched", 200, (), None)
-    assert log.lines[0].attempts == (completed,)
+    completed = [Attempt(STAMP, STAMP, "fetched", 200, (("content-length", str(len(content(line.url)))),), None)
+                 for line in log.lines]
+    assert log.lines[0].attempts == (completed[0],)
     interrupted = (Attempt(STAMP, None, "interrupted", None, (), None),) if cut == "after-open" else ()
-    assert log.lines[1].attempts == interrupted + ((completed,) if resume else ())
+    assert log.lines[1].attempts == interrupted + ((completed[1],) if resume else ())
     assert [r.member for r in log.lines if r.result == "fetched"] == NAMES[:1 + int(resume)]
     with open_rig(cfg, ("derive", "spec", "run", "verify")) as (d, ctx):
         view = ctx.write_view()

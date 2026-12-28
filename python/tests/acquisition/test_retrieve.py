@@ -3,11 +3,11 @@ import threading
 import time
 from collections import deque
 from dataclasses import replace
-from io import BytesIO
 
 import pytest
 
 from beliefs.holdings.transport import UrlSeam
+from helpers.framed_http import Connection, FramedResponse
 from science.acquisition.bounds import AcquisitionBounds
 from science.acquisition.journal import Journal, locked_directory
 from science.acquisition.operator import _status
@@ -23,30 +23,6 @@ class Clock:
         self.t += seconds
 
 
-class Response(BytesIO):
-    def __init__(self, status, data, headers):
-        super().__init__(data)
-        self.status = status
-        self.headers = headers
-
-    def getheader(self, name):
-        return self.headers.get(name)
-
-
-class Connection:
-    def __init__(self, response):
-        self.response = response
-
-    def request(self, method, target, headers):
-        assert method == "GET"
-
-    def getresponse(self):
-        return self.response
-
-    def close(self):
-        self.response.close()
-
-
 RAW = b'{"title":"t","locator":"accession:x","resources":[{"name":"a","url":"https://a.org/start"}]}'
 
 
@@ -56,7 +32,7 @@ def run(journal, script, clock):
 
     def connect(hop, timeout):
         contacts.append((hop.host, clock.t))
-        return Connection(Response(*replies.popleft()))
+        return Connection(FramedResponse(*replies.popleft()))
 
     seam = UrlSeam(lambda host, port: ["1.1.1.1"], connect)
     with locked_directory(journal.path, "set-busy"):
@@ -137,7 +113,7 @@ class Server:
             self.contacts.append((hop.host, hop.target, self.clock.monotonic()))
             reply = self.replies[hop.target].popleft()
         self.hold(hop.target)
-        return Connection(Response(*reply))
+        return Connection(FramedResponse(*reply))
 
     def serve(self, journal):
         with locked_directory(journal.path, "set-busy"):
@@ -215,25 +191,26 @@ def test_concurrent_completions_never_commit_past_the_total(certified_work):
     assert len(list((j.path / "objects").iterdir())) == 1 and not list((j.path / "scratch").iterdir())
 
 
-def test_one_failing_request_drains_the_others_and_resume_continues(certified_work):
+def test_one_failing_request_stops_the_others_and_resume_continues(certified_work, monkeypatch):
+    from science.acquisition import retrieve as module
     raw = plan("https://x.org/a", "https://x.org/b")
     j = Journal.create(certified_work, raw, AcquisitionBounds(min_interval_ms=0, max_in_flight=2), protected=())
-    failing = threading.Event()
+    runs, retrieve = [], module._Run.retrieve
+    monkeypatch.setattr(module._Run, "retrieve", lambda self: (runs.append(self), retrieve(self))[1])
 
     def hold(path):
         if path == "/b":
-            failing.set()
             raise RuntimeError("worker fault")
-        until(failing.is_set)
+        until(runs[0].stop.is_set)
 
     with pytest.raises(RuntimeError, match="worker fault"):
         Server(ThreadClock(), {"/a": [(200, b"a", {})], "/b": [(200, b"b", {})]}, hold).serve(j)
     j = Journal.open(certified_work, j.path.name)
-    assert [r.state for r in j.requests] == ["fetched", "pending"] and list(j.open_positions) == [2]
+    assert [r.state for r in j.requests] == ["pending", "pending"] and list(j.open_positions) == [2]
     status = _status(certified_work, j.path.name)
-    assert (status["active"], status["pending"], status["fetched"]) == (0, 1, 1)
-    Server(ThreadClock(), {"/b": [(200, b"b", {})]}).serve(j)
-    assert [a.outcome for a in j.requests[1].attempts] == ["interrupted", "fetched"]
+    assert (status["active"], status["pending"], status["fetched"]) == (0, 2, 0)
+    Server(ThreadClock(), {"/a": [(200, b"a", {})], "/b": [(200, b"b", {})]}).serve(j)
+    assert [[a.outcome for a in r.attempts] for r in j.requests] == [["interrupted", "fetched"]] * 2
 
 
 def test_status_counts_every_live_attempt(certified_work):
@@ -356,3 +333,16 @@ def test_a_refused_first_hop_is_recorded_not_attempted(certified_work):
                      sleep=lambda seconds: None, stamp=lambda: "t")
     attempt, = j.requests[0].attempts
     assert (j.requests[0].state, attempt.outcome, attempt.failure) == ("failed", "not-attempted", "non-public-address")
+
+
+def test_each_connection_gets_the_sets_own_timeout(certified_work):
+    j = Journal.create(certified_work, RAW, AcquisitionBounds(timeout_seconds=7), protected=())
+    timeouts = []
+
+    def connect(hop, timeout):
+        timeouts.append(timeout)
+        return Connection(FramedResponse(200, b"ok", {}))
+
+    with locked_directory(j.path, "set-busy"):
+        retrieve_set(j, seam=UrlSeam(lambda host, port: ["1.1.1.1"], connect), sleep=lambda seconds: None)
+    assert timeouts == [7]

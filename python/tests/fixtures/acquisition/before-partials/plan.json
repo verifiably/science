@@ -1,0 +1,1 @@
+{"title": "before partials", "locator": "accession:x", "resources": [{"name": "fetched", "url": "https://fetched.example.org/file"}, {"name": "missing", "url": "https://missing.example.org/file"}, {"name": "refused", "url": "https://refused.example.org/file"}, {"name": "cut", "url": "https://cut.example.org/file"}]}

@@ -133,6 +133,14 @@ def test_acquire_requires_a_subcommand_and_confines_plan_to_start():
         with pytest.raises(SystemExit):
             parser.parse_args(args)
     assert parser.parse_args(["acquire", "seal", "--set", "x"]).command == "acquire-seal"
+    exported = parser.parse_args(["acquire", "export", "--set", "x", "--to", "out"])
+    assert (exported.command, exported.allow_missing) == ("acquire-export", False)
+    for args in (["acquire", "export", "--set", "x"], ["acquire", "export", "--to", "out"]):
+        with pytest.raises(SystemExit):
+            parser.parse_args(args)
+    assert parser.parse_args(["acquire", "status", "--set", "x"]).files is False
+    limits = parser.parse_args(["acquire", "start", "--plan", "f", "--max-retry-seconds", "9", "--timeout-seconds", "5"])
+    assert (limits.max_retry_seconds, limits.timeout_seconds) == (9, 5)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

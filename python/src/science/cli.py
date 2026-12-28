@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import socket
 import sys
 import time
@@ -114,6 +115,8 @@ def _command_options() -> argparse.ArgumentParser:
 
 # Attended, detached reads that install verified held bytes in a fresh local directory.
 _LOCAL_EXPORTS = frozenset({"export-run", "export-dataset"})
+# Sessionless work on resumable acquisition sets, outside any world.
+_LOCAL_ACQUISITION = frozenset({"acquire-start", "acquire-resume", "acquire-status", "acquire-check", "acquire-export"})
 
 
 def build_parser(decls) -> argparse.ArgumentParser:
@@ -330,11 +333,16 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(_report_text(report, shown))
             _envelope({"invocation_id": invocation_id}, shown, acted=True)
             return EXIT_OK
-        if namespace.command in {"acquire-start", "acquire-resume", "acquire-status", "acquire-check"}:
+        if namespace.command in _LOCAL_ACQUISITION:
             if handle is not None:
                 raise Refused(Refusal("handle-mode", "Local acquisition work is unavailable in handle mode"))
             from science.acquisition.operator import operate
-            operate(namespace)
+            try:
+                with stop_signals_exit(ignore_hangup_once_stopping=True):
+                    operate(namespace)
+            except KeyboardInterrupt:
+                # The run has already said what is left; a traceback would bury it.
+                raise SystemExit(128 + signal.SIGINT) from None
             return EXIT_OK
         if namespace.command == "mcp" and namespace.mode == "bridge":
             if handle is None:

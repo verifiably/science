@@ -6,6 +6,8 @@ from science.refusal import Refusal, Refused
 
 __all__ = ["AcquisitionBounds"]
 
+_LONGEST_TIMEOUT = (2**31 - 1) // 1000  # seconds: a socket waits for a 32-bit count of milliseconds
+
 
 @dataclass(frozen=True)
 class AcquisitionBounds:
@@ -16,6 +18,8 @@ class AcquisitionBounds:
     min_interval_ms: int = 1_000
     backoff_ms: int = 1_000
     max_in_flight: int = 1
+    max_retry_seconds: int = 1800
+    timeout_seconds: int = 60
 
     def __post_init__(self):
         for field in fields(self):
@@ -23,6 +27,8 @@ class AcquisitionBounds:
             minimum = 0 if field.name in ("min_interval_ms", "backoff_ms") else 1
             if type(value) is not int or value < minimum:
                 raise Refused(Refusal("invalid-input", f"acquire {field.name} must be an integer >= {minimum}"))
+        if self.timeout_seconds > _LONGEST_TIMEOUT:
+            raise Refused(Refusal("invalid-input", f"acquire timeout_seconds must be at most {_LONGEST_TIMEOUT}"))
 
     @classmethod
     def from_mapping(cls, value: object):

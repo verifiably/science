@@ -1,0 +1,95 @@
+[
+ {
+  "member": "fetched",
+  "state": "fetched",
+  "failures": 0,
+  "size": 4,
+  "digest": "sha256:79f076abdd19a752db7267bfff2f9022161d120dea919fdaca2ffdfc24ca8c96",
+  "expanded": true,
+  "opened": null,
+  "attempts": [
+   [
+    "2026-12-27T00:00:00+00:00",
+    "2026-12-27T00:00:04+00:00",
+    "fetched",
+    200,
+    null
+   ]
+  ]
+ },
+ {
+  "member": "missing",
+  "state": "failed",
+  "failures": 3,
+  "size": null,
+  "digest": null,
+  "expanded": false,
+  "opened": null,
+  "attempts": [
+   [
+    "2026-12-27T00:00:05+00:00",
+    "2026-12-27T00:00:09+00:00",
+    "failed",
+    404,
+    "status"
+   ],
+   [
+    "2026-12-27T00:00:10+00:00",
+    "2026-12-27T00:00:14+00:00",
+    "failed",
+    404,
+    "status"
+   ],
+   [
+    "2026-12-27T00:00:15+00:00",
+    "2026-12-27T00:00:19+00:00",
+    "failed",
+    404,
+    "status"
+   ]
+  ]
+ },
+ {
+  "member": "refused",
+  "state": "failed",
+  "failures": 1,
+  "size": null,
+  "digest": null,
+  "expanded": false,
+  "opened": null,
+  "attempts": [
+   [
+    "2026-12-27T00:00:20+00:00",
+    "2026-12-27T00:00:24+00:00",
+    "failed",
+    null,
+    "redirect-refused"
+   ]
+  ]
+ },
+ {
+  "member": "cut",
+  "state": "pending",
+  "failures": 1,
+  "size": null,
+  "digest": null,
+  "expanded": false,
+  "opened": "2026-12-27T00:00:30+00:00",
+  "attempts": [
+   [
+    "2026-12-27T00:00:25+00:00",
+    "2026-12-27T00:00:29+00:00",
+    "failed",
+    null,
+    "connection"
+   ],
+   [
+    "2026-12-27T00:00:30+00:00",
+    null,
+    "interrupted",
+    null,
+    null
+   ]
+  ]
+ }
+]
