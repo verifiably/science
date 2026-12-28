@@ -7,7 +7,7 @@ import yaml
 from science.loader import COMMANDS_ROOT, REPO_ROOT, production_tree
 
 SKILL = REPO_ROOT / "skills" / "research-handoffs"
-FILES = ("SKILL.md", "explore.md", "probe.md", "confirm.md", "grant.md", "cases.md")
+FILES = ("SKILL.md", "explore.md", "probe.md", "confirm.md", "grant.md", "cases.md", "downloads.md")
 
 
 def _text(name: str) -> str:
@@ -525,3 +525,87 @@ def test_a_files_only_sketch_follows_the_export_rule_through_its_outline():
     assert "each export enters the batch account" in files_only
     assert "measured values in the copy stay closed" in files_only
     assert "export-run" not in seed and "export-dataset" not in seed
+
+
+def _shell_lines(text: str) -> list[str]:
+    """The command lines of a text's `sh` blocks, comments removed."""
+    blocks = re.findall(r"^ *```sh\n(.*?)^ *```", text, flags=re.MULTILINE | re.DOTALL)
+    return [line.split(" #")[0].strip() for block in blocks for line in block.splitlines() if line.strip()]
+
+
+def test_download_commands_parse_and_cover_the_whole_route():
+    """Every `science` line an agent would copy is one this version accepts, in working order."""
+    from science.cli import build_parser
+
+    parser = build_parser(production_tree())
+    lines = [line for line in _shell_lines(_text("downloads.md")) if line.startswith("science ")]
+    parsed = [parser.parse_args(line.split()[1:]) for line in lines]
+    assert [args.command for args in parsed] == [
+        "acquire-start", "acquire-status", "acquire-resume", "acquire-export"]
+    assert parsed[1].files
+
+
+def test_download_static_plan_is_accepted():
+    """The hand-written plan is copied as it stands, so it must be a plan `start` takes."""
+    from science.acquisition.plan import parse_plan
+
+    [example] = re.findall(r"^ *```json\n(.*?)^ *```", _text("downloads.md"), flags=re.MULTILINE | re.DOTALL)
+    plan = parse_plan(example.encode(), max_requests=10)
+    assert [seed.name for seed in plan.seeds] == ["matrix.txt.gz", "samples.txt"]
+    assert plan.seeds[0].expected and not plan.seeds[1].expected
+
+
+def test_download_defaults_match_the_configured_limits():
+    from science.acquisition.bounds import AcquisitionBounds
+
+    text = _flat(_text("downloads.md"))
+    defaults = AcquisitionBounds()
+    assert f"{defaults.max_response_bytes // 2**20} MiB" in text
+    assert f"{defaults.max_total_bytes // 2**30} GiB" in text
+
+
+def test_downloads_grant_no_look_and_replace_scratch_scripts():
+    text = _flat(_text("downloads.md"))
+    assert "Do not write a download script" in text
+    assert "A download is not permission to open a file" in text
+    assert "Fetch only files that the approved read list or handoff names" in text
+    assert "On a shared world the grant must cover acquiring them" in text
+    assert "Do the unit check first and the recheck just before opening them" in text
+    assert "report the gap" in text
+
+
+def test_download_completeness_covers_undiscovered_files():
+    """A traversal can have nothing failed or pending while responses still name unseen files."""
+    text = _flat(_text("downloads.md"))
+    assert "exit 0 even when files failed" in text
+    assert ("complete when `failed`, `pending` and `active` are all 0 and there is no `expansion` entry"
+            ) in text
+    assert "`unexpanded`" in text and "--max-requests" in text
+
+
+def test_download_digest_claims_stop_at_what_the_plan_supplies():
+    assert "only where the plan gives `expected`" in _flat(_text("downloads.md"))
+    cohort = _flat((REPO_ROOT / "skills" / "transcriptomics" / "cohort-qa.md").read_text(encoding="utf-8"))
+    assert "checks digests" not in cohort
+
+
+def test_confirm_inputs_are_sealed_without_a_readable_copy():
+    fetching, exporting = _flat(_section("downloads.md", "Steps")).split(" 3. ")
+    assert "science acquire export" not in fetching
+    assert "science acquire export" in exporting and "Do not export a set you will seal for a Confirm" in exporting
+    assert "without exporting them" in _flat(_steps(_section("confirm.md", "Steps"))[5])
+
+
+def test_stages_that_take_files_point_to_the_download_steps():
+    explore = _steps(_section("explore.md", "Steps"))
+    assert "](downloads.md)" in explore[2] and explore[2].index("approval") < explore[2].index("downloads.md")
+    confirm = _steps(_section("confirm.md", "Steps"))
+    assert "](downloads.md)" in confirm[5]
+    cohort = REPO_ROOT / "skills" / "transcriptomics" / "cohort-qa.md"
+    assert "`../research-handoffs/downloads.md`" in cohort.read_text(encoding="utf-8")
+
+
+def test_agent_guide_names_the_download_route():
+    guide = _flat((REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8"))
+    assert "`science acquire start --plan FILE`" in guide
+    assert "skills/research-handoffs/downloads.md" in guide

@@ -45,7 +45,8 @@ later handoff is allowed; spending data early for no reason is not.
 3. Obtain the owner's approval of the exact list and purpose on every route.
    On a shared world, do this through the grant in `grant.md`, recording it
    with `decide`. Elsewhere record the decision on the task. Keep the list
-   and digest on the task either way.
+   and digest on the task either way. Then fetch any listed files you do not
+   have by [downloads.md](downloads.md).
 4. `derive` twice, when only one dataset exists and a test on it is foreseen,
    to split it before any value is read: each run transforms the measurements
    and reads only the unit key. Then `reservation-assignment` with one group

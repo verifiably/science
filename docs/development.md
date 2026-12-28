@@ -277,7 +277,9 @@ references in `statistics` and `study-design`.
 batch accounts as workspace files outside this repository, records stage
 declarations and off-world owner decisions on the task in the workspace's
 tracker, and adds an exposure event's claim to a project's query on a shared
-world under the owner's grant.
+world under the owner's grant. Its `downloads.md` gives console lines, because
+fetching and exporting a set have no session command. The tests parse each
+`science` line and the example plan.
 `seed-question` keeps the same boundaries for a Sketch visit: outlines and batch
 accounts are workspace files, and it changes a project's or the question's query only
 for that claim or for a change the owner's permission spells out.
